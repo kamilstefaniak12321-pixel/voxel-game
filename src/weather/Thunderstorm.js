@@ -419,9 +419,11 @@ export class Thunderstorm {
     begin(strike, eye, base) {
 
         strike.begun = true;
-        strike.topY = base + 12;
         const sea = this.weather?.seaLevel ?? SEA_LEVEL;
         strike.groundY = strike.ground ? Math.max(sea, this.groundAt?.(strike.x, strike.z) ?? sea) : sea;
+        // (Teren 346: szczyt w chmurze albo nad jej podstawą - kanał
+        // pioruna zaczyna się nad nim, nie pod ziemią.)
+        strike.topY = strike.ground ? Math.max(base + 12, strike.groundY + 24) : base + 12;
 
         const flat = Math.hypot(strike.x - eye.x, strike.z - eye.z);
 

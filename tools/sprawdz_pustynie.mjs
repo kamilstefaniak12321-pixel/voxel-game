@@ -433,11 +433,14 @@ const desert = (seed = 'lepidolit') => new WeatherField(seed, DESERT);
 // --- 4. Shadery pyłu ---------------------------------------------------------------
 
 {
-    check(CLOUD_LAYERS_GLSL.includes('vec4 dustWall(vec3 ro, vec3 rd, vec3 sky)') && CLOUD_LAYERS_GLSL.includes('vec4 dust = dustWall(ro, rd, sky);'), 'Niebo rysuje ścianę pyłu');
-    check(CLOUD_LAYERS_GLSL.indexOf('vec4 dust = dustWall(ro, rd, sky);') < CLOUD_LAYERS_GLSL.indexOf('vec4 optics = skyOptics(rd);') &&
-        CLOUD_LAYERS_GLSL.indexOf('vec4 optics = skyOptics(rd);') < CLOUD_LAYERS_GLSL.indexOf('vec4 veil = rainVeil(ro, rd, sky);'), 'Pył jest najbliżej kamery: zasłania tęczę, halo, deszcz i chmury');
+    check(CLOUD_LAYERS_GLSL.includes('vec4 dustWall(vec3 ro, vec3 rd, vec3 sky)') && CLOUD_LAYERS_GLSL.includes('vec4 dust = dustWall(ro, rd, cloudSky(rd));'), 'Niebo rysuje ścianę pyłu');
+    check(CLOUD_LAYERS_GLSL.indexOf('vec4 dust = dustWall(ro, rd, cloudSky(rd));') > 0 &&
+        CLOUD_LAYERS_GLSL.indexOf('vec4 dust = dustWall(ro, rd, cloudSky(rd));') < CLOUD_LAYERS_GLSL.indexOf('vec4 optics = skyOptics(rd);') &&
+        CLOUD_LAYERS_GLSL.indexOf('vec4 optics = skyOptics(rd);') < CLOUD_LAYERS_GLSL.indexOf('vec4 veil = rainVeil(ro, rd, cloudSky(rd));') &&
+        CLOUD_LAYERS_GLSL.indexOf('vec4 veil = rainVeil(ro, rd, cloudSky(rd));') < CLOUD_LAYERS_GLSL.indexOf('vec4 c = lowClouds(ro, rd, t);'), 'Pył jest najbliżej kamery: zasłania tęczę, halo, deszcz i chmury');
     check(CLOUD_LAYERS_GLSL.includes('if (uDust.x > 0.5) {'), 'Bez pyłu w okolicy niebo go nie liczy');
-    check(CLOUD_LAYERS_GLSL.includes('if (!below && uDust.x > 0.5 && rd.y > -0.3 && ro.y < uCloudLevels.x) {'), 'Ściana pyłu sięga do ziemi także pod poziomem oczu (pas nieba pod widnokręgiem)');
+    // (Od 1.46.0 pył rysuje się razem z chmurami niskimi dalekimi - cloudLayers, rodzaj 1.)
+    check(CLOUD_LAYERS_GLSL.includes('else if (uDust.x > 0.5 && rd.y > -0.3) {') && CLOUD_LAYERS_GLSL.includes('if (mode < 1.5 && ro.y < uCloudLevels.x) {'), 'Ściana pyłu sięga do ziemi także pod poziomem oczu (pas nieba pod widnokręgiem)');
     check(CLOUD_LAYERS_GLSL.includes('textureLod(uWeatherRain, p * uWeatherScale, 0.0).a') && CLOUD_LAYERS_GLSL.includes('uDust.z * (1.0 - smoothstep(150.0, 700.0, d))'), 'Ściana z mapy pogody, blisko kamery także pył wokół niej');
     check(CLOUD_LAYERS_GLSL.includes(`${DUST_REACH.toFixed(1)}`) && CLOUD_LAYERS_GLSL.includes('for (int i = 0; i < 12; i++)'), 'Stała liczba próbek ściany pyłu');
     // (Góry dzisiejszych generatorów kończą się na 128, choć świat ma od

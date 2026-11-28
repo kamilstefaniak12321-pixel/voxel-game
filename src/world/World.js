@@ -1326,6 +1326,39 @@ export class World {
     }
 
 
+    // Zasięg bliskiego świata wokół (x, z): reach - najdalszy róg chunka
+    // z meshem (bloki w poziomie), top - najwyższy blok tych chunków.
+    // (Kamera świata musi sięgać do wierzchu wysokich gór i budowli -
+    // Game.updateCameraRange; chmury z głębią - Game.renderLowClouds.)
+
+    nearBounds(x, z) {
+
+        const out = this.nearBoundsResult ??= { reach: 0, top: 0 };
+
+        let reach = 0, top = 0;
+
+        for (const chunk of this.chunks.values()) {
+
+            if (!chunk.mesh) continue;
+
+            const x0 = chunk.cx * CHUNK_SIZE, z0 = chunk.cz * CHUNK_SIZE;
+            const dx = Math.max(Math.abs(x - x0), Math.abs(x - x0 - CHUNK_SIZE));
+            const dz = Math.max(Math.abs(z - z0), Math.abs(z - z0 - CHUNK_SIZE));
+            const d = dx * dx + dz * dz;
+
+            if (d > reach) reach = d;
+            if (chunk.maxY > top) top = chunk.maxY;
+
+        }
+
+        out.reach = Math.sqrt(reach);
+        out.top = top;
+
+        return out;
+
+    }
+
+
     installChunkGeometry(chunk, geometry, kind) {
         const plants = kind === 'plants';
         const meshKey = plants ? 'plantMesh' : 'mesh';

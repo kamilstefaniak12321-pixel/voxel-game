@@ -775,7 +775,7 @@ const random = () => { state = (Math.imul(state, 1664525) + 1013904223) | 0; ret
     assert.throws(() => command.run([], { game: null, player, world }), 'Poza światem /pogoda nie działa');
     checks++;
 
-    equal(command.complete(['']), ['prognoza', 'ustaw', 'znajdz', 'auto', 'deszcz', 'sucho', 'dach', 'mgla', 'tecza', 'piorun', 'grad', 'temperatura', 'snieg', 'pokrywa', 'szron', 'pyl', 'haboob', 'wir', 'sztorm'], 'Podpowiedzi: polecenia');
+    equal(command.complete(['']), ['prognoza', 'ustaw', 'znajdz', 'auto', 'deszcz', 'sucho', 'dach', 'chmury', 'mgla', 'tecza', 'piorun', 'grad', 'temperatura', 'snieg', 'pokrywa', 'szron', 'pyl', 'haboob', 'wir', 'sztorm'], 'Podpowiedzi: polecenia');
     check(command.complete(['ustaw', '']).includes('front-chlodny') && command.complete(['znajdz', '']).includes('burza'), 'Podpowiedzi: rodzaje pogody');
     equal(command.complete(['ustaw', 'burza', '']), ['nadciaga'], 'Podpowiedzi: nadciaga');
     equal(command.complete(['znajdz', 'burza', '']), ['tp'], 'Podpowiedzi: tp');
@@ -801,7 +801,9 @@ const random = () => { state = (Math.imul(state, 1664525) + 1013904223) | 0; ret
     check(gameSource.includes('this.weather.dispose();'), 'Pogoda sprzątana przy wyjściu ze świata');
     check(gameSource.includes("profile?.beginStage('weather')") && PERF_STAGES.some(([id]) => id === 'weather'), 'Pogoda ma swój etap w pomiarze wydajności');
 
-    check(sky.includes('this.clouds?.render(renderer, skyCamera, camera, 0)') && sky.includes('renderCloudsBelow(renderer, camera)'), 'Niebo rysuje chmury w dwóch przebiegach');
+    // (Od 1.46.0 chmury rysują się po terenie, z głębią - Game.renderLowClouds; średnie i wysokie pod kamerą osobno.)
+    check(sky.includes('this.clouds?.renderLow(renderer, this.camera, camera, depthCamera, far, from, to)') && sky.includes('renderCloudsBelow(renderer, camera)') &&
+        gameSource.includes('this.renderLowClouds(renderer, camera, true);') && gameSource.includes('this.renderLowClouds(renderer, camera, false);'), 'Niebo rysuje chmury po dalekim terenie i po bliskim świecie');
     check(sky.includes('this.cloudDepth') && sky.includes('sample.direct = sample.direct.map((c) => c * dim)'), 'Gruba chmura przyciemnia światło');
 
     equal(SETTINGS_DEFAULTS.clouds, 'pelne', 'Ustawienie: chmury pełne');

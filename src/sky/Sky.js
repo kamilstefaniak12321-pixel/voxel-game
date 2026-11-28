@@ -472,21 +472,31 @@ export class Sky {
 
         renderer.render(this.scene, skyCamera);
 
-        // Chmury nad kamerą - na niebie, przed terenem.
-
-        this.clouds?.render(renderer, skyCamera, camera, 0);
+        // (Chmury rysują się po terenie, z głębią - renderLowClouds.)
 
     }
 
 
-    // Chmury pod kamerą (lot ponad chmurami) - po narysowaniu świata.
-    // Teren kończy się pod chmurami, więc zasłaniają go w całości.
+    // Chmury średnie i wysokie pod kamerą (lot ponad nimi) - po narysowaniu
+    // świata. Są wyżej niż teren, więc zasłaniają go w całości.
 
     renderCloudsBelow(renderer, camera) {
 
-        if (this.clouds && camera.position.y > this.clouds.uniforms.uCloudLevels.value.x) {
-            this.clouds.render(renderer, this.camera, camera, 1);
+        if (this.clouds && camera.position.y > this.clouds.uniforms.uCloudLevels.value.z) {
+            this.clouds.renderBelow(renderer, this.camera, camera);
         }
+
+    }
+
+
+    // Chmury z głębią (od 1.46.0, Game.renderLowClouds): far - po dalekim
+    // terenie (z jego kamerą depthCamera), inaczej po bliskim świecie;
+    // from, to - odcinek promienia chmur niskich w blokach w poziomie.
+    // Kamera nieba ma już obrót kamery gracza (render wyżej).
+
+    renderLowClouds(renderer, camera, depthCamera, far, from, to) {
+
+        this.clouds?.renderLow(renderer, this.camera, camera, depthCamera, far, from, to);
 
     }
 

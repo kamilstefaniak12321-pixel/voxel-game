@@ -277,6 +277,13 @@ export function createModelMaterial({ map = null, alphaTest = 0, glow = 0, verte
                         }
 
                     }
+
+                    // Mgła chmury (od 1.46.0): kamera w niskiej chmurze -
+                    // bliski teren tonie w bieli (Game.updateCloudFog).
+                    if (uCloudFog.w > 0.0) {
+                        float cloudFog = 1.0 - exp(-length(vSkyDirection) * uCloudFog.w);
+                        gl_FragColor.rgb = mix(gl_FragColor.rgb, linearToOutputTexel(vec4(uCloudFog.rgb, 1.0)).rgb, cloudFog);
+                    }
                     }
                 #endif`
             );

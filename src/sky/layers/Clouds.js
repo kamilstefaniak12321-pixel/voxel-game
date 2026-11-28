@@ -21,8 +21,10 @@ import { cloudUniforms, CLOUD_LAYERS_GLSL } from '../../weather/cloudShader.js';
 // rozjaśnione księżycem.
 //
 // Chmury mają własną scenę (nie są na liście warstw nieba), bo rysują
-// się dwa razy: nad kamerą - przed terenem (render, przebieg 0), a pod
-// kamerą, gdy leci się ponad nimi - po terenie (przebieg 1).
+// się po terenie, z głębią (od 1.46.0 - renderLow): po dalekim terenie
+// wszystkie piętra, po bliskim świecie chmury niskie przy kamerze - teren
+// przed chmurą ją zasłania, a szczyty mogą wchodzić w chmury. Chmury
+// średnie i wysokie pod kamerą (lot wysoko) - renderBelow.
 // ------------------------------------------------------------
 
 const WHITE = new THREE.Color(1, 0.98, 0.95);
@@ -50,7 +52,13 @@ export class Clouds {
             uCloudGlow: { value: new THREE.Color(0, 0, 0) },
             uCloudLayerLit: { value: new THREE.Vector3(1, 1, 1) },
             uCloudView: { value: new THREE.Vector4(0, 1, 0.001, 1) },
-            uCloudFlow: { value: new THREE.Vector2(1, 0) }
+            uCloudFlow: { value: new THREE.Vector2(1, 0) },
+            // Chmury niskie (od 1.46.0): xy - odcinek promienia (bloki
+            // w poziomie), z - rodzaj rysowania (cloudShader.js - cloudLayers).
+            uCloudSegment: { value: new THREE.Vector4(0, 1e9, 0, 0) },
+            // Kamera, której głębię zapisuje trafiona chmura (projekcja
+            // x widok) - teren za chmurą jest przez nią zasłonięty.
+            uCloudDepthMatrix: { value: new THREE.Matrix4() }
         };
 
         this.material = new THREE.ShaderMaterial({
@@ -72,15 +80,30 @@ export class Clouds {
                 ${SKY_COLOR_GLSL}
                 ${CLOUD_LAYERS_GLSL}
 
+                uniform mat4 uCloudDepthMatrix;
+
                 void main() {
 
-                    vec4 clouds = cloudLayers(normalize(vDirection));
+                    vec3 direction = normalize(vDirection);
+
+                    vec4 clouds = cloudLayers(direction);
 
                     if (clouds.a <= 0.003) {
                         discard;
                     }
 
                     gl_FragColor = clouds;
+
+                    // Głębia: miejsce trafienia chmury niskiej (bez trafienia -
+                    // najdalej, za całym terenem). Niebo - bez znaczenia.
+                    float depth = 1.0;
+
+                    if (cloudHitT > 0.0) {
+                        vec4 clip = uCloudDepthMatrix * vec4(uCloudCamera + direction * cloudHitT, 1.0);
+                        depth = clamp(clip.z / max(clip.w, 1e-6) * 0.5 + 0.5, 0.0, 1.0);
+                    }
+
+                    gl_FragDepth = uCloudSegment.z > 0.5 ? depth : gl_FragCoord.z;
 
                     #include <colorspace_fragment>
 
@@ -201,11 +224,33 @@ export class Clouds {
     }
 
 
-    // pass 0 - chmury nad kamerą (przed terenem), 1 - pod kamerą (po
-    // terenie). skyCamera - kamera nieba (stoi w miejscu, tylko się
-    // obraca), camera - kamera gracza.
+    // Chmury średnie i wysokie pod kamerą (lot ponad nimi) - po terenie,
+    // bez głębi (są zawsze nad nim). skyCamera - kamera nieba (stoi
+    // w miejscu, tylko się obraca), camera - kamera gracza.
 
-    render(renderer, skyCamera, camera, pass = 0) {
+    renderBelow(renderer, skyCamera, camera) {
+
+        this.draw(renderer, skyCamera, camera, 0, 0, 0, null);
+
+    }
+
+
+    // Chmury z głębią (od 1.46.0): far - true: dalekie (po dalekim terenie:
+    // pył, tęcza, deszcz pod chmurami, chmury niskie od `from` bloków
+    // w poziomie, za nimi średnie i wysokie), false: bliskie (po bliskim
+    // świecie: chmury niskie do `to` bloków). depthCamera - kamera, z którą
+    // narysowano teren tego etapu (daleki teren ma własną): chmura zapisuje
+    // głębię w jej układzie i przechodzi tylko tam, gdzie jest bliżej niż
+    // teren.
+
+    renderLow(renderer, skyCamera, camera, depthCamera, far, from, to) {
+
+        this.draw(renderer, skyCamera, camera, far ? 1 : 2, from, to, depthCamera);
+
+    }
+
+
+    draw(renderer, skyCamera, camera, mode, from, to, depthCamera) {
 
         if (!this.active || this.uniforms.uCloudView.value.w <= 0) {
             return;
@@ -213,13 +258,23 @@ export class Clouds {
 
         const view = this.uniforms.uCloudView.value;
 
-        view.x = pass;
+        view.x = 0;
         view.y = this.quality === 'pelne' ? 1 : 0;
 
         // Kąt jednego piksela ekranu (radiany) - do doboru szczegółów.
         view.z = 2 * Math.tan(camera.fov * Math.PI / 360) / Math.max(1, renderer.domElement.height);
 
         camera.getWorldPosition(this.uniforms.uCloudCamera.value);
+
+        this.uniforms.uCloudSegment.value.set(from, to, mode, 0);
+
+        if (depthCamera) {
+            depthCamera.updateMatrixWorld();
+            depthCamera.matrixWorldInverse.copy(depthCamera.matrixWorld).invert();
+            this.uniforms.uCloudDepthMatrix.value.multiplyMatrices(depthCamera.projectionMatrix, depthCamera.matrixWorldInverse);
+        }
+
+        this.material.depthTest = mode > 0;
 
         renderer.render(this.scene, skyCamera);
 

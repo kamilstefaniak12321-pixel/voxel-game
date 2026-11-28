@@ -173,6 +173,12 @@ export const TEMP_LAPSE_SCALE = 1;
 // chmur niskich, chmury średnie i wysokie).
 export const CLOUD_LIFT = 0;
 
+// Podstawa chmur niskich z pogodą (od 1.46.0): o ile opada w deszczu,
+// mgle i przy pełnym zachmurzeniu (CLOUD_DROP) i o ile podnosi się przy
+// pogodnym niebie (CLOUD_RISE). Stary teren: tylko pora roku, jak dawniej.
+export const CLOUD_DROP = 0;
+export const CLOUD_RISE = 0;
+
 // Głębokie morze (dno z bazaltu, bez granitu): od profilu kontynentu
 // DEEP_SEA[0] bloków pod morzem (początek) do DEEP_SEA[1] (całkiem).
 export const DEEP_SEA = [-6, -18];

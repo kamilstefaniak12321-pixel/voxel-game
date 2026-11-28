@@ -83,11 +83,43 @@ Trzy piętra, każde płynie z inną prędkością i w trochę innym kierunku:
 
 | piętro | wysokość (y) | wygląd | prędkość |
 |---|---|---|---|
-| niskie | podstawa ok. 210 (latem wyżej, zimą niżej) | kłębiaste i warstwowe; zbudowane z kolumn-klocków o boku 8 bloków, z płaską podstawą, tarasami i wierzchem - z bliska jak chmury z klocków, mają boki i widać je także z góry | jak przepływ |
+| niskie | podstawa ok. 210 (latem wyżej, zimą niżej; teren 346 - niżej) | kłębiaste i warstwowe; zbudowane z kolumn-klocków o boku 8 bloków, z płaską podstawą, tarasami i wierzchem - z bliska jak chmury z klocków, mają boki i widać je także z góry | jak przepływ |
 | średnie | 470 | drobne kłębki albo szara zasłona | 1,25 × |
 | wysokie | 760 | grupy pierzastych włókien ułożonych z wiatrem, z prześwitami błękitu | 1,9 × |
 
-Teren kończy się na wysokości 128, więc chmury zawsze są nad nim.
+W starym terenie (do wysokości 128) chmury zawsze są nad nim. W terenie
+346 (góry do ok. 320, `docs/teren-346.md`) wszystkie piętra są 90 bloków
+wyżej, a **podstawa chmur niskich zależy od pogody** (od 1.46.0,
+`Weather.baseShiftTarget`): zwykle ok. 300 - najwyższe szczyty sięgają
+chmur; w deszczu, mgle i przy pełnym zachmurzeniu opada nawet o 120
+(chmury leżą na górach), przy pogodnym niebie podnosi się o 40 (chmury
+płyną nad szczytami). Zmienia się powoli (ok. 3 godzin gry), po śnie
+albo `/pogoda ustaw` - od razu. `/pogoda chmury` pokazuje podstawę,
+`/pogoda chmury <wysokość>` ustawia ją do odwołania.
+
+![Chmury między górami w 1.46.0: pogodnie - szczyt widać z doliny; pochmurno - szczyt w chmurach; szczyt nad morzem chmur; przelotne chmury wokół góry](chmury-gory-1460.jpg)
+
+**Chmury i teren (od 1.46.0).** Chmury rysują się po terenie i sprawdzają
+jego głębię: chmura zasłania teren, który jest za nią, a teren przed nią
+zasłania ją - szczyt może wejść w chmurę albo wystawać nad morze chmur.
+Daleki teren i bliski świat mają osobne kamery, więc są dwa przebiegi
+(`sky/cloudPasses.js`, `Clouds.renderLow`): po dalekim terenie - chmury
+dalej niż bliskie chunki (razem z pyłem, tęczą, deszczem pod chmurami,
+chmurami średnimi i wysokimi), po bliskim świecie - chmury niskie przy
+kamerze. Drugi przebieg jest tylko wtedy, gdy trzeba (kamera nad podstawą
+chmur albo bliski teren do niej sięga, i w pobliżu są chmury) - w starym
+terenie z ziemi jest jeden przebieg, jak dawniej. Oba przebiegi szukają
+chmur w tych samych krokach, więc razem dają ten sam obraz co jeden.
+Chmury średnie i wysokie pod kamerą (lot bardzo wysoko) rysują się po
+terenie bez głębi - są zawsze nad nim.
+
+**W chmurze.** Gdy kamera jest w niskiej chmurze (szczyt, na który zeszły
+chmury, albo lot), bliski teren tonie we mgle w kolorze chmury
+(`viewUniforms.uCloudFog`, gęstość rośnie z głębokością w chmurze), a niebo
+i daleki teren zasłania biel. Gra liczy kolumnę chmury przy graczu tak
+samo jak shader (`Weather.cloudColumnAt`). **Ponad chmurami** niskimi
+niebo i światło nie są już pochmurne - nad morzem chmur świeci słońce.
+Cień chmur na terenie zanika ponad podstawą chmur.
 
 - **Gdzie są chmury**, mówi mapa pogody: tekstura 128 × 128 punktów,
   punkt co 128 bloków (ponad 16 km), odświeżana po jednym wierszu na

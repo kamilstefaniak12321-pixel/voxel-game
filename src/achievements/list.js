@@ -1740,10 +1740,25 @@ export const ACHIEVEMENTS = [
             Boolean(game.rafts?.mounted || game.player?.swimming)
     },
     {
+        // 1.46.0: teren 346 - chmury niskie schodzą czasem poniżej szczytów.
+        id: 'sea_of_clouds',
+        tier: 'epic',
+        title: 'Nad morzem chmur',
+        task: 'Stań na ziemi ponad chmurami - na szczycie, pod którym płyną chmury (teren 346).',
+        comment: 'Na dole pada. Tu jest słońce i ty. Głównie ty.',
+        icon: 'lamp_blue',
+        check: (game) => {
+            const weather = game.weather, player = game.player;
+            if (!weather || !player.onGround || player.pos.y < weather.base) return false;
+            const column = weather.cloudColumnAt(player.pos.x, player.pos.z);
+            return column > 0 && player.pos.y > weather.base + column + 2;
+        }
+    },
+    {
         id: 'head_in_clouds',
         tier: 'rare',
         title: 'Głowa w chmurach',
-        task: 'Wleć w niską chmurę (podstawa chmur jest wysoko nad najwyższymi górami).',
+        task: 'Wleć w niską chmurę (w zwykłym terenie podstawa chmur jest wysoko nad górami; w terenie 346 chmury schodzą czasem na szczyty).',
         comment: 'Biało, mokro i nic nie widać. Dokładnie tak, jak mówili.',
         icon: 'lamp_blue',
         check: (game) => {

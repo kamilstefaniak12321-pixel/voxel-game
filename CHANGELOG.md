@@ -11,6 +11,55 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.46.0 - Chmury między górami
+
+PR #200. Chmury jak w górach naprawdę (`docs/teren-346.md`,
+`docs/pogoda.md`): raz zachodzą na szczyty, raz płyną nad nimi.
+
+### Dla gracza
+- **Chmury i góry zasłaniają się nawzajem.** Szczyt przed chmurą ją
+  zasłania, szczyt w chmurze albo za nią - ginie. Z doliny widać zbocze
+  wchodzące w chmury, ze szczytu - **morze chmur**, z którego wystają
+  sąsiednie szczyty. Działa dla dalekich gór i dla tego, co blisko (także
+  wysokich budowli).
+- **Podstawa chmur zależy od pogody** (teren 346): zwykle ok. 300 -
+  najwyższe szczyty sięgają chmur; w deszczu, mgle i przy pełnym
+  zachmurzeniu chmury schodzą na góry (nawet do ok. 180); przy pogodnym
+  niebie podnoszą się nad szczyty (ok. 340). Zmienia się powoli.
+- **W chmurze jest mgła** - bliski teren tonie w bieli, reszty nie widać.
+- **Ponad chmurami świeci słońce** - na szczycie nad morzem chmur (i w
+  locie nad chmurami, także w starych światach) niebo i światło nie są
+  już pochmurne.
+- **Wysokie wieże tuż obok nie znikają już u góry** - kamera sięga do
+  wierzchu bliskich chunków na całej wysokości świata (z ziemi w górę
+  i ze szczytu w dół). Od 1.44.0 wierzch wieży wyższej niż ok. 150
+  bloków nad głową znikał, oglądany z bliska; bliskie szczyty w terenie
+  346 rysują się teraz pełnymi blokami, a nie uproszczonym dalekim
+  terenem.
+- Nowe osiągnięcie **Nad morzem chmur** - stań na ziemi ponad chmurami.
+- Nowa komenda `/pogoda chmury` (gdzie jest podstawa chmur)
+  i `/pogoda chmury <wysokość|auto>` (ustawia ją do odwołania).
+- Stare światy: chmury wyglądają jak dotąd (są wysoko nad terenem).
+
+### Pod spodem
+- Chmury rysują się po terenie, z głębią: trafiona chmura zapisuje
+  głębię miejsca trafienia (`gl_FragDepth`) w układzie kamery, z którą
+  narysowano teren. Dwa przebiegi (`sky/cloudPasses.js`,
+  `Clouds.renderLow`): po dalekim terenie i - tylko gdy trzeba - po
+  bliskim świecie; chmury niskie liczą odcinek promienia
+  (`uCloudSegment`), kroki szukania są wspólne.
+- `Weather`: podstawa chmur z pogodą (`cloudDrop`, `cloudRise` z profilu
+  terenu, `baseShiftTarget`), kolumna chmury przy graczu jak w shaderze
+  (`cloudColumnAt`), światło ponad chmurami.
+- Mgła chmury w shaderach bloków i modeli (`uCloudFog`); cień chmur
+  zanika ponad podstawą chmur; bez pustej kreski na wysokości oczu
+  w chmurze.
+- Zasięg kamery świata z bliskich chunków (`world/cameraRange.js`,
+  `World.nearBounds`): do najdalszego rogu chunka z meshem na całej
+  wysokości; w dolinach starego terenu bez zmian.
+- Testy: `tools/sprawdz_chmury_gory.mjs` i w prawdziwej grze
+  `tools/sprawdz_chmury_gory_webgl.mjs` (dopisany do CI).
+
 ## 1.45.0 - Teren 346: morze na 96, góry do 320 (etap 2 projektu „Teren 346”, próbny)
 
 PR #199. Drugi etap przebudowy terenu (`docs/teren-346.md`): nowy teren

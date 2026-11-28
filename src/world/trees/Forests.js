@@ -172,10 +172,21 @@ export class Forests {
         // Górna granica drzew z generatora (stare światy: 128, generator.top).
         this.top = generator.top ?? LEGACY_TERRAIN_HEIGHT;
 
+        // Liczby lasów i skale pól z profilu terenu generatora (shapes.js),
+        // poziom morza i przeliczenie wysokości na skalę starego terenu
+        // (toLegacy - w niej są granice wysokości gatunków i klimatu).
+        const shape = generator.shape;
+        this.F = shape?.FORESTS ?? FORESTS;
+        this.scales = shape?.SCALES ?? SCALES;
+        this.seaLevel = generator.seaLevel ?? SEA_LEVEL;
+        this.toLegacy = shape?.toLegacy ?? ((above) => above);
+        this.legacyHeights = !shape?.ALTITUDE;
+        this.climateHeight = shape?.CLIMATE_HEIGHT ?? 60;
+
         this.seed = Math.imul(base ^ 0x5f3759df, 0x2c1b3c6d) >>> 0;
 
         // Odstęp siatki drzew (bloki).
-        this.grid = FORESTS.grid;
+        this.grid = this.F.grid;
 
         this.noise = {
             forest: new Noise((base + Math.imul(30, 0x9e3779b1)) >>> 0),
@@ -223,7 +234,7 @@ export class Forests {
 
     forestField(x, z) {
 
-        return this.generator.field(this.noise.forest, x, z, FORESTS.scale, 2);
+        return this.generator.field(this.noise.forest, x, z, this.F.scale, 2);
 
     }
 
@@ -234,11 +245,11 @@ export class Forests {
 
         const N = this.generator.noise;
 
-        const above = height - SEA_LEVEL;
+        const above = this.toLegacy(height - this.seaLevel);
 
         return {
-            temperature: this.generator.field(N.temperature, x, z, SCALES.temperature, 2) - Math.max(0, above) / 60,
-            humidity: this.generator.field(N.humidity, x, z, SCALES.humidity, 2),
+            temperature: this.generator.field(N.temperature, x, z, this.scales.temperature, 2) - Math.max(0, above) / this.climateHeight,
+            humidity: this.generator.field(N.humidity, x, z, this.scales.humidity, 2),
             above
         };
 
@@ -251,17 +262,25 @@ export class Forests {
     density(x, z, height, climate, forest = this.forestField(x, z), biome = null) {
 
         let density =
-            FORESTS.lone +
-            (FORESTS.dense - FORESTS.lone) * smoothstep(FORESTS.from, FORESTS.full, forest);
+            this.F.lone +
+            (this.F.dense - this.F.lone) * smoothstep(this.F.from, this.F.full, forest);
 
-        density *= FORESTS.dry + (FORESTS.wet - FORESTS.dry) * smoothstep(-0.7, 0.3, climate.humidity);
+        density *= this.F.dry + (this.F.wet - this.F.dry) * smoothstep(-0.7, 0.3, climate.humidity);
 
 
         // Granica lasu pod gołą skałą.
 
-        const line = this.generator.rockLine(x, z) - FORESTS.treeLine;
+        // (Teren 346: granica w skali starego terenu - toLegacy.)
 
-        density *= 1 - smoothstep(line - FORESTS.treeLineFade, line, height);
+        let line = this.generator.rockLine(x, z) - this.F.treeLine;
+        let level = height;
+
+        if (!this.legacyHeights) {
+            line = this.toLegacy(line + this.F.treeLine - this.seaLevel) - this.F.treeLine;
+            level = this.toLegacy(height - this.seaLevel);
+        }
+
+        density *= 1 - smoothstep(line - this.F.treeLineFade, line, level);
 
 
         // Biom: mnożnik i pojedyncze drzewa (bez drzew - 0).
@@ -299,9 +318,9 @@ export class Forests {
 
         for (const [index, share] of trees) {
 
-            const patch = this.generator.field(this.noise.species, x + index * 1733, z - index * 911, FORESTS.speciesScale, 1);
+            const patch = this.generator.field(this.noise.species, x + index * 1733, z - index * 911, this.F.speciesScale, 1);
 
-            const weight = share * Math.max(0.05, 1 + FORESTS.patches * patch);
+            const weight = share * Math.max(0.05, 1 + this.F.patches * patch);
 
             s[index] = weight;
 
@@ -428,7 +447,7 @@ export class Forests {
 
     findTree(gx, gz, withShape = true) {
 
-        const G = FORESTS.grid;
+        const G = this.F.grid;
 
         const seed = this.seed;
 
@@ -443,9 +462,9 @@ export class Forests {
 
         const forest = this.forestField(x, z);
 
-        const upper = FORESTS.lone + (FORESTS.dense - FORESTS.lone) * smoothstep(FORESTS.from, FORESTS.full, forest);
+        const upper = this.F.lone + (this.F.dense - this.F.lone) * smoothstep(this.F.from, this.F.full, forest);
 
-        const usual = roll < Math.max(upper, forest > FOREST_FIELD ? FOREST_LONE : OPEN_LONE) * FORESTS.wet;
+        const usual = roll < Math.max(upper, forest > FOREST_FIELD ? FOREST_LONE : OPEN_LONE) * this.F.wet;
 
         const open = this.openRule(gx, gz, x, z);
 
@@ -501,7 +520,7 @@ export class Forests {
 
             slope = Math.max(slope, Math.abs(height - generator.compute(x + dx, z + dz, 0, this.neighbor).height));
 
-            if (slope > FORESTS.maxSlope) {
+            if (slope > this.F.maxSlope) {
                 return null;
             }
 
@@ -596,8 +615,8 @@ export class Forests {
 
                 const N = this.generator.noise;
 
-                temperature = this.generator.field(N.temperature, x, z, SCALES.temperature, 2);
-                humidity = this.generator.field(N.humidity, x, z, SCALES.humidity, 2);
+                temperature = this.generator.field(N.temperature, x, z, this.scales.temperature, 2);
+                humidity = this.generator.field(N.humidity, x, z, this.scales.humidity, 2);
 
             }
 
@@ -661,7 +680,7 @@ export class Forests {
 
             slope = Math.max(slope, Math.abs(height - generator.compute(x + dx, z + dz, 0, this.neighbor).height));
 
-            if (slope > FORESTS.maxSlope) {
+            if (slope > this.F.maxSlope) {
                 return null;
             }
 
@@ -694,7 +713,7 @@ export class Forests {
 
     forEachTree(x0, z0, x1, z1, callback) {
 
-        const G = FORESTS.grid;
+        const G = this.F.grid;
 
         const R = TREE_REACH;
 

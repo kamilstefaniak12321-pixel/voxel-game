@@ -7,7 +7,7 @@ import { SURFACE_LIGHTING_GLSL } from './SurfaceLighting.js';
 import { installLightingDiagnostics } from './LightingDiagnostics.js';
 import { plantWindUniforms, PLANT_WIND_GLSL, TREE_SWAY_GLSL } from './PlantWind.js';
 import { swayScale } from '../blocks/treeSway.js';
-import { WATER_WAVE_GLSL, SEA_FOAM_GLSL, SEA_SURFACE } from './WaterWave.js';
+import { WATER_WAVE_GLSL, SEA_FOAM_GLSL } from './WaterWave.js';
 import { getSurfaceFaceTexture } from './SurfaceMaterials.js';
 import { blockSurfaceProfile } from './SurfaceProfiles.js';
 import { installSurfaceProfiles } from './LeafLighting.js';
@@ -858,6 +858,7 @@ export const waterUniforms = {
     // Sztorm na morzu (od 1.15.0): fale z wiatrem (WaterWave.js) i ile
     // jest piany na grzbietach (0-1). Ustawia Game.
     uSeaWave: plantWindUniforms.uSeaWave,
+    uSeaSurface: plantWindUniforms.uSeaSurface,
     uSeaFoam: { value: 0 },
 
     uWaterOpacity: { value: WATER_OPACITY },
@@ -1075,7 +1076,7 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
 
             float seaWhite = 0.0;
 
-            if (uSeaFoam > 0.01 && vWaterFace > 0.5 && abs(vWaterWorld.y - ${SEA_SURFACE.toFixed(3)}) < 1.0) {
+            if (uSeaFoam > 0.01 && vWaterFace > 0.5 && abs(vWaterWorld.y - uSeaSurface) < 1.0) {
 
                 float seaLift = seaCrest(vWaterWorld.xz, uTime, uSeaWave.yz);
 

@@ -420,7 +420,8 @@ export class Thunderstorm {
 
         strike.begun = true;
         strike.topY = base + 12;
-        strike.groundY = strike.ground ? Math.max(SEA_LEVEL, this.groundAt?.(strike.x, strike.z) ?? SEA_LEVEL) : SEA_LEVEL;
+        const sea = this.weather?.seaLevel ?? SEA_LEVEL;
+        strike.groundY = strike.ground ? Math.max(sea, this.groundAt?.(strike.x, strike.z) ?? sea) : sea;
 
         const flat = Math.hypot(strike.x - eye.x, strike.z - eye.z);
 

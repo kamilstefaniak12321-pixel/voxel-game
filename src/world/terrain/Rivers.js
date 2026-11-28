@@ -292,6 +292,12 @@ export class Rivers {
 
         this.generator = generator;
 
+        // Poziom morza generatora (teren 346: 96) i przeliczenie wysokości
+        // na skalę starego terenu (shapes.js - toLegacy), w której są
+        // liczby RIVERS.
+        this.seaLevel = generator.seaLevel ?? SEA_LEVEL;
+        this.toLegacy = generator.shape?.toLegacy ?? ((above) => above);
+
         this.seed = Math.imul(seed ^ 0x5bd1e995, 0x2545f491) >>> 0;
 
         this.meanderNoise = new Noise((this.seed + 0x68e31da4) >>> 0);
@@ -936,7 +942,7 @@ export class Rivers {
             return;
         }
 
-        const above = h - SEA_LEVEL;
+        const above = this.toLegacy(h - this.seaLevel);
 
         const chance = RIVERS.sourceChance[0] +
             (RIVERS.sourceChance[1] - RIVERS.sourceChance[0]) * smoothstep(4, 40, above);
@@ -981,7 +987,7 @@ export class Rivers {
             // Poziom wody od ujścia w górę: nigdy nie rośnie w dół rzeki.
             // Na końcu: tafla jeziora albo morze.
 
-            let level = run.lake ? Math.floor(run.lake.level) : SEA_LEVEL;
+            let level = run.lake ? Math.floor(run.lake.level) : this.seaLevel;
 
             const levels = new Array(cells.length);
 
@@ -999,7 +1005,7 @@ export class Rivers {
                     const h = this.heightOf(k);
 
                     if (n < cells.length - 1 || run.lake === null) {
-                        level = Math.max(level, Math.floor(h - RIVERS.waterBelow), SEA_LEVEL);
+                        level = Math.max(level, Math.floor(h - RIVERS.waterBelow), this.seaLevel);
                     }
 
                     // Odcinek za jeziorem zaczyna się w jeziorze - na
@@ -1459,7 +1465,7 @@ export class Rivers {
         return {
             x: keyI(k) * CELL + HALF,
             z: keyJ(k) * CELL + HALF,
-            level: this.levels.get(k) ?? SEA_LEVEL,
+            level: this.levels.get(k) ?? this.seaLevel,
             width,
             meander: RIVERS.meander * (1 - smoothstep(RIVERS.meanderSlope[0], RIVERS.meanderSlope[1], slope)),
             speed: Math.min(RIVERS.flow[1], RIVERS.flow[0] + RIVERS.flowSlope * slope)
@@ -1490,7 +1496,7 @@ export class Rivers {
         // Naturalnie zanurzone dno morza nie potrzebuje wałów przy
         // korycie. Rzeka może je pogłębić, ale nie usypuje wysp ani
         // piaszczystej obwódki wokół swojego końca.
-        const seaWater = out.ocean && full < SEA_LEVEL;
+        const seaWater = out.ocean && full < this.seaLevel;
 
         // Bardzo daleki teren (kratki większe niż MAX_SPACING) - bez rzek
         // i jezior (i bez liczenia ich tak daleko).
@@ -1707,7 +1713,7 @@ export class Rivers {
             // Po wejściu do otwartej wody kończy się rzeczny próg;
             // ujście łączy się z istniejącą taflą morza.
             if (seaWater) {
-                level = SEA_LEVEL;
+                level = this.seaLevel;
             }
 
             const width = segments[best + 6] + (segments[best + 7] - segments[best + 6]) * bestT;

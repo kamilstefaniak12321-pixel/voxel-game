@@ -165,7 +165,7 @@ export class Freeze {
         const field = game.weather?.field;
         // Stałe dodatki w tym miejscu: schronienie, woda i ciepło obok.
         const bonus = parts ? parts.shelter + parts.water + parts.heat + (parts.clothes ?? 0) : 0;
-        const to = field ? findWarm(field, player.pos.x, player.pos.y + 0.9, player.pos.z, from, THAW_TEMP, bonus, { limit: LAPSE_LIMIT }) : from + 1;
+        const to = field ? findWarm(field, player.pos.x, player.pos.y + 0.9, player.pos.z, from, THAW_TEMP, bonus, { limit: LAPSE_LIMIT, weather: game.weather }) : from + 1;
         const days = Math.max(1 / 24, to - from);
         this.lapse = { from, to: from + days, start: this.time, seconds: lapseSeconds(days), covered: days > LAPSE_COVERED };
         this.phase = 'lapse';

@@ -17,6 +17,10 @@
 // Wysokości poniżej są liczone WZGLĘDEM POZIOMU MORZA (SEA_LEVEL
 // w config.js): 0 = brzeg morza, 10 = 10 bloków nad morzem.
 // Plan rozdziału: docs/generator-terenu.md
+//
+// To liczby STAREGO TERENU (światy do 1.44 i nowe światy "Realistyczny").
+// Teren 346 zmienia część z nich - TerrainShapeTall.js; generator czyta
+// gotowy zestaw z shapes.js (generator.shape).
 // ------------------------------------------------------------
 
 // Skale pól w blokach (większa = większe plamy, łagodniejsze zmiany).
@@ -145,6 +149,33 @@ export const DUNES = {
     height: 5,
     scale: 22
 };
+
+
+// PROFIL WYSOKOŚCI (od 1.45.0 - shapes.js, teren 346).
+//
+// Ten plik to stary teren (morze 48, góry do 128). Teren 346
+// (TerrainShapeTall.js) ma wyższe góry i głębsze morza, ale granice
+// biomów, lasu, skał, śniegu i klimatu zostają liczbami stąd - wysokość
+// nad morzem przelicza się na skalę starego terenu (ALTITUDE: pary
+// [wysokość tego terenu, wysokość w starym terenie], między nimi
+// płynnie). Stary teren: null - bez przeliczania.
+export const ALTITUDE = null;
+
+// Ochłodzenie klimatu z wysokością: temperatura (pole -1..1) spada o 1
+// co tyle bloków nad morzem (w skali starego terenu).
+export const CLIMATE_HEIGHT = 60;
+
+// Pogoda: o ile chłodniej na blok wysokości - mnożnik (teren 346: góry
+// są wyższe, więc na blok chłodniej mniej).
+export const TEMP_LAPSE_SCALE = 1;
+
+// Chmury: o ile bloków wyżej niż w starym terenie (Weather.js - podstawa
+// chmur niskich, chmury średnie i wysokie).
+export const CLOUD_LIFT = 0;
+
+// Głębokie morze (dno z bazaltu, bez granitu): od profilu kontynentu
+// DEEP_SEA[0] bloków pod morzem (początek) do DEEP_SEA[1] (całkiem).
+export const DEEP_SEA = [-6, -18];
 
 
 // PODZIAŁ WYSOKOŚCIOWY (do opisu i mapy; bloki nad morzem):

@@ -24,7 +24,6 @@ import {
     WATER_FLOAT_DRAG,
     SWIM_DOWN_ACCELERATION,
     WATER_CLIMB_SPEED,
-    SEA_LEVEL,
     FLY_BOOST_START,
     FLY_BOOST_BLOCKS,
     SPACE_MAX_ALTITUDE,
@@ -35,6 +34,7 @@ import {
 } from '../config.js';
 
 import { isLiquidId, isFallingWaterId, isPassableId } from '../blocks/BlockRegistry.js';
+import { worldSeaLevel } from '../world/seaLevel.js';
 import { waterSurfaceHeight } from '../world/WaterSurface.js';
 
 // Maksymalna odległość pokonywana w jednym kroku kolizji.
@@ -90,7 +90,7 @@ export function skyfallSpeed(y) {
 
     return Math.min(
         SKYFALL_MAX_SPEED,
-        SKYFALL_SPEED + SKYFALL_SPEED_PER_BLOCK * Math.max(0, y - SEA_LEVEL)
+        SKYFALL_SPEED + SKYFALL_SPEED_PER_BLOCK * Math.max(0, y - worldSeaLevel())
     );
 
 }

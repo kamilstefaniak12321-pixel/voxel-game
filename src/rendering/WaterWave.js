@@ -1,4 +1,5 @@
 import { SEA_LEVEL, WATER_SURFACE } from '../config.js';
+import { seaSurfaceUniform } from '../world/seaLevel.js';
 
 // Shared deformation for water and decals touching its surface. The same
 // corner weights and diagonal keep an overlay attached even to shallow flow.
@@ -10,7 +11,9 @@ import { SEA_LEVEL, WATER_SURFACE } from '../config.js';
 // Ten sam rachunek jest po stronie gry (seaSwell niżej): tratwa i liście
 // na wodzie unoszą się razem z falą.
 
-// Wysokość tafli morza (y świata).
+// Wysokość tafli morza (y świata) w starym terenie. Świat na ekranie może
+// mieć morze wyżej (teren 346) - fale czytają seaSurfaceUniform
+// (world/seaLevel.js, w shaderze uSeaSurface).
 export const SEA_SURFACE = SEA_LEVEL + WATER_SURFACE;
 
 // Fale sztormowe: największa wysokość (bloki, przy stanie morza 1), dwie
@@ -39,7 +42,7 @@ export function seaCrest(x, z, time, dx = seaWave.dx, dz = seaWave.dz) {
 // O ile fala sztormowa podnosi taflę w (x, y, z) - y to wysokość tafli
 // bez fal. Poza morzem i w spokojną pogodę 0.
 export function seaSwell(x, y, z, time) {
-    if (seaWave.amp <= 0 || Math.abs(y - SEA_SURFACE) > SEA_WAVE.level) return 0;
+    if (seaWave.amp <= 0 || Math.abs(y - seaSurfaceUniform.value) > SEA_WAVE.level) return 0;
     const fade = 1 - smooth(seaWave.radius * 0.6, seaWave.radius * 0.92, Math.hypot(x - seaWave.cx, z - seaWave.cz));
     return seaWave.amp * fade * seaCrest(x, z, time);
 }
@@ -92,10 +95,13 @@ export const WATER_WAVE_GLSL = /* glsl */ `
     // w - zasięg od kamery (bloki).
     uniform vec4 uSeaWave;
 
+    // Wierzch tafli morza (y świata; world/seaLevel.js).
+    uniform float uSeaSurface;
+
     ${SEA_CREST_GLSL}
 
     float seaSwell(vec3 world, float time) {
-        if (uSeaWave.x <= 0.0 || abs(world.y - ${SEA_SURFACE.toFixed(3)}) > ${SEA_WAVE.level.toFixed(2)}) return 0.0;
+        if (uSeaWave.x <= 0.0 || abs(world.y - uSeaSurface) > ${SEA_WAVE.level.toFixed(2)}) return 0.0;
         float fade = 1.0 - smoothstep(uSeaWave.w * 0.6, uSeaWave.w * 0.92, distance(world.xz, cameraPosition.xz));
         return uSeaWave.x * fade * seaCrest(world.xz, time, uSeaWave.yz);
     }

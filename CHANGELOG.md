@@ -11,6 +11,51 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.45.0 - Teren 346: morze na 96, góry do 320 (etap 2 projektu „Teren 346”, próbny)
+
+PR #199. Drugi etap przebudowy terenu (`docs/teren-346.md`): nowy teren
+dla świata 0-346. Na razie **próbny** - do wybrania tylko w trybie
+programisty, bo w następnym etapie (biomy 3 razy większe) jeszcze się
+zmieni. Stare światy i nowe światy „Realistyczny” - bez zmian.
+
+### Dla gracza
+- **Nowy typ terenu „Realistyczny 346 (próbny)”** (nowy świat → tryb
+  *Programista* → typ terenu): morze na wysokości 96, pod nim **głębokie
+  oceany** (ponad 50 bloków wody, dno z bazaltu) i **gruba skała** pod
+  nizinami; **góry do ok. 320** - szerokie pasma, skaliste granie,
+  ośnieżone szczyty.
+- W wyższych górach wszystko jest na swoim miejscu: las do ok. 190, goła
+  skała od ok. 200, śnieg od ok. 240; hale, kosodrzewina, gatunki drzew
+  i roślin, kolor trawy - jak w zwykłym terenie realistycznym.
+- Pogoda w terenie 346: w górach chłodniej z wysokością tak, że śnieg
+  z pogody leży mniej więcej tam, gdzie śnieg na szczytach; chmury na
+  razie płyną nad najwyższymi szczytami (podstawa ok. 350). Chmury
+  zachodzące na góry - w następnej wersji.
+- Nowe osiągnięcia: **Otchłań** (zanurkuj 50 bloków pod wodę) i **Korona
+  gór** (stań na naturalnym szczycie wyżej niż 300).
+- Nowe komendy: `/teren profil` (poziom morza, granice skał i śniegu,
+  podstawa chmur) i `/teren szczyt [promien] [tp]` (najwyższy szczyt
+  w okolicy). `/biom` pokazuje prawdziwą wysokość nad morzem.
+
+### Pod spodem
+- Generator realistyczny czyta liczby kształtu terenu z profilu
+  (`world/terrain/shapes.js`: `legacy` - stary teren, `tall` - teren
+  346, `TerrainShapeTall.js`); Geology, Biomes, Rivers, Forests
+  i roślinność nad rzekami - z profilu i poziomu morza generatora.
+  Granice biomów, lasu, skał, śniegu i klimatu przeliczają wysokość na
+  skalę starego terenu (`toLegacy`).
+- Poziom morza świata w shaderach i grze (`world/seaLevel.js`, uniformy
+  `uSeaLevel`, `uSeaSurface`): mgiełka i perspektywa powietrzna, daleki
+  teren, fale sztormowe i piana, ściana pyłu, kula Ziemi (mapa wysokości
+  do 346), spadanie z kosmosu, piorun.
+- Pogoda: poziom morza, ochłodzenie na blok i wysokość chmur z profilu
+  (`Weather` - `seaLevel`, `lapseScale`, `cloudLift`).
+- Chunki terenu 346 liczy osobny wątek, jak terenu realistycznego
+  (`generatesInWorker`).
+- Stary teren blok w blok taki sam (sprawdzone odciskiem terenu przed
+  i po zmianie; test `tools/sprawdz_swiat_346.mjs`); nowy test
+  `tools/sprawdz_teren_346.mjs`.
+
 ## 1.44.0 - Świat 0-346: wyższy świat (etap 1 projektu „Teren 346”)
 
 PR #198. Pierwszy etap przebudowy terenu (`docs/teren-346.md`): świat ma

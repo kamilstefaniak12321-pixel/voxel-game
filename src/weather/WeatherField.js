@@ -165,9 +165,10 @@ export function seaState(speed) {
 }
 
 // Temperatura na wysokości y (bloki) z temperatury na poziomie morza.
-export function tempAtHeight(temp, y, seaLevel) {
+// lapse - o ile chłodniej na blok (teren 346: mniej - Weather.lapse).
+export function tempAtHeight(temp, y, seaLevel, lapse = TEMP_LAPSE) {
 
-    return temp - TEMP_LAPSE * Math.max(0, y - seaLevel);
+    return temp - lapse * Math.max(0, y - seaLevel);
 
 }
 

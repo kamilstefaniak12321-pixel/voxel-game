@@ -1,4 +1,5 @@
 import { WATER_WAVE_HEIGHT } from '../config.js';
+import { seaSurfaceUniform } from '../world/seaLevel.js';
 
 // The colour pass and every shadow caster use the same deformation. Shadow
 // passes own their time sample so a multi-frame map never mixes wind poses.
@@ -9,6 +10,8 @@ export const plantWindUniforms = {
     // (bloki), yz kierunek wiatru, w zasięg od kamery. Ustawia Game.
     // (Zwykła tablica - ten plik nie zależy od three.js.)
     uSeaWave: { value: [0, 1, 0, 64] },
+    // Wierzch tafli morza wczytanego świata (world/seaLevel.js).
+    uSeaSurface: seaSurfaceUniform,
     // Kołysanie roślin na wietrze: 1 - wł., 0 - wył. (Ustawienia -> Modele).
     // Liście na wodzie dalej falują razem z wodą.
     uPlantSway: { value: 1 },

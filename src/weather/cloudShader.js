@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { SEA_LEVEL } from '../config.js';
+import { seaLevelUniform } from '../world/seaLevel.js';
 
 // ------------------------------------------------------------
 // WSPÓLNE DANE CHMUR DLA SHADERÓW (1.11.0)
@@ -117,7 +117,10 @@ export const cloudUniforms = {
     uDustShade: { value: new THREE.Color(0.45, 0.33, 0.2) },
 
     // Sztorm na dalekim morzu: x - ile piany (0-1), yz - kierunek wiatru.
-    uSea: { value: new THREE.Vector3(0, 1, 0) }
+    uSea: { value: new THREE.Vector3(0, 1, 0) },
+
+    // Poziom morza wczytanego świata (world/seaLevel.js) - spód ściany pyłu.
+    uSeaLevel: seaLevelUniform
 
 };
 
@@ -336,6 +339,7 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
     uniform vec4 uDust;             // x pył w okolicy, y wierzch ściany, z pył przy kamerze, w ruch kłębów
     uniform vec3 uDustColor;        // pył w świetle
     uniform vec3 uDustShade;        // pył w cieniu
+    uniform float uSeaLevel;        // poziom morza świata
 
     const float CLOUD_CELL = ${CLOUD_CELL.toFixed(1)};
     const float CLOUD_REACH = ${CLOUD_REACH.toFixed(1)};
@@ -780,19 +784,19 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
                 // Kłęby: wierzch raz wyżej, raz niżej; gęstość nierówna.
                 // Lekki pył trzyma się nisko, burza piaskowa sięga wysoko.
                 vec4 puff = textureLod(uCloudNoise, p / 1536.0 + uDust.w, 0.0);
-                float crown = mix(${SEA_LEVEL.toFixed(1)}, top, (0.45 + 0.55 * puff.r) * (0.25 + 0.75 * smoothstep(0.15, 0.5, dust)));
+                float crown = mix(uSeaLevel, top, (0.45 + 0.55 * puff.r) * (0.25 + 0.75 * smoothstep(0.15, 0.5, dust)));
                 float h = ro.y + rise * d;
 
                 // (Waga próbki = długość jej odcinka promienia.)
                 // (Lekki pył jest rzadki; od ok. 1/3 gęstnieje szybko -
                 // stąd ostre czoło ściany.)
-                float density = dustDensity(dust) * smoothstep(crown, mix(${SEA_LEVEL.toFixed(1)}, crown, 0.9), h) * (0.55 + 0.9 * puff.g)
+                float density = dustDensity(dust) * smoothstep(crown, mix(uSeaLevel, crown, 0.9), h) * (0.55 + 0.9 * puff.g)
                     * (0.35 + 1.3 * u) * (reach - 25.0) / 12.0;
                 float cover = 1.0 - exp(-density / 80.0);
 
                 // Liczy się to, co widać od strony kamery: u góry kłęby
                 // łapią światło, u dołu ściana jest ciemna.
-                lit += clear * cover * smoothstep(0.45, 1.0, (h - ${SEA_LEVEL.toFixed(1)}) / max(crown - ${SEA_LEVEL.toFixed(1)}, 1.0)) * (0.7 + 0.3 * puff.a);
+                lit += clear * cover * smoothstep(0.45, 1.0, (h - uSeaLevel) / max(crown - uSeaLevel, 1.0)) * (0.7 + 0.3 * puff.a);
                 clear *= 1.0 - cover;
 
             }

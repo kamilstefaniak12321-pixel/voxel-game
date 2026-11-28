@@ -7,7 +7,6 @@ import {
     CHUNK_SIZE,
     CHUNK_HEIGHT,
     WORLD_BORDER,
-    SEA_LEVEL,
     WATER_SURFACE,
     WATER_WAVE_HEIGHT
 } from '../config.js';
@@ -320,6 +319,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                 uniform float uCurvature;
                 uniform float uCellSize;
                 uniform float uPixelAngle;
+                uniform float uSeaLevel;
 
                 #ifndef POTATO
                     uniform vec3 uSunDirection;
@@ -380,7 +380,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
 
                 float farFlag = color.a * 255.0;
                 vFarSeaSurface = farFlag < 1.0 && farAxis.y > 0.5 &&
-                    abs(farFlatWorld.y - ${(SEA_LEVEL + 1).toFixed(1)}) < 0.6 ? 1.0 : 0.0;
+                    abs(farFlatWorld.y - (uSeaLevel + 1.0)) < 0.6 ? 1.0 : 0.0;
 
                 float farWaterDrop = farFlag < 75.0 ? ${(1 - WATER_SURFACE + WATER_WAVE_HEIGHT + 0.02).toFixed(4)} : 0.0;
 
@@ -451,7 +451,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
 
                     float worldY = farFlatWorld.y;
 
-                    float h = worldY - ${(SEA_LEVEL + 1).toFixed(1)};
+                    float h = worldY - (uSeaLevel + 1.0);
 
                     float s = sin(farBendAngle);
 
@@ -459,7 +459,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
 
                     float horizontal = s / uCurvature + h * s;
 
-                    float bentY = ${(SEA_LEVEL + 1).toFixed(1)} + h * cos(farBendAngle) - 2.0 * halfSin * halfSin / uCurvature;
+                    float bentY = (uSeaLevel + 1.0) + h * cos(farBendAngle) - 2.0 * halfSin * halfSin / uCurvature;
 
                     vec2 bentXZ = cameraPosition.xz + farBendDir * horizontal;
 

@@ -796,7 +796,9 @@ const desert = (seed = 'lepidolit') => new WeatherField(seed, DESERT);
         check(WATER_WAVE_GLSL.includes(number.toFixed(3)), `Shader fal używa tej samej liczby co gra (${number})`);
     }
 
-    check(WATER_WAVE_GLSL.includes(`abs(world.y - ${SEA_SURFACE.toFixed(3)}) > ${SEA_WAVE.level.toFixed(2)}`) && WATER_WAVE_GLSL.includes('uSeaWave.w * 0.6, uSeaWave.w * 0.92'), 'Shader: tylko tafla morza, fale gasną przy brzegu zasięgu');
+    // (Od 1.45.0 tafla morza z uniformu - poziom morza świata, world/seaLevel.js.)
+    check(WATER_WAVE_GLSL.includes(`abs(world.y - uSeaSurface) > ${SEA_WAVE.level.toFixed(2)}`) && WATER_WAVE_GLSL.includes('uSeaWave.w * 0.6, uSeaWave.w * 0.92'), 'Shader: tylko tafla morza, fale gasną przy brzegu zasięgu');
+    equal(plantWindUniforms.uSeaSurface.value, SEA_SURFACE, 'Tafla morza w shaderze: stary teren (świat jeszcze nie wczytany)');
     check(WATER_WAVE_GLSL.includes('0.6 * sin(along *') && WATER_WAVE_GLSL.includes('0.4 * sin(along *') && !WATER_WAVE_GLSL.includes('undefined'), 'Shader: te same dwie fale');
     equal(plantWindUniforms.uSeaWave.value, [0, 1, 0, 64], 'Wspólny uniform fal (zwykła tablica - PlantWind nie zależy od three.js)');
     check(!source('src/rendering/PlantWind.js').includes("from 'three'"), 'PlantWind.js dalej bez three.js');

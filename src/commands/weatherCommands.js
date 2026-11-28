@@ -72,7 +72,7 @@ export const WEATHER_COMMANDS = [
             }
 
             if (word === 'prognoza' && args.length === 1) {
-                return `Prognoza dla tego miejsca:\n${forecastLines(weather.field, x, z, days, 1.5, player.pos.y).join('\n')}`;
+                return `Prognoza dla tego miejsca:\n${forecastLines(weather.field, x, z, days, 1.5, player.pos.y, weather).join('\n')}`;
             }
 
             if (word === 'auto' && args.length === 1) {

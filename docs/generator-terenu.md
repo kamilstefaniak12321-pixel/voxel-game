@@ -321,8 +321,19 @@ Jaskinie, rudy i warstwy skał, wodospady, klify nadmorskie, pory roku.
   do wysokości granitu. Każdy kolejny
   etap (rzeki, biomy, drzewa) ma się zmieścić tak, żeby cały chunk
   był gotowy w kilku ms (`/wydajnosc`, `/wydajnosc test`).
+- **Profile terenu** (od 1.45.0, `src/world/terrain/shapes.js`):
+  generator realistyczny ma dwa zestawy liczb - `legacy` (ten plik,
+  `TerrainShape.js`: morze 48, teren do 128 - światy *Realistyczny*)
+  i `tall` (`TerrainShapeTall.js`: morze 96, góry do ok. 320 - typ
+  *Realistyczny 346*, na razie próbny). Geology, Biomes, Rivers
+  i Forests czytają liczby z `generator.shape` i poziom morza
+  z `generator.seaLevel`; granice biomów, lasu, skał, śniegu i klimatu
+  porównują wysokość przeliczoną na skalę starego terenu
+  (`shape.toLegacy`). Nowa liczba kształtu = wpis w `TerrainShape.js`
+  (stary teren) i, jeśli teren 346 ma ją inną, w `TerrainShapeTall.js`.
+  Opis: `docs/teren-346.md`.
 - **Wysokość świata** (do 1.43; od 1.44.0 świat ma 346 bloków, a teren
-  tego generatora dalej kończy się na 128 - `docs/teren-346.md`): 128
+  starego profilu dalej kończy się na 128 - `docs/teren-346.md`): 128
   bloków (morze na 48). Same tablice bloków
   (`Uint16Array`) i czterech kanałów światła (`Uint8Array`) zajmują
   192 KiB na chunk 16 × 128 × 16. Przy zasięgu widzenia 384 bloków

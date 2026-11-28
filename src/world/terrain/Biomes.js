@@ -2,7 +2,7 @@ import { SEA_LEVEL, GRASS_TINT_UNIT } from '../../config.js';
 
 import { Noise } from '../Noise.js';
 
-import * as SHAPE from './TerrainShape.js';
+import { TERRAIN_SHAPES } from './shapes.js';
 
 import { BIOME_SHAPE } from './TerrainShape.js';
 
@@ -699,6 +699,10 @@ export class Biomes {
 
         this.generator = generator;
 
+        // Liczby kształtu terenu (shapes.js) i poziom morza generatora.
+        this.shape = generator.shape ?? TERRAIN_SHAPES.legacy;
+        this.seaLevel = generator.seaLevel ?? SEA_LEVEL;
+
         const noise = (k) => new Noise((base + Math.imul(k, 0x9e3779b1)) >>> 0);
 
         this.noise = {
@@ -734,7 +738,7 @@ export class Biomes {
 
     exactFields(x, z, out) {
 
-        const B = BIOME_SHAPE;
+        const B = this.shape.BIOME_SHAPE;
         const G = this.generator;
 
         // Miejsce sprawdzania klimatu i lasów przesunięte szumem -
@@ -743,8 +747,8 @@ export class Biomes {
         const cx = x + this.field(this.noise.edgeX, x, z, B.edgeScale, 2) * B.edge;
         const cz = z + this.field(this.noise.edgeZ, x, z, B.edgeScale, 2) * B.edge;
 
-        out[0] = G.field(G.noise.temperature, cx, cz, SHAPE.SCALES.temperature, 2);
-        out[1] = G.field(G.noise.humidity, cx, cz, SHAPE.SCALES.humidity, 2);
+        out[0] = G.field(G.noise.temperature, cx, cz, this.shape.SCALES.temperature, 2);
+        out[1] = G.field(G.noise.humidity, cx, cz, this.shape.SCALES.humidity, 2);
         out[2] = G.forests.forestField(cx, cz);
         out[3] = this.field(this.noise.wet, x, z, B.wetlandScale, 2);
         out[4] = this.field(this.noise.snow, x, z, 60, 2);
@@ -810,7 +814,7 @@ export class Biomes {
 
                 const fields = this.fieldsAt(baseX + i, baseZ + j);
 
-                const above = heightAt(i, j) - SEA_LEVEL;
+                const above = this.shape.toLegacy(heightAt(i, j) - this.seaLevel);
 
                 // Biom czterech kolumn wokół rogu (biomeAt(i, j) - numer biomu
                 // w ramce 18 x 18 kolumn): średnia suchość i mokrość lądu.
@@ -840,14 +844,14 @@ export class Biomes {
 
                 }
 
-                grassTint(fields[0] - Math.max(0, above) / 60, fields[1], above, color, fields[2], dry, wet);
+                grassTint(fields[0] - Math.max(0, above) / this.shape.CLIMATE_HEIGHT, fields[1], above, color, fields[2], dry, wet);
 
                 const n = (j * side + i) * 3;
 
                 tint[n] = Math.round(color[0] * GRASS_TINT_UNIT);
                 tint[n + 1] = Math.round(color[1] * GRASS_TINT_UNIT);
                 tint[n + 2] = Math.round(color[2] * GRASS_TINT_UNIT);
-                tint[coldAt + j * side + i] = Math.round(255 * smoothstep(SNOW_WARM, SNOW_COLD, fields[0] - Math.max(0, above) / 60));
+                tint[coldAt + j * side + i] = Math.round(255 * smoothstep(SNOW_WARM, SNOW_COLD, fields[0] - Math.max(0, above) / this.shape.CLIMATE_HEIGHT));
 
             }
 
@@ -913,7 +917,7 @@ export class Biomes {
 
     snowLine(baseTemperature, wobble) {
 
-        const B = BIOME_SHAPE;
+        const B = this.shape.BIOME_SHAPE;
 
         return B.snowLine + B.snowWarm * baseTemperature + wobble * B.snowWobble;
 
@@ -928,12 +932,15 @@ export class Biomes {
 
     classify(x, z, sample, jx = 0, jz = 0, exact = false) {
 
-        const B = BIOME_SHAPE;
+        const B = this.shape.BIOME_SHAPE;
         const G = this.generator;
         const info = this.info;
 
+        // Wysokość nad morzem w skali starego terenu (shapes.js - toLegacy):
+        // w niej są wszystkie granice biomów (śnieg, skały, hale, mokradła).
+
         const height = sample.height;
-        const above = height - SEA_LEVEL;
+        const above = this.shape.toLegacy(height - this.seaLevel);
 
         info.above = above;
 
@@ -956,7 +963,7 @@ export class Biomes {
 
         const baseTemperature = fields[0];
 
-        const temperature = baseTemperature - Math.max(0, above) / 60;
+        const temperature = baseTemperature - Math.max(0, above) / this.shape.CLIMATE_HEIGHT;
 
         const humidity = fields[1];
 
@@ -970,7 +977,7 @@ export class Biomes {
         // Plaża i wydmy.
 
         if (
-            (sample.base < 1 && above <= SHAPE.BEACH_HEIGHT && sample.depression < 0.05) ||
+            (sample.base < 1 && above <= this.shape.BEACH_HEIGHT && sample.depression < 0.05) ||
             sample.dune > B.duneBiome
         ) {
             info.biome = 'beach';
@@ -989,7 +996,7 @@ export class Biomes {
             return info.biome;
         }
 
-        const rockLine = G.rockLine(x, z) - SEA_LEVEL;
+        const rockLine = this.shape.toLegacy(G.rockLine(x, z) - this.seaLevel);
 
         if (above >= rockLine - B.rockyBelow) {
             info.biome = 'rocky';
@@ -1000,7 +1007,7 @@ export class Biomes {
         // Góry: hala (nad granicą lasu i na polanach) albo świerczyna -
         // niżej w ciepłym klimacie też buczyna.
 
-        const treeLine = rockLine - SHAPE.FORESTS.treeLine - B.alpineBelow;
+        const treeLine = rockLine - this.shape.FORESTS.treeLine - B.alpineBelow;
 
         const mountain = above >= B.mountainAbove || sample.mountains > B.mountainField;
 
@@ -1103,7 +1110,7 @@ export class Biomes {
         // klon - umiarkowanie i średnio wilgotno, sekwoja - chłodno,
         // bardzo wilgotno i nisko, eukaliptus - ciepło i wilgotno,
         // oliwka - ciepło i sucho.
-        const F = BIOME_SHAPE.newForests;
+        const F = this.shape.BIOME_SHAPE.newForests;
         s[5] = F.maple[0] + F.maple[1] * smoothstep(-0.7, -0.4, t) * (1 - smoothstep(0, 0.3, t)) * smoothstep(-0.25, 0.1, h);
         s[6] = F.sequoia[0] + F.sequoia[1] * smoothstep(0.15, 0.45, h) * smoothstep(-0.95, -0.6, t) * (1 - smoothstep(-0.1, 0.2, t)) * smoothstep(26, 14, above);
         s[7] = F.eucalyptus[0] + F.eucalyptus[1] * smoothstep(0.05, 0.35, t) * smoothstep(-0.05, 0.25, h) * smoothstep(22, 10, above);
@@ -1115,7 +1122,7 @@ export class Biomes {
 
         for (let i = 0; i < s.length; i++) {
 
-            s[i] += BIOME_SHAPE.forestMix * fields[5 + i];
+            s[i] += this.shape.BIOME_SHAPE.forestMix * fields[5 + i];
 
             if (s[i] > s[best]) {
                 best = i;
@@ -1132,7 +1139,7 @@ export class Biomes {
 
     oliveScore(t, h, above) {
 
-        const F = BIOME_SHAPE.newForests;
+        const F = this.shape.BIOME_SHAPE.newForests;
 
         return F.olive[0] + F.olive[1] * smoothstep(0.1, 0.4, t) * smoothstep(-0.05, -0.3, h) * smoothstep(30, 16, above);
 

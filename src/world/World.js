@@ -81,6 +81,7 @@ import {
     FACE_BLOCK
 } from './Light.js';
 import { RegionBatches } from '../rendering/RegionBatches.js';
+import { setWorldSeaLevel } from './seaLevel.js';
 
 // Pełny blok - jedno pudełko kolizji (collisionBoxes).
 const FULL_COLLISION = Object.freeze([Object.freeze([0, 0, 0, 1, 1, 1])]);
@@ -226,6 +227,10 @@ export class World {
 
         this.generator = createGenerator(terrain, seed);
         this.generation = new ChunkGeneration(terrain, seed);
+
+        // Poziom morza tego świata dla shaderów i fal (teren 346: 96,
+        // world/seaLevel.js) - świat wczytany ostatni (gra albo tło menu).
+        setWorldSeaLevel(this.generator.seaLevel);
 
 
         // Miejsce startu: w terenie realistycznym najbliższy ląd przy

@@ -127,19 +127,22 @@ export function feltTemperature({ air = 10, sky = 15, wind = 0, water = false, h
 }
 
 // Powietrze w (x, y, z) o czasie `days` prosto z pola pogody (bez
-// wygładzania - do szukania odwilży w przyszłości, Freeze.js).
-export function airAt(field, x, y, z, days) {
-    return tempAtHeight(field.sample(x, z, days).temp, Math.min(y, 255), SEA_LEVEL);
+// wygładzania - do szukania odwilży w przyszłości, Freeze.js). weather -
+// pogoda świata (Weather.js): jego poziom morza, ochłodzenie na blok
+// i najwyższy teren; bez niej - stary teren.
+export function airAt(field, x, y, z, days, weather = null) {
+    return tempAtHeight(field.sample(x, z, days).temp, Math.min(y, weather?.terrainTop ?? 255),
+        weather?.seaLevel ?? SEA_LEVEL, weather?.lapse);
 }
 
 // Kiedy (czas gry w dobach) po chwili `days` powietrze w (x, y, z),
 // razem ze stałym dodatkiem `bonus` (schronienie), dojdzie do `goal`.
 // Szuka co `step` doby, najdalej `limit` dób. Gdy nie dojdzie - chwila
 // z najcieplejszym powietrzem.
-export function findWarm(field, x, y, z, days, goal, bonus = 0, { step = 1 / 24, limit = 32 } = {}) {
+export function findWarm(field, x, y, z, days, goal, bonus = 0, { step = 1 / 24, limit = 32, weather = null } = {}) {
     let best = days + step, warmest = -Infinity;
     for (let t = days + step; t <= days + limit + 1e-9; t += step) {
-        const air = airAt(field, x, y, z, t) + bonus;
+        const air = airAt(field, x, y, z, t, weather) + bonus;
         if (air >= goal) return t;
         if (air > warmest) { warmest = air; best = t; }
     }

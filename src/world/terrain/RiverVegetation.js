@@ -24,15 +24,21 @@ function patch(seed, x, z, size, salt) {
     return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz;
 }
 
-function suitable(sample, biome) {
+// lowland(height) - czy to jeszcze nizina (do 38 bloków nad morzem
+// w skali starego terenu).
+function suitable(sample, biome, lowland) {
     return !sample.ocean && (sample.mountains ?? 0) < 0.45 &&
-        sample.height < SEA_LEVEL + 38 &&
+        lowland(sample.height) &&
         biome !== 'snowy' && biome !== 'alpine' && biome !== 'rocky';
 }
 
 export class RiverVegetation {
-    constructor(seed) {
+    // generator - jego poziom morza i profil (shapes.js); bez niego stary teren.
+    constructor(seed, generator = null) {
         this.seed = seed;
+        const sea = generator?.seaLevel ?? SEA_LEVEL;
+        const toLegacy = generator?.shape?.toLegacy;
+        this.lowland = toLegacy ? (height) => toLegacy(height - sea) < 38 : (height) => height < sea + 38;
         this.ids = Object.fromEntries([
             'river_sedge', 'cattail', 'purple_loosestrife', 'reed',
             'water_milfoil', 'water_lily', 'duckweed', 'cattail_water'
@@ -40,7 +46,7 @@ export class RiverVegetation {
     }
 
     shoreAt(x, z, sample, biome, kind) {
-        if ((kind !== 'grass' && kind !== 'sand') || sample.water > sample.height || !suitable(sample, biome)) return 0;
+        if ((kind !== 'grass' && kind !== 'sand') || sample.water > sample.height || !suitable(sample, biome, this.lowland)) return 0;
         const gap = Math.min(sample.riverGap ?? Infinity, sample.lakeGap ?? Infinity);
         if (gap < 0 || gap >= 5) return 0;
 
@@ -59,7 +65,7 @@ export class RiverVegetation {
 
     fillWater(x, z, sample, biome, blocks) {
         const depth = sample.water - sample.height;
-        if (depth < 1 || depth > 3 || !suitable(sample, biome) || (!sample.lake && sample.river !== 1)) return;
+        if (depth < 1 || depth > 3 || !suitable(sample, biome, this.lowland) || (!sample.lake && sample.river !== 1)) return;
         const speed = Math.hypot(sample.flowX ?? 0, sample.flowZ ?? 0);
         // Środek nurtu, bystrza i głębokie jeziora zostają wolne.
         const gap = sample.riverGap ?? -Infinity;

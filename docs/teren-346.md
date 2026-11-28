@@ -89,6 +89,14 @@ domyślny dla nowych światów, dostępny w każdym trybie.
   bloków wyżej niż w starym terenie (`CLOUD_LIFT`; podstawa chmur
   niskich ok. 350, latem wyżej, zimą niżej), ściana pyłu do ok. 408.
   Chmury zachodzące na góry - następny krok (niżej).
+- **Kamera świata sięga wierzchu gór.** Zasięg kamery bliskiego świata
+  liczył się z zasięgu widzenia w poziomie - przy terenie do 128 to
+  wystarczało, ale wierzch góry albo wieży 250 bloków nad głową (albo
+  dolina tyle pod szczytem) był dalej: bliskie chunki były tam ucinane
+  (góry zastępował uproszczony daleki teren, a wieże gracza po prostu
+  znikały - także w starych światach, luka z 1.44.0). Teraz kamera sięga
+  do najdalszego rogu bliskich chunków na całej ich wysokości
+  (`world/cameraRange.js`).
 - **Osiągnięcia** *Otchłań* (50 bloków pod wodą) i *Korona gór*
   (naturalny szczyt ponad 300).
 - **Komendy** `/teren profil` (poziom morza, granice skał i śniegu,

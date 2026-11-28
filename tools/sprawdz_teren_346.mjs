@@ -11,7 +11,8 @@
 //   gruba skała pod nizinami,
 // - poziom morza świata dla shaderów i fal (world/seaLevel.js),
 // - pogoda: temperatura z wysokością i chmury nad szczytami,
-// - osiągnięcia Otchłań i Korona gór, komendy /teren profil i szczyt.
+// - osiągnięcia Otchłań i Korona gór, komendy /teren profil i szczyt,
+// - kamera świata sięga wierzchu wysokich gór i wież w bliskich chunkach.
 //
 // Stary teren blok w blok: tools/sprawdz_swiat_346.mjs.
 // Uruchomienie: node tools/sprawdz_teren_346.mjs
@@ -299,4 +300,32 @@ Object.assign(seaWave, { amp: 0 });
 
 check(read('docs/komendy.md').includes('/teren profil') && read('docs/komendy.md').includes('/teren szczyt'), 'Komendy w docs/komendy.md');
 
-console.log(`OK: teren 346 - ${checks} sprawdzeń (profile, typ terenu, oceany, szczyty ze śniegiem, gruba skała, drzewa w górach, poziom morza w shaderach, pogoda, osiągnięcia, komendy).`);
+
+// --- Zasięg kamery: wierzch wysokich gór i wież nie znika -------------
+
+{
+    const { worldCameraFar } = await import('../src/world/cameraRange.js');
+    const { World } = await import('../src/world/World.js');
+    const base = 48 + 3 * CHUNK_SIZE + 64;
+
+    // Stary teren: w dolinie jak dawniej, z wysoka jak dawniej.
+    equal(worldCameraFar(base, 60, { reach: 104, top: 120 }, 0, 128), base, 'Stary teren, dolina: zasięg kamery bez zmian');
+    equal(worldCameraFar(base, 600, { reach: 104, top: 120 }, 472, 128), base + Math.ceil(472 * 1.15 / 64) * 64, 'Stary teren, lot wysoko: zasięg kamery bez zmian');
+
+    // Teren 346: z doliny widać szczyt 220 bloków wyżej, ze szczytu dolinę.
+    const up = worldCameraFar(base, 100, { reach: 104, top: 320 }, 0, 346);
+    const down = worldCameraFar(base, 320, { reach: 104, top: 320 }, 0, 346);
+    check(up >= Math.hypot(104, 220) && up < 320, `Z doliny kamera sięga wierzchu góry w bliskich chunkach (${up})`);
+    check(down >= Math.hypot(104, 320) && down < 420, `Ze szczytu kamera sięga dna doliny (${down})`);
+    check(worldCameraFar(base, 50, { reach: 104, top: 345 }, 0, 128) >= Math.hypot(104, 295), 'Wieża do stropu świata widoczna z ziemi także w starym świecie');
+    check(worldCameraFar(base, 100, { reach: 900, top: 320 }, 0, 346) < 400, 'Dalekie chunki poza zasięgiem widzenia nie wydłużają kamery');
+    check(read('src/game/Game.js').includes('const far = worldCameraFar(base, eye.y, this.world.nearBounds(eye.x, eye.z), height, this.terrainTop());'), 'Gra liczy zasięg kamery z bliskich chunków');
+
+    const entry = (cx, cz, maxY, mesh = true) => [`${cx},${cz}`, { cx, cz, maxY, mesh: mesh ? {} : null }];
+    const bounds = World.prototype.nearBounds.call({ chunks: new Map([entry(0, 0, 120), entry(3, 0, 250), entry(9, 9, 340, false)]) }, 8, 8);
+    near(bounds.reach, Math.hypot(4 * CHUNK_SIZE - 8, 8), 1e-9, 'Zasięg bliskiego świata: najdalszy róg chunka z meshem');
+    equal(bounds.top, 250, 'Najwyższy blok bliskich chunków (bez chunków bez mesha)');
+    equal(World.prototype.nearBounds.call({ chunks: new Map() }, 0, 0).reach, 0, 'Bez chunków zasięg 0');
+}
+
+console.log(`OK: teren 346 - ${checks} sprawdzeń (profile, typ terenu, oceany, szczyty ze śniegiem, gruba skała, drzewa w górach, poziom morza w shaderach, pogoda, osiągnięcia, komendy, zasięg kamery).`);

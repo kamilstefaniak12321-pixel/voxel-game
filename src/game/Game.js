@@ -41,6 +41,7 @@ import { DynamicLight } from '../world/DynamicLight.js';
 import { FarTerrain, setFarTerrainShadows } from '../world/FarTerrain.js';
 import { setAmbientOcclusion, setFastLeaves } from '../rendering/ChunkMesher.js';
 import { viewUniforms } from '../rendering/viewUniforms.js';
+import { worldCameraFar } from '../world/cameraRange.js';
 import { updateAerialPerspective } from '../rendering/AtmosphereState.js';
 import { blockMaterial, plantMaterial, waterMaterial, leafMaterial, waterUniforms, setPotatoDefine, setLeafMaterialFast, setShadowDefine } from '../rendering/BlockRenderData.js';
 import { SunShadows } from '../rendering/Shadows.js';
@@ -2487,7 +2488,10 @@ export class Game extends GameInteraction {
             ? Math.min(HIGH_VIEW + 200, Math.max(0, this.camera.position.y - this.terrainTop()))
             : 0;
 
-        const far = base + Math.ceil(height * 1.15 / 64) * 64;
+        // Świat 346 (od 1.45.0): także do wierzchu wysokich gór i wież
+        // w bliskich chunkach (world/cameraRange.js).
+        const eye = this.camera.position;
+        const far = worldCameraFar(base, eye.y, this.world.nearBounds(eye.x, eye.z), height, this.terrainTop());
 
         if (far !== this.camera.far) {
 

@@ -31,6 +31,12 @@ zmieni. Stare światy i nowe światy „Realistyczny” - bez zmian.
   z pogody leży mniej więcej tam, gdzie śnieg na szczytach; chmury na
   razie płyną nad najwyższymi szczytami (podstawa ok. 350). Chmury
   zachodzące na góry - w następnej wersji.
+- **Wysokie wieże tuż obok nie znikają już u góry** - kamera sięga do
+  wierzchu bliskich chunków na całej wysokości świata (z ziemi w górę
+  i ze szczytu w dół). Od 1.44.0 wierzch wieży wyższej niż ok. 150
+  bloków nad głową znikał, oglądany z bliska; bliskie szczyty w terenie
+  346 rysują się teraz pełnymi blokami, a nie uproszczonym dalekim
+  terenem.
 - Nowe osiągnięcia: **Otchłań** (zanurkuj 50 bloków pod wodę) i **Korona
   gór** (stań na naturalnym szczycie wyżej niż 300).
 - Nowe komendy: `/teren profil` (poziom morza, granice skał i śniegu,
@@ -52,6 +58,9 @@ zmieni. Stare światy i nowe światy „Realistyczny” - bez zmian.
   (`Weather` - `seaLevel`, `lapseScale`, `cloudLift`).
 - Chunki terenu 346 liczy osobny wątek, jak terenu realistycznego
   (`generatesInWorker`).
+- Zasięg kamery świata z bliskich chunków (`world/cameraRange.js`,
+  `World.nearBounds`): do najdalszego rogu chunka z meshem na całej
+  wysokości; w dolinach starego terenu bez zmian.
 - Stary teren blok w blok taki sam (sprawdzone odciskiem terenu przed
   i po zmianie; test `tools/sprawdz_swiat_346.mjs`); nowy test
   `tools/sprawdz_teren_346.mjs`.

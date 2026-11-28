@@ -1,3 +1,5 @@
+import { generatesInWorker } from './terrain/generators.js';
+
 // One worker and at most two results in flight. CPU work and retained buffers
 // cannot grow with render distance. The loading queue stays owned by World.
 const MAX_JOBS = 2;
@@ -9,7 +11,7 @@ export class ChunkGeneration {
         this.terrain = terrain;
         this.seed = seed;
         this.workerFactory = workerFactory ?? (typeof Worker === 'function' ? defaultWorker : null);
-        this.enabled = terrain === 'realistic' && !!this.workerFactory;
+        this.enabled = generatesInWorker(terrain) && !!this.workerFactory;
         this.worker = null;
         this.workerReady = false;
         this.started = 0;

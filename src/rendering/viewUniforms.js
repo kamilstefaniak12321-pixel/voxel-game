@@ -3,20 +3,21 @@ import { plantWindUniforms } from './PlantWind.js';
 import { TERRAIN_UNDERLAY_BLEND } from '../world/DistanceLod.js';
 
 import { atlasAverageTexture } from './TextureAtlas.js';
-import { AERIAL_GROUND, AERIAL_NEAR_START, AERIAL_NEAR_END, AERIAL_SKY_OPEN } from '../sky/AerialPerspective.js';
+import { AERIAL_GROUND_ABOVE_SEA, AERIAL_NEAR_START, AERIAL_NEAR_END, AERIAL_SKY_OPEN } from '../sky/AerialPerspective.js';
+import { seaLevelUniform } from '../world/seaLevel.js';
 
 import {
     CHUNK_SIZE,
     FAR_HAZE_DISTANCE,
-    FAR_HAZE_MAX,
-    SEA_LEVEL
+    FAR_HAZE_MAX
 } from '../config.js';
 
 
 // Powietrze rzednie z wysokością (mgiełka z wysoka): powyżej
-// HAZE_GROUND gęstość maleje e razy co HAZE_HEIGHT bloków.
+// HAZE_GROUND bloków nad poziomem morza świata (uSeaLevel) gęstość maleje
+// e razy co HAZE_HEIGHT bloków.
 
-const HAZE_GROUND = SEA_LEVEL + 40;
+const HAZE_GROUND = 40;
 const HAZE_HEIGHT = 250;
 
 // ------------------------------------------------------------
@@ -36,6 +37,11 @@ export const viewUniforms = {
     // 0 = zwykła jasność ("nastrojowa"), 1 = półmrok mocno rozjaśniony.
 
     uBrightness: { value: 0 },
+
+    // Poziom morza wczytanego świata (world/seaLevel.js; stary teren 48,
+    // teren 346 - 96): mgiełka z wysoka, daleki teren, fale.
+
+    uSeaLevel: seaLevelUniform,
 
     // 1 = daleki teren włączony: bliskie chunki nie znikają we mgle,
     // tylko z odległością zlewają się w średni kolor tekstur
@@ -220,6 +226,7 @@ export const VIEW_GLSL = /* glsl */ `
     uniform float uUnderwaterDensity;
     uniform float uCurvature;
     uniform float uGlobe;
+    uniform float uSeaLevel;
 
     const vec3 VIEW_LUMINANCE = vec3(0.2126, 0.7152, 0.0722);
 
@@ -230,7 +237,7 @@ export const VIEW_GLSL = /* glsl */ `
 
     float hazeAlong(float d) {
 
-        float height = max(cameraPosition.y - ${HAZE_GROUND.toFixed(1)}, 0.0);
+        float height = max(cameraPosition.y - (uSeaLevel + ${HAZE_GROUND.toFixed(1)}), 0.0);
 
         float thin = height < 1.0
             ? 1.0
@@ -269,8 +276,9 @@ export const VIEW_GLSL = /* glsl */ `
     }
 
     float meanAirDensity(float a, float b) {
-        float low = min(a, b) - ${AERIAL_GROUND.toFixed(1)};
-        float high = max(a, b) - ${AERIAL_GROUND.toFixed(1)};
+        float ground = uSeaLevel + ${AERIAL_GROUND_ABOVE_SEA.toFixed(1)};
+        float low = min(a, b) - ground;
+        float high = max(a, b) - ground;
         float h = max(uAerialHeight, 1.0);
         if (high <= 0.0) return 1.0;
         float span = high - low;

@@ -1,8 +1,6 @@
 import {
     CHUNK_SIZE,
     CHUNK_HEIGHT,
-    LEGACY_TERRAIN_HEIGHT,
-    SEA_LEVEL,
     TERRAIN_DIRT_DEPTH
 } from '../../config.js';
 
@@ -16,8 +14,8 @@ import { PLANT_PACKS, plantStageType } from '../../blocks/plantPacks.js';
 import { Noise, seedToNumber } from '../Noise.js';
 
 import * as SHAPE from './TerrainShape.js';
+import { terrainShape } from './shapes.js';
 
-import { FORESTS } from './TerrainShape.js';
 
 import { Geology } from './Geology.js';
 
@@ -382,18 +380,27 @@ function patchLevel(cover) {
 
 export class RealisticGenerator {
 
-    constructor(seed) {
+    // shape - profil terenu (shapes.js): 'legacy' - teren sprzed 1.45.0
+    // (morze 48, góry do 128), 'tall' - teren 346 (morze 96, góry do ok. 320).
+
+    constructor(seed, { shape = 'legacy' } = {}) {
 
         // Wspólne pola wszystkich generatorów (patrz generators.js).
 
         this.type = 'realistic';
 
-        this.seaLevel = SEA_LEVEL;
-        this.baseHeight = SEA_LEVEL + 4;
+        // Wszystkie liczby kształtu terenu (TerrainShape.js albo
+        // TerrainShapeTall.js) - czyta je też Geology, Biomes, Rivers, Forests.
+        this.shape = terrainShape(shape);
+        this.shapeName = shape;
 
-        // Górna granica terenu (góry, drzewa, krzewy): jak przed 1.44.0,
-        // żeby stare światy się nie zmieniły (config.js - LEGACY_TERRAIN_HEIGHT).
-        this.top = LEGACY_TERRAIN_HEIGHT;
+        this.seaLevel = this.shape.SEA_LEVEL;
+        this.baseHeight = this.seaLevel + 4;
+
+        // Górna granica terenu (góry, drzewa, krzewy). Stary teren: jak
+        // przed 1.44.0, żeby stare światy się nie zmieniły (config.js -
+        // LEGACY_TERRAIN_HEIGHT); teren 346 - cały świat.
+        this.top = this.shape.TOP;
 
 
         // Osobny szum dla każdego pola (inny seed), żeby np. góry
@@ -436,7 +443,7 @@ export class RealisticGenerator {
 
         this.plantSeed = Math.imul(base, 0x2545f491) >>> 0;
 
-        this.riverVegetation = new RiverVegetation(this.plantSeed);
+        this.riverVegetation = new RiverVegetation(this.plantSeed, this);
 
         // Tryb przesady: rzadkie miejsca opanowane przez jedną roślinę.
         this.excess = new PlantExcess(this.plantSeed, (x, z) => this.biomeAt(x, z),
@@ -544,7 +551,7 @@ export class RealisticGenerator {
 
     humidityAt(x, z) {
 
-        return this.field(this.noise.humidity, x, z, SHAPE.SCALES.humidity, 2);
+        return this.field(this.noise.humidity, x, z, this.shape.SCALES.humidity, 2);
 
     }
 
@@ -554,7 +561,7 @@ export class RealisticGenerator {
 
     temperatureAt(x, z) {
 
-        return this.field(this.noise.temperature, x, z, SHAPE.SCALES.temperature, 2);
+        return this.field(this.noise.temperature, x, z, this.shape.SCALES.temperature, 2);
 
     }
 
@@ -566,7 +573,7 @@ export class RealisticGenerator {
 
         const sample = this.compute(x, z, DETAIL_MACRO, this.seaSample ??= {});
 
-        return sample.ocean ? clamp((SEA_LEVEL - sample.macro) / 6, 0, 1) : 0;
+        return sample.ocean ? clamp((this.seaLevel - sample.macro) / 6, 0, 1) : 0;
 
     }
 
@@ -587,7 +594,7 @@ export class RealisticGenerator {
     //           i tak mają ją zalać - inaczej by z daleka znikały).
     // Wynik w `out` (domyślnie wspólny obiekt this.sample):
     //   height  - y najwyższego bloku terenu (bez wody)
-    //   ocean   - czy to morze (tu woda sięga do SEA_LEVEL)
+    //   ocean   - czy to morze (tu woda sięga do poziomu morza - seaLevel)
     //   water   - y najwyższego bloku wody (morze, rzeka, jezioro) albo 0
     //   macro   - wysokość makrorzeźby (y, z ułamkiem)
     //   river   - 0 nic, 1 koryto rzeki, 2 brzeg; lake - jezioro;
@@ -597,20 +604,22 @@ export class RealisticGenerator {
     compute(x, z, detail = DETAIL_FULL, out = this.sample, spacing = 1) {
 
         const N = this.noise;
-        const S = SHAPE.SCALES;
+        const SH = this.shape;
+        const S = SH.SCALES;
+        const SEA = this.seaLevel;
 
 
         // Wykrzywienie: brzegi i pasma gór mają nieregularne kształty.
 
-        const warpX = x + this.field(N.warpX, x, z, S.warp, 2) * SHAPE.WARP_STRENGTH;
-        const warpZ = z + this.field(N.warpZ, x, z, S.warp, 2) * SHAPE.WARP_STRENGTH;
+        const warpX = x + this.field(N.warpX, x, z, S.warp, 2) * SH.WARP_STRENGTH;
+        const warpZ = z + this.field(N.warpZ, x, z, S.warp, 2) * SH.WARP_STRENGTH;
 
 
         // 1. Kontynent: morze ↔ ląd.
 
         const continent = this.field(N.continent, warpX, warpZ, S.continent, detail === DETAIL_COARSE ? 3 : 4);
 
-        const base = profile(SHAPE.CONTINENT_PROFILE, continent);
+        const base = profile(SH.CONTINENT_PROFILE, continent);
 
         const land = smoothstep(-0.30, -0.18, continent);
         const inland = smoothstep(-0.15, 0.55, continent);
@@ -622,10 +631,10 @@ export class RealisticGenerator {
 
         const erosion = this.field(N.erosion, x, z, S.erosion, 2);
 
-        const flatness = smoothstep(SHAPE.PLAIN_FROM, SHAPE.PLAIN_FULL, erosion);
+        const flatness = smoothstep(SH.PLAIN_FROM, SH.PLAIN_FULL, erosion);
 
-        let upland = smoothstep(SHAPE.UPLAND_FROM, SHAPE.UPLAND_FULL, uplift) * land;
-        let mountains = smoothstep(SHAPE.MOUNTAINS_FROM, SHAPE.MOUNTAINS_FULL, uplift) * land;
+        let upland = smoothstep(SH.UPLAND_FROM, SH.UPLAND_FULL, uplift) * land;
+        let mountains = smoothstep(SH.MOUNTAINS_FROM, SH.MOUNTAINS_FULL, uplift) * land;
 
         const mountainsBeforeBasins = mountains;
 
@@ -633,7 +642,7 @@ export class RealisticGenerator {
         // Kotliny: obniżone, płaskie dna wśród gór i wyżyn.
 
         const basin =
-            smoothstep(SHAPE.BASIN_FROM, SHAPE.BASIN_FULL, this.field(N.basins, x, z, S.basins, 2)) *
+            smoothstep(SH.BASIN_FROM, SH.BASIN_FULL, this.field(N.basins, x, z, S.basins, 2)) *
             smoothstep(0.15, 0.5, mountains + upland * 0.5);
 
         mountains *= 1 - basin;
@@ -643,12 +652,12 @@ export class RealisticGenerator {
         // Płaskowyże: wyżyna z płaskim wierzchem i stromą krawędzią.
 
         const plateau =
-            smoothstep(SHAPE.PLATEAU_FROM, SHAPE.PLATEAU_FULL, this.field(N.plateaus, x, z, S.plateaus, 2)) *
+            smoothstep(SH.PLATEAU_FROM, SH.PLATEAU_FULL, this.field(N.plateaus, x, z, S.plateaus, 2)) *
             (1 - mountains);
 
         const steepUpland = smoothstep(0.35, 0.65, upland);
 
-        const uplandLift = SHAPE.UPLAND_HEIGHT * (upland + (steepUpland - upland) * plateau);
+        const uplandLift = SH.UPLAND_HEIGHT * (upland + (steepUpland - upland) * plateau);
 
 
         // Góry: grzbiety (r = 1 na grani), wysokość szczytów się zmienia,
@@ -662,15 +671,15 @@ export class RealisticGenerator {
 
         const massif =
             mountains *
-            (SHAPE.MOUNTAIN_BASE + SHAPE.MOUNTAIN_RIDGE * ridgeShape * peaks * (1 - 0.3 * flatness));
+            (SH.MOUNTAIN_BASE + SH.MOUNTAIN_RIDGE * ridgeShape * peaks * (1 - 0.3 * flatness));
 
 
         // 4. Wzgórza i pagórki.
 
         const hillAmplitude =
-            (SHAPE.HILLS.lowland +
-                (SHAPE.HILLS.upland - SHAPE.HILLS.lowland) * upland +
-                SHAPE.HILLS.mountains * mountains) *
+            (SH.HILLS.lowland +
+                (SH.HILLS.upland - SH.HILLS.lowland) * upland +
+                SH.HILLS.mountains * mountains) *
             (1 - 0.85 * flatness) *
             (1 - 0.8 * plateau) *
             land;
@@ -684,7 +693,7 @@ export class RealisticGenerator {
         const hillocks = detail === DETAIL_COARSE || macroOnly
             ? 0
             : this.field(N.bumps, x, z, S.bumps, 2) *
-              SHAPE.HILLOCK_HEIGHT * (1 - 0.7 * flatness) * (1 - mountains) * land;
+              SH.HILLOCK_HEIGHT * (1 - 0.7 * flatness) * (1 - mountains) * land;
 
 
         let height = base + uplandLift + massif + hills + hillocks;
@@ -697,11 +706,11 @@ export class RealisticGenerator {
         // Płaskowyże: teren w stopniach - płaskie wierzchy, strome krawędzie.
 
         if (plateau > 0 && height > 2) {
-            height += (terrace(height, SHAPE.PLATEAU_STEP) - height) * plateau;
+            height += (terrace(height, SH.PLATEAU_STEP) - height) * plateau;
         }
 
         if (plateau > 0 && macro > 2) {
-            macro += (terrace(macro, SHAPE.PLATEAU_STEP) - macro) * plateau;
+            macro += (terrace(macro, SH.PLATEAU_STEP) - macro) * plateau;
         }
 
 
@@ -709,13 +718,13 @@ export class RealisticGenerator {
         // przy) morzu.
 
         const depression =
-            smoothstep(SHAPE.DEPRESSION_FROM, SHAPE.DEPRESSION_FULL, this.field(N.depressions, x, z, S.depressions, 2)) *
+            smoothstep(SH.DEPRESSION_FROM, SH.DEPRESSION_FULL, this.field(N.depressions, x, z, S.depressions, 2)) *
             (1 - upland) * (1 - mountains) *
             smoothstep(-0.10, 0.0, continent) * (1 - smoothstep(0.15, 0.40, continent));
 
-        height += (-SHAPE.DEPRESSION_DEPTH + hillocks * 0.3 - height) * depression;
+        height += (-SH.DEPRESSION_DEPTH + hillocks * 0.3 - height) * depression;
 
-        macro += (-SHAPE.DEPRESSION_DEPTH - macro) * depression;
+        macro += (-SH.DEPRESSION_DEPTH - macro) * depression;
 
 
         // Morze tam, gdzie profil kontynentu schodzi pod wodę. Na lądzie
@@ -730,10 +739,10 @@ export class RealisticGenerator {
 
         if (macroOnly) {
 
-            out.macro = SEA_LEVEL + macro;
+            out.macro = SEA + macro;
             out.ocean = ocean;
             out.mountains = mountains;
-            out.height = clamp(SEA_LEVEL + Math.floor(macro), 2, this.top - 6);
+            out.height = clamp(SEA + Math.floor(macro), 2, this.top - 6);
 
             return out;
 
@@ -747,7 +756,7 @@ export class RealisticGenerator {
         let duneZone = 0;
         let dune = 0;
 
-        const D = SHAPE.DUNES;
+        const D = SH.DUNES;
 
         if (base > D.zone[0] && base < D.zone[1] && !ocean) {
 
@@ -781,10 +790,10 @@ export class RealisticGenerator {
 
             const cut = this.ridged(N.gullies, x, z, S.gullies, 1);
 
-            if (cut > SHAPE.GULLY_EDGE) {
+            if (cut > SH.GULLY_EDGE) {
 
                 gully =
-                    SHAPE.GULLY_DEPTH * (cut - SHAPE.GULLY_EDGE) / (1 - SHAPE.GULLY_EDGE) *
+                    SH.GULLY_DEPTH * (cut - SH.GULLY_EDGE) / (1 - SH.GULLY_EDGE) *
                     mountains * 4 * ridge * (1 - ridge);
 
             }
@@ -799,7 +808,7 @@ export class RealisticGenerator {
         if (detail === DETAIL_FULL && mountains > 0.3 && ridge > 0.7) {
 
             crag =
-                SHAPE.CRAG_HEIGHT *
+                SH.CRAG_HEIGHT *
                 smoothstep(0.3, 0.7, this.field(N.crags, x, z, S.crags, 2)) *
                 mountains * smoothstep(0.7, 0.9, ridge) * (1 - flatness);
 
@@ -819,10 +828,10 @@ export class RealisticGenerator {
 
         out.ocean = ocean;
         out.mountains = mountains;
-        out.macro = SEA_LEVEL + macro;
-        out.water = ocean ? SEA_LEVEL : 0;
+        out.macro = SEA + macro;
+        out.water = ocean ? SEA : 0;
 
-        const surface = this.rivers.shape(x, z, SEA_LEVEL + macro, SEA_LEVEL + height, out, spacing);
+        const surface = this.rivers.shape(x, z, SEA + macro, SEA + height, out, spacing);
 
 
         out.height = clamp(Math.floor(surface), 2, this.top - 6);
@@ -861,7 +870,15 @@ export class RealisticGenerator {
 
     rockLine(x, z) {
 
-        return SEA_LEVEL + SHAPE.ROCK_LINE + this.field(this.noise.rockLine, x, z, 40, 1) * 4;
+        const wobble = this.field(this.noise.rockLine, x, z, 40, 1) * 4;
+
+        // Teren 346: granica w skali starego terenu, przeliczona na
+        // wysokość tego terenu (shapes.js - fromLegacy).
+        if (this.shape.ALTITUDE) {
+            return this.seaLevel + this.shape.fromLegacy(this.shape.ROCK_LINE + wobble);
+        }
+
+        return this.seaLevel + this.shape.ROCK_LINE + wobble;
 
     }
 
@@ -874,7 +891,7 @@ export class RealisticGenerator {
 
         const height = sample.height;
 
-        if (sample.ocean && height < SEA_LEVEL) {
+        if (sample.ocean && height < this.seaLevel) {
             return 'seabed';
         }
 
@@ -882,19 +899,19 @@ export class RealisticGenerator {
             return 'riverbed';
         }
 
-        if (height <= SEA_LEVEL + SHAPE.BEACH_HEIGHT && sample.base < 1 && sample.depression < 0.05) {
+        if (height <= this.seaLevel + this.shape.BEACH_HEIGHT && sample.base < 1 && sample.depression < 0.05) {
             return 'sand';
         }
 
         // Wydmy (biom plaży) - piasek także między nimi.
 
-        if (sample.duneZone > SHAPE.BIOME_SHAPE.duneBiome) {
+        if (sample.duneZone > this.shape.BIOME_SHAPE.duneBiome) {
             return 'sand';
         }
 
         // Brzeg rzeki (stromy tylko przez koryto obok) - trawa, nie skała.
 
-        const steep = slope >= SHAPE.ROCK_SLOPE && !(sample.river > 0);
+        const steep = slope >= this.shape.ROCK_SLOPE && !(sample.river > 0);
 
         if (sample.crag > 1.5 || steep || height > this.rockLine(x, z)) {
             return 'rock';
@@ -1465,7 +1482,7 @@ export class RealisticGenerator {
 
         if ((key === 'rocky' || key === 'alpine') && (kind === 'rock' || kind === 'grass')) {
 
-            const cover = smoothstep(info.snowLine - SHAPE.BIOME_SHAPE.snowCover, info.snowLine, info.above);
+            const cover = smoothstep(info.snowLine - this.shape.BIOME_SHAPE.snowCover, info.snowLine, info.above);
 
             if (cover > 0 && hash01(this.plantSeed, x, z, 7) < cover * 0.85) {
                 return this.ids.snowLayer;
@@ -1599,7 +1616,7 @@ export class RealisticGenerator {
             return excess;
         }
 
-        const P = SHAPE.PLANTS;
+        const P = this.shape.PLANTS;
         const ids = this.ids;
 
         const roll = hash01(this.plantSeed, x, z, 1);
@@ -1692,7 +1709,7 @@ export class RealisticGenerator {
 
         const humidity = this.biomes.info.humidity;
 
-        const uplands = smoothstep(SHAPE.RELIEF_UPLAND * 0.5, SHAPE.RELIEF_UPLAND * 1.5, sample.height - SEA_LEVEL);
+        const uplands = smoothstep(this.shape.RELIEF_UPLAND * 0.5, this.shape.RELIEF_UPLAND * 1.5, this.shape.toLegacy(sample.height - this.seaLevel));
 
         let edge = data.fern * smoothstep(P.fernHumidity, P.fernHumidity + 0.5, humidity) * (0.6 + 0.6 * uplands);
 
@@ -1861,7 +1878,7 @@ export class RealisticGenerator {
 
             if (forest.density >= FAR_FOREST_DENSITY) {
 
-                const cover = smoothstep(FAR_FOREST_DENSITY, FORESTS.dense, forest.density);
+                const cover = smoothstep(FAR_FOREST_DENSITY, this.shape.FORESTS.dense, forest.density);
 
                 const bump = 0.75 + 0.5 * hash01(this.plantSeed, x, z, 9);
 
@@ -1950,30 +1967,31 @@ export class RealisticGenerator {
         }
 
 
-        const above = height - SEA_LEVEL;
+        // (Wysokość w skali starego terenu - shapes.js, toLegacy.)
+        const above = this.shape.toLegacy(height - this.seaLevel);
 
         const relief =
-            sample.ocean && height < SEA_LEVEL ? 'sea' :
-            height < SEA_LEVEL ? 'depression' :
-            above < SHAPE.RELIEF_UPLAND ? 'lowland' :
-            above < SHAPE.RELIEF_MOUNTAINS ? 'upland' :
+            sample.ocean && height < this.seaLevel ? 'sea' :
+            height < this.seaLevel ? 'depression' :
+            above < this.shape.RELIEF_UPLAND ? 'lowland' :
+            above < this.shape.RELIEF_MOUNTAINS ? 'upland' :
             'mountains';
 
 
         // Klimat (pod przyszłe biomy): wyżej jest chłodniej.
 
         const temperature =
-            this.field(this.noise.temperature, x, z, SHAPE.SCALES.temperature, 2) -
-            Math.max(0, above) / 60;
+            this.field(this.noise.temperature, x, z, this.shape.SCALES.temperature, 2) -
+            Math.max(0, above) / this.shape.CLIMATE_HEIGHT;
 
-        const humidity = this.field(this.noise.humidity, x, z, SHAPE.SCALES.humidity, 2);
+        const humidity = this.field(this.noise.humidity, x, z, this.shape.SCALES.humidity, 2);
 
 
         const surface = this.surfaceKind(x, z, sample, Math.round(slope * 2));
 
         // Las: gęstość (część kratek z drzewem) i gatunek, który przeważa.
 
-        const forest = sample.ocean && height < SEA_LEVEL
+        const forest = sample.ocean && height < this.seaLevel
             ? { density: 0, species: null }
             : this.forests.forestAt(x, z, sample);
 
@@ -2018,17 +2036,17 @@ export class RealisticGenerator {
 
     classify(sample, slope) {
 
-        const above = sample.height - SEA_LEVEL;
+        const above = sample.height - this.seaLevel;
 
-        if (sample.ocean && sample.height < SEA_LEVEL) return 'sea';
+        if (sample.ocean && sample.height < this.seaLevel) return 'sea';
 
         if (sample.lake) return 'lake';
 
         if (sample.river === 1 && sample.water > sample.height) return 'river';
 
-        if (sample.base < 1 && above <= SHAPE.BEACH_HEIGHT && sample.depression < 0.05) return 'coast';
+        if (sample.base < 1 && above <= this.shape.BEACH_HEIGHT && sample.depression < 0.05) return 'coast';
 
-        if (sample.height < SEA_LEVEL) return 'depression';
+        if (sample.height < this.seaLevel) return 'depression';
 
         if (sample.crag > 2.5) return 'crag';
         if (sample.gully > 1.2) return 'gully';
@@ -2100,9 +2118,9 @@ export class RealisticGenerator {
 
                 const sample = this.compute(x, z);
 
-                const above = sample.height - SEA_LEVEL;
+                const above = this.shape.toLegacy(sample.height - this.seaLevel);
 
-                if (sample.ocean || sample.water > 0 || sample.river > 0 || above < 2 || above > SHAPE.RELIEF_UPLAND) {
+                if (sample.ocean || sample.water > 0 || sample.river > 0 || above < 2 || above > this.shape.RELIEF_UPLAND) {
                     continue;
                 }
 

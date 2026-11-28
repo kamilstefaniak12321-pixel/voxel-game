@@ -1,0 +1,99 @@
+// ------------------------------------------------------------
+// KSZTAŁT TERENU 346 (od 1.45.0, docs/teren-346.md)
+//
+// Teren realistyczny w świecie 0-346: morze wyżej (96), pod nim głębokie
+// oceany i gruba skała, góry do około 320. Tu są tylko liczby, które
+// różnią się od starego terenu (TerrainShape.js) - reszta zostaje stamtąd
+// (shapes.js składa oba zestawy; obiekty jak SCALES - pole po polu).
+//
+// Wysokości jak w TerrainShape.js: względem poziomu morza, chyba że opis
+// mówi "y świata" (budowa geologiczna).
+//
+// Granice biomów, lasu, skał, śniegu i klimatu zostają liczbami starego
+// terenu - wysokość przelicza się przez ALTITUDE (niżej), więc w górach
+// do 320 śnieg, skały i hale leżą w tych samych częściach gór co dawniej.
+// ------------------------------------------------------------
+
+import { CHUNK_HEIGHT } from '../../config.js';
+
+// Poziom morza (y świata) i górna granica terenu (cały świat).
+export const SEA_LEVEL = 96;
+export const TOP = CHUNK_HEIGHT;
+
+
+// Skale pól (bloki). Góry są prawie trzy razy wyższe - grzbiety, szczyty
+// i żleby są szersze, żeby zbocza nie były samymi urwiskami.
+export const SCALES = {
+    ridges: 520,
+    peaks: 1400,
+    gullies: 48,
+    crags: 12
+};
+
+
+// Profil kontynentu: głębokie morze do ok. 74 bloków pod powierzchnią
+// (dno ok. y 22-32), szeroki szelf przy brzegu, niziny do 14 nad morzem.
+export const CONTINENT_PROFILE = [
+    [-1.00, -74],
+    [-0.60, -64],   // głębokie morze
+    [-0.42, -34],   // stok kontynentalny
+    [-0.32, -7],    // szelf
+    [-0.26, -1],
+    [-0.22, 1],     // wybrzeże
+    [-0.10, 3],
+    [0.20, 7],      // niziny
+    [0.60, 11],
+    [1.00, 14]      // niziny w głębi lądu
+];
+
+// Wyżyny i góry. Najwyższe szczyty: ok. 14 + 34 + 30 + 130 + wzgórza
+// i turnie - ok. 230 nad morzem (y ok. 320).
+export const UPLAND_HEIGHT = 34;
+export const MOUNTAIN_BASE = 30;
+export const MOUNTAIN_RIDGE = 130;
+
+export const HILLS = { lowland: 4, upland: 10, mountains: 22 };
+
+export const CRAG_HEIGHT = 14;
+export const GULLY_DEPTH = 6;
+export const PLATEAU_STEP = 12;
+
+
+// Przeliczenie wysokości nad morzem na skalę starego terenu (pary
+// [teren 346, stary teren]): niziny 0-14 -> 0-11, wyżyny do 48 -> 28,
+// podnóże gór 62 -> 32, szczyty 230 -> 86. Poniżej 0 i powyżej ostatniej
+// pary - dalej tą samą prostą. Granica gołej skały wychodzi ok. 106 nad
+// morzem (y ok. 200), śniegu ok. 143 (y ok. 240).
+export const ALTITUDE = [
+    [-100, -100],
+    [0, 0],
+    [14, 11],
+    [48, 28],
+    [62, 32],
+    [230, 86]
+];
+
+// Pogoda: chłodniej o 0,4 tego, co w starym terenie na blok (śnieg
+// z pogody zaczyna się w podobnym miejscu gór co granica śniegu biomów).
+export const TEMP_LAPSE_SCALE = 0.4;
+
+// Chmury 140 bloków wyżej niż w starym terenie: podstawa chmur niskich
+// ok. 350 (latem wyżej, zimą niżej) - nad najwyższymi szczytami.
+export const CLOUD_LIFT = 140;
+
+// Głębokie morze (bazalt na dnie) - głębiej niż w starym terenie.
+export const DEEP_SEA = [-12, -40];
+
+
+// Budowa geologiczna (y świata): gruba skała pod nizinami - granit
+// ok. 50 bloków pod ziemią, bazalt na samym dole, grubsze warstwy osadów.
+export const BASALT_TOP = 10;
+export const GRANITE_LOW = 52;
+export const GRANITE_UPLAND = 84;
+export const GRANITE_VARIATION = 10;
+export const GRANITE_MOUNTAIN_VARIATION = 12;
+export const COVER_DEPTH = 34;
+export const COVER_VARIATION = 12;
+export const STRATA_THICKNESS = 5;
+export const STRATA_WARP = 10;
+export const STRATA_FOLDS = 60;

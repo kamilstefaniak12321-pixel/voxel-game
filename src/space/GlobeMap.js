@@ -108,6 +108,9 @@ export class GlobeMap {
 
         this.color = new THREE.Color();
 
+        // Ile bloków wysokości to pełny bajt mapy wysokości (sample).
+        this.heightUnit = 127.5;
+
     }
 
 
@@ -212,6 +215,11 @@ export class GlobeMap {
         let water = 0;
         let height = Math.min(CHUNK_HEIGHT, surface.top);
 
+        // Poziom morza świata (teren 346: 96) i wysokość nad nim w skali
+        // starego terenu (shapes.js - kolor zboczy jak dawniej).
+        const sea = generator.seaLevel ?? SEA_LEVEL;
+        const toLegacy = generator.shape?.ALTITUDE ? generator.shape.toLegacy : null;
+
 
         if (surface.kind === 'water') {
 
@@ -219,7 +227,7 @@ export class GlobeMap {
 
             water = 255;
 
-            const depth = surface.floor !== undefined ? SEA_LEVEL + 1 - surface.floor : 20;
+            const depth = surface.floor !== undefined ? sea + 1 - surface.floor : 20;
 
             const deep = smoothstep(2, 36, depth);
 
@@ -231,7 +239,7 @@ export class GlobeMap {
                 color.b * (1.25 - 0.45 * deep)
             );
 
-            height = SEA_LEVEL + 1;
+            height = sea + 1;
 
         }
         else if (surface.kind === 'sand') {
@@ -244,7 +252,9 @@ export class GlobeMap {
             // Biomes.js) - swój kolor.
 
             color.copy(palette[surface.kind] ?? palette.grass_top ?? palette.grass ?? FALLBACK.grass)
-                .lerp(palette.grass_side ?? FALLBACK.side, 0.35 * smoothstep(SEA_LEVEL + 25, SEA_LEVEL + 60, height));
+                .lerp(palette.grass_side ?? FALLBACK.side, 0.35 * (toLegacy
+                    ? smoothstep(25, 60, toLegacy(height - sea))
+                    : smoothstep(SEA_LEVEL + 25, SEA_LEVEL + 60, height)));
 
         }
         else {
@@ -256,7 +266,12 @@ export class GlobeMap {
         const g = toSrgb8(color.g);
         const b = toSrgb8(color.b);
 
-        const h = Math.max(0, Math.min(255, Math.round(height * 2)));
+        // Wysokość w bajcie: stary teren (do 128) - pół bloku na stopień,
+        // świat 346 - cała wysokość świata w 255 stopniach (Globe.js -
+        // uMapHeightUnit).
+        this.heightUnit = (generator.top ?? CHUNK_HEIGHT) > 128 ? CHUNK_HEIGHT : 127.5;
+
+        const h = Math.max(0, Math.min(255, Math.round(height * 255 / this.heightUnit)));
 
         for (let dj = 0; dj < step; dj++) {
 

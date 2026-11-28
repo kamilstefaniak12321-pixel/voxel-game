@@ -1,7 +1,9 @@
 # Teren 346 - wyższy świat i większe biomy (projekt)
 
 > **Stan: projekt uzgodniony z Kamilem 28.11.2026.** Etap 1 - wersja
-> 1.44.0 (PR #198). Etapy 2 i 3 - kolejne wersje, każda w osobnym PR.
+> 1.44.0 (PR #198, wydana). Etap 2 - wersja 1.45.0 (PR #199): teren 346
+> jako próbny typ terenu. Dalej: chmury między górami, potem etap 3
+> (biomy 3 razy większe) - każde w osobnym PR.
 
 ## Co ustaliliśmy
 
@@ -43,23 +45,71 @@ zmienia - to fundament pod etap 2.
 - **Gra ze znajomymi**: protokół 2 - gra 1.43 i 1.44 nie zagrają razem.
 - **Osiągnięcie** *Pod sam strop* - blok na wysokości 345.
 
-## Etap 2 - nowy teren dla nowych światów (plan)
+## Etap 2 - teren 346 (1.45.0)
 
-- Nowa wersja terenu realistycznego wybierana przy tworzeniu świata;
-  stare światy zostają na swoim generatorze (`generator.top = 128`,
-  morze 48).
-- Poziom morza zależny od świata (`generator.seaLevel` już istnieje):
-  ok. 96 w nowych światach. Wszystko, co dziś czyta stałe `SEA_LEVEL`
-  (pogoda, chmury, mgła, woda, biomy, rzeki), czyta poziom świata.
-- Przeskalowany profil wysokości: głębokie morze, szelf, niziny, wyżyny,
-  góry do ok. 320; granice skał, lasu i śniegu, warstwy skał (granit,
-  bazalt, osady) do nowej głębokości.
-- Chmury: dziś niskie chmury są na wysokości 210 - w nowych światach
-  góry je przebiją. Do decyzji przy etapie 2: chmury wyżej albo szczyty
-  w chmurach.
-- Ściana pyłu (`DUST_TOP` 360) - dziś ponad dwa razy wyżej niż góry;
-  przy górach do 320 trzeba ją podnieść albo zostawić szczyty nad pyłem.
-- Rzeki i wodospady w wyższych górach.
+Nowy typ terenu **„Realistyczny 346 (próbny)”** (`realistic-346`,
+`world/terrain/generators.js`). Na razie tylko w trybie programisty
+(Menu → nowy świat → tryb *Programista* → typ terenu), bo w etapie 3
+(biomy 3 razy większe) teren jeszcze się zmieni - nowe kawałki próbnego
+świata nie pasowałyby wtedy do starych. W etapie 3 teren 346 stanie się
+domyślny dla nowych światów, dostępny w każdym trybie.
+
+- **Ten sam generator, inny profil.** Generator realistyczny czyta
+  wszystkie liczby kształtu terenu z `generator.shape`
+  (`world/terrain/shapes.js`): `legacy` - stary teren (TerrainShape.js,
+  światy realistyczne bez zmian - test blok w blok), `tall` - teren 346
+  (`TerrainShapeTall.js` - tylko liczby, które się różnią).
+- **Morze na 96.** Pod nim głębokie oceany (dno do ok. y 22, ponad 50
+  bloków wody na większości otwartego morza), szelf przy brzegu, niziny do
+  ok. 110.
+- **Góry do ok. 320.** Wyżyny wyżej (do ok. 145), pasma górskie ok. 2,6
+  raza wyższe, grzbiety szersze (zbocza nie są samymi urwiskami), turnie
+  i żleby głębsze. W okolicy startu najwyższe szczyty to ok. 290-320.
+- **Granice biomów, lasu, skał, śniegu i klimatu zostają liczbami starego
+  terenu** - wysokość nad morzem przelicza się na skalę starego terenu
+  (`ALTITUDE` w `TerrainShapeTall.js`: niziny 0-14 → 0-11, wyżyny do 48 →
+  28, podnóże gór 62 → 32, szczyty 230 → 86). Dzięki temu w wyższych
+  górach śnieg, skały, hale i kosodrzewina leżą w tych samych częściach
+  gór co dawniej: las do ok. y 190, goła skała od ok. y 200, śnieg od ok.
+  y 240. Biomy, gatunki drzew i roślin, kolor trawy, rośliny nad rzekami,
+  źródła rzek - bez zmian w swoich liczbach.
+- **Gruba skała.** Granit ok. 50 bloków pod nizinami (dawniej ok. 35),
+  bazalt na dole i pod głębokim oceanem, grubsze i mocniej pofałdowane
+  warstwy osadów - pod przyszłe jaskinie i kopanie.
+- **Poziom morza świata w grze** (`world/seaLevel.js`): World ustawia go
+  przy tworzeniu - mgiełka z wysoka i perspektywa powietrzna, daleki teren
+  (tafla morza, krzywizna z kosmosu), fale sztormowe i piana, ściana
+  pyłu, kula Ziemi i jej mapa (wysokości do 346 zamiast 128), spadanie
+  z kosmosu, piorun w morze.
+- **Pogoda.** Temperatura spada z wysokością o 0,4 tego co w starym
+  terenie na blok (`TEMP_LAPSE_SCALE`) - śnieg z pogody zaczyna się
+  w podobnym miejscu gór co granica śniegu biomów. Odwilż, `/pogoda`,
+  prognoza i mapa liczą temperaturę od poziomu morza świata.
+- **Chmury - na razie nad szczytami.** Wszystkie piętra chmur są 140
+  bloków wyżej niż w starym terenie (`CLOUD_LIFT`; podstawa chmur
+  niskich ok. 350, latem wyżej, zimą niżej), ściana pyłu do ok. 408.
+  Chmury zachodzące na góry - następny krok (niżej).
+- **Osiągnięcia** *Otchłań* (50 bloków pod wodą) i *Korona gór*
+  (naturalny szczyt ponad 300).
+- **Komendy** `/teren profil` (poziom morza, granice skał i śniegu,
+  podstawa chmur) i `/teren szczyt [promien] [tp]` (najwyższy punkt
+  w okolicy).
+- Test: `tools/sprawdz_teren_346.mjs`.
+
+## Następny krok - chmury między górami (plan)
+
+Kamil: chmury jak w rzeczywistości - czasem zachodzą na góry, czasem
+płyną nad nimi.
+
+- Podstawa chmur zależna od pogody i pory roku: przy wilgotnej,
+  deszczowej pogodzie i zimą nisko (szczyty w chmurach), przy pogodnej
+  i latem wysoko (chmury nad szczytami); mgła i chmury w dolinach.
+- Rysowanie chmur z głębią: dziś chmury nad kamerą są tłem nieba (teren
+  zawsze je zasłania), a chmury pod kamerą przykrywają cały teren. Przy
+  szczytach w chmurach chmura ma zasłaniać górę, gdy jest przed nią,
+  i odwrotnie - chmury liczone z odległością do terenu (osobno dla
+  dalekiego terenu i bliskich chunków).
+- Wejście na szczyt w chmurze: mgła chmury wokół gracza.
 
 ## Etap 3 - biomy 3 razy większe (plan)
 
@@ -68,6 +118,13 @@ zmienia - to fundament pod etap 2.
 - Mapa, `/biom znajdz`, osiągnięcia za biomy - sprawdzić zasięgi wyszukiwania.
 
 ## Luki i rzeczy do sprawdzenia
+
+- Teren 346: rzeki i jeziora mają te same liczby co w starym terenie
+  (szerokość, głębokość koryta, próg wodospadu 5 bloków) - w wyższych
+  górach jest więcej wodospadów. Do obejrzenia przy etapie 3.
+- Teren 346: przy skali ×3 biomów w etapie 3 może się zmienić też
+  szerokość pasm górskich (dziś kontynenty i wypiętrzenie mają skale
+  starego terenu).
 
 - Pamięć rośnie razem z wysokością: przy największym zasięgu pełnych
   chunków (192 bloki, ok. 600 chunków) tablice to ok. 210 MB zamiast

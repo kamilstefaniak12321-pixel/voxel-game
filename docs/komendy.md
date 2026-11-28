@@ -241,6 +241,8 @@ Współrzędne można podawać względem gracza: `~` (tu, gdzie stoję),
 | `/teren <x> <z>` | to samo dla dowolnego miejsca (`~` = względem gracza) |
 | `/teren formy` | lista form terenu do szukania |
 | `/teren znajdz <forma> [promien] [tp]` | najbliższa forma terenu (np. `turnia`, `kotlina`, `plaskowyz`, `wyzyna`); `tp` - od razu teleport |
+| `/teren profil` | profil wysokości świata: poziom morza, do jakiej wysokości sięga teren, najgłębsze morze, od jakiej wysokości goła skała, śnieg i góry, podstawa chmur teraz (teren 346: morze 96, góry do ok. 320 - `docs/teren-346.md`) |
+| `/teren szczyt [promien] [tp]` | najwyższy punkt terenu w promieniu (domyślnie 1500 bloków, do 4000); `tp` - przeniesienie na szczyt |
 | `/mapa [warstwa] [skala]` | mapa terenu z góry (klawisz **M**); warstwy: `teren`, `formy`, `pasy`, `skaly` (skała na wierzchu albo pod glebą), `przekroj` (przekrój pionowy w kierunku patrzenia, domyślnie 1 blok na punkt), `lasy` (gatunek drzew, który przeważa, i gęstość lasu), `pogoda` (chmury, opady, fronty i wiatr na żywo; domyślnie 64 bloki na punkt), `biomy` (biomy z legendą), `kontynent`, `wypietrzenie`, `erozja`, `grzbiety`, `gory`, `wyzyny`, `temperatura`, `wilgotnosc`; skala = bloki na punkt (1-64) |
 | `/mapa wyl` | zamyka mapę |
 | `/skaly` | skały w kolumnie pod graczem, od góry (np. trawa 1, ziemia 3, piaskowiec 12...) |

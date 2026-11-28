@@ -128,6 +128,7 @@ import {
     HOTBAR_SIZE,
     SPRINT_FOV_FACTOR,
     CHUNK_HEIGHT,
+    SEA_LEVEL,
     VIEW_BOB_HEIGHT,
     LAND_DIP_SPEED,
     LAND_DIP_MAX,
@@ -540,7 +541,12 @@ export class Game extends GameInteraction {
             climate: weatherClimate(this.world.generator),
             warmth: weatherWarmth(this.world.generator),
             sea: weatherSea(this.world.generator),
-            terrainTop: this.world.generator?.top ?? CHUNK_HEIGHT
+            terrainTop: this.world.generator?.top ?? CHUNK_HEIGHT,
+            // Teren 346 (od 1.45.0): morze, ochłodzenie z wysokością
+            // i chmury wyżej (world/terrain/shapes.js).
+            seaLevel: this.world.generator?.seaLevel ?? SEA_LEVEL,
+            lapseScale: this.world.generator?.shape?.TEMP_LAPSE_SCALE ?? 1,
+            cloudLift: this.world.generator?.shape?.CLOUD_LIFT ?? 0
         });
         this.sky.clouds.weather = this.weather;
 

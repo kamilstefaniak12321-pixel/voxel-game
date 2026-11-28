@@ -45,6 +45,7 @@ export const TEXTS = {
     terrainNotes: {
         realistic: 'Morza, niziny, wyżyny i góry. W budowie - kolejne aktualizacje zmienią ten teren (Twoje budowle zostaną).',
         classic: 'Pierwszy generator gry: wzgórza i góry, bez morza. Nie będzie się już zmieniał.',
+        'realistic-346': 'Próbna wersja nowego terenu: morze na wysokości 96, głębokie oceany, góry do ok. 320. W następnej wersji jeszcze się zmieni (biomy 3 razy większe) - nowe kawałki takiego świata mogą wtedy nie pasować do starych.',
         flat: 'Płaski plac do testów: jasna posadzka przy starcie, trawa dookoła i trzy tarasy daleko na wschodzie (daleki teren). Sceny testowe stawiają się tu zawsze w tym samym miejscu.'
     },
     gameMode: (name) => `Tryb gry: ${name}`,

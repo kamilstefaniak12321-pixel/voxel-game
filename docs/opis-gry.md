@@ -1012,6 +1012,13 @@ starych światów dalej kończy się na 128 (`docs/teren-346.md`).
 - **Klasyczny** - pierwszy generator gry (wzgórza i góry, bez morza).
   Już się nie zmienia. Wszystkie światy sprzed tej aktualizacji są
   klasyczne.
+- **Realistyczny 346 (próbny)** (od 1.45.0, na razie tylko w trybie
+  programisty) - ten sam teren realistyczny w pełnej wysokości świata:
+  morze na 96, pod nim głębokie oceany i gruba skała, góry do ok. 320
+  (las do ok. 190, goła skała od ok. 200, śnieg od ok. 240). W następnym
+  etapie (biomy 3 razy większe) jeszcze się zmieni i stanie się
+  domyślny dla nowych światów. `/teren profil`, `/teren szczyt tp`;
+  opis: `docs/teren-346.md`.
 
 ![Rzeka wpadająca do jeziora, jezioro i sieć rzek na mapie](rzeki.jpg)
 

@@ -87,6 +87,86 @@ function terrainText(world, x, z) {
 }
 
 
+// Profil wysokości świata (/teren profil): poziom morza, granica
+// terenu, granice skał i śniegu (teren realistyczny), podstawa chmur.
+
+function profileText(world, weather) {
+
+    const generator = world.generator;
+    const shape = generator.shape;
+    const sea = generator.seaLevel;
+    const top = generator.top ?? CHUNK_HEIGHT;
+
+    const lines = [
+        `Teren: ${terrainName(world.terrain)} | świat 0-${CHUNK_HEIGHT - 1} (budowanie do ${CHUNK_HEIGHT - 1})`,
+        sea !== null && sea !== undefined
+            ? `Poziom morza: ${sea} | teren najwyżej do ${top - 6} (granica generatora ${top})`
+            : `Bez morza | teren najwyżej do ${top}`
+    ];
+
+    if (shape) {
+
+        const level = (above) => Math.round(sea + shape.fromLegacy(above));
+        const profile = shape.CONTINENT_PROFILE;
+
+        lines.push(
+            `Najgłębsze morze: ok. ${sea + profile[0][1]} (${-profile[0][1]} pod powierzchnią) | ` +
+            `niziny do ok. ${sea + profile[profile.length - 1][1]}`,
+            `Goła skała od ok. ${level(shape.ROCK_LINE)} | śnieg od ok. ${level(shape.BIOME_SHAPE.snowLine)} ` +
+            `(w ciepłym klimacie wyżej) | góry od ok. ${level(shape.RELIEF_MOUNTAINS)}`
+        );
+
+    }
+
+    if (weather) {
+        lines.push(`Podstawa chmur niskich teraz: ${Math.round(weather.base)} (latem wyżej, zimą niżej)`);
+    }
+
+    return lines.join('\n');
+
+}
+
+
+// Najwyższy punkt terenu w promieniu `radius` od (x0, z0): siatka co 16
+// bloków, potem dokładnie (co blok) wokół najwyższego oczka.
+
+function findPeak(generator, x0, z0, radius) {
+
+    let best = { x: x0, z: z0, height: -Infinity };
+
+    for (let dx = -radius; dx <= radius; dx += 16) {
+
+        for (let dz = -radius; dz <= radius; dz += 16) {
+
+            if (dx * dx + dz * dz > radius * radius) continue;
+
+            const height = generator.getHeight(x0 + dx, z0 + dz);
+
+            if (height > best.height) best = { x: x0 + dx, z: z0 + dz, height };
+
+        }
+
+    }
+
+    const cx = best.x, cz = best.z;
+
+    for (let dx = -12; dx <= 12; dx++) {
+
+        for (let dz = -12; dz <= 12; dz++) {
+
+            const height = generator.getHeight(cx + dx, cz + dz);
+
+            if (height > best.height) best = { x: cx + dx, z: cz + dz, height };
+
+        }
+
+    }
+
+    return best;
+
+}
+
+
 // Kolumna bloków (x, z) z generatora jako tekst: od góry, kolejne
 // bloki tej samej skały razem - np. "trawa 1, ziemia 3, wapień 8 (y 50-57)".
 
@@ -270,10 +350,10 @@ export const TERRAIN_COMMANDS = [
     {
         name: 'teren',
         aliases: ['terrain'],
-        usage: '/teren [x z] | /teren znajdz <forma> [promien] [tp] | /teren formy',
-        description: 'Teren w miejscu gracza (albo x z): wysokość, niziny/wyżyny/góry, forma terenu, pola generatora. Szukanie form.',
+        usage: '/teren [x z] | /teren znajdz <forma> [promien] [tp] | /teren formy | /teren profil | /teren szczyt [promien] [tp]',
+        description: 'Teren w miejscu gracza (albo x z): wysokość, niziny/wyżyny/góry, forma terenu, pola generatora. Szukanie form, profil wysokości świata, najwyższy szczyt w okolicy.',
 
-        run(args, { world, player }) {
+        run(args, { world, player, game }) {
 
             const [action] = args;
 
@@ -290,6 +370,47 @@ export const TERRAIN_COMMANDS = [
 
                 return 'Formy terenu (/teren znajdz <forma>): ' +
                     Object.keys(LANDFORM_WORDS).join(', ');
+
+            }
+
+
+            // Profil wysokości świata (teren 346 - od 1.45.0).
+
+            if (word === 'profil') {
+                return profileText(world, game?.weather);
+            }
+
+
+            // Najwyższy punkt terenu w promieniu (szukanie co 16 bloków,
+            // potem dokładnie wokół najlepszego).
+
+            if (word === 'szczyt') {
+
+                const teleport = args.slice(1).some((arg) => simplify(arg) === 'tp');
+                const radiusArg = args.slice(1).find((arg) => simplify(arg) !== 'tp');
+                const radius = radiusArg === undefined ? 1500 : parseNumber(radiusArg, 'promień');
+
+                if (radius < 16 || radius > 4000) {
+                    throw new CommandError('Promień: od 16 do 4000 bloków');
+                }
+
+                const peak = findPeak(world.generator, Math.floor(player.pos.x), Math.floor(player.pos.z), radius);
+                const distance = Math.round(Math.hypot(peak.x - player.pos.x, peak.z - player.pos.z));
+
+                if (teleport) {
+
+                    world.ensureColumnLoaded(peak.x, peak.z);
+
+                    player.pos.set(peak.x + 0.5, world.getSurfaceY(peak.x, peak.z), peak.z + 0.5);
+                    player.vel.set(0, 0, 0);
+                    player.updateCamera();
+
+                    return `Przeniesiono na szczyt: ${peak.x}, ${peak.z}, wysokość ${peak.height} (${distance} bloków stąd).`;
+
+                }
+
+                return `Najwyższy szczyt w promieniu ${radius}: ${peak.x}, ${peak.z}, wysokość ${peak.height} ` +
+                    `(ok. ${distance} bloków stąd). Przeniesienie: /teren szczyt ${radius} tp`;
 
             }
 
@@ -365,9 +486,10 @@ export const TERRAIN_COMMANDS = [
 
         complete(args) {
 
-            if (args.length === 1) return ['znajdz', 'formy', '~'];
+            if (args.length === 1) return ['znajdz', 'formy', 'profil', 'szczyt', '~'];
             if (args.length === 2 && simplify(args[0]) === 'znajdz') return Object.keys(LANDFORM_WORDS);
             if (args.length >= 3 && simplify(args[0]) === 'znajdz') return ['tp', '500', '3000'];
+            if (args.length >= 2 && simplify(args[0]) === 'szczyt') return ['tp', '500', '3000'];
 
             return [];
 
@@ -450,8 +572,13 @@ export const TERRAIN_COMMANDS = [
 
                 const biome = BIOMES[key];
 
+                // Wysokość nad morzem naprawdę (info.above - w skali starego
+                // terenu; w terenie 346 inna - shapes.js).
+                const above = generator.getHeight(x, z) - (generator.seaLevel ?? 0);
+                const scaled = Math.round(info.above) !== above ? ` (w skali starego terenu ${Math.round(info.above)})` : '';
+
                 return `Biom: ${biome.name} (${x}, ${z}) - ${biome.about}. ` +
-                    `Temperatura ${info.temperature.toFixed(2)}, wilgotność ${info.humidity.toFixed(2)}, wysokość ${info.above >= 0 ? '+' : ''}${info.above} nad morzem. ` +
+                    `Temperatura ${info.temperature.toFixed(2)}, wilgotność ${info.humidity.toFixed(2)}, wysokość ${above >= 0 ? '+' : ''}${above} nad morzem${scaled}. ` +
                     `Trawa: ${PLANT_HABITAT_NAMES[PLANT_HABITATS[game?.world?.habitatAt?.(x, z) ?? 0]]}. ` +
                     `Odwiedzone: ${LAND_BIOMES.filter((k) => visited.has(k)).length} z ${LAND_BIOMES.length} (/biom lista, /mapa biomy).`;
 

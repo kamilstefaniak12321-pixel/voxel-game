@@ -3,7 +3,11 @@ import { SEA_LEVEL, FAR_HAZE_DISTANCE, FAR_HAZE_MAX } from '../config.js';
 // E08: niedrogie przybliżenie perspektywy powietrznej. Kolor pochodzi
 // z istniejącego nieba; ten moduł opisuje wyłącznie ilość powietrza.
 // Nie modeluje pogody, wilgotności ani oświetlenia każdego punktu drogi.
-export const AERIAL_GROUND = SEA_LEVEL + 40;
+// Umowny poziom gruntu warstwy powietrza: tyle bloków nad morzem (shader:
+// nad poziomem morza świata - uSeaLevel; tu, w odniesieniu na CPU - nad
+// morzem starego terenu).
+export const AERIAL_GROUND_ABOVE_SEA = 40;
+export const AERIAL_GROUND = SEA_LEVEL + AERIAL_GROUND_ABOVE_SEA;
 export const AERIAL_NEAR_START = 16;
 export const AERIAL_NEAR_END = 48;
 export const AERIAL_SKY_OPEN = 0.18;

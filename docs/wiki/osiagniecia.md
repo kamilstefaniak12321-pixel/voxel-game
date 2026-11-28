@@ -2,7 +2,7 @@
 
 > Ta strona jest generowana z kodu gry (`python tools/wiki.py`) - nie zmieniaj jej ręcznie, zmiany przepadną przy następnym generowaniu.
 
-Wersja gry **1.44.0** - 165 osiągnięć. Księga osiągnięć: klawisz **L**. Uwaga, spoilery: sekretne osiągnięcia są tu opisane (w grze widać tylko „???”).
+Wersja gry **1.45.0** - 167 osiągnięć. Księga osiągnięć: klawisz **L**. Uwaga, spoilery: sekretne osiągnięcia są tu opisane (w grze widać tylko „???”).
 
 
 ## Zwykłe (10 pkt)
@@ -176,6 +176,8 @@ Wersja gry **1.44.0** - 165 osiągnięć. Księga osiągnięć: klawisz **L**. U
 | | Tytuł | Jak zdobyć | Komentarz |
 |---|---|---|---|
 | <img src="ikony/kino.png" width="32" height="32" alt=""> | **Każde drzewo coś daje** | Zbierz z nacięć wszystkie dary: żywicę, cztery napoje, gumę, lateks, smoczą krew i czerwoną żywicę. | „Dziewięć darów. Wystarczyło ładnie poprosić. Nożem.” |
+| <img src="ikony/basalt.png" width="32" height="32" alt=""> | **Otchłań** | Zanurkuj 50 bloków pod powierzchnię wody (głęboki ocean w terenie 346). | „Tu na dole nawet cisza jest mokra.” |
+| <img src="ikony/snow.png" width="32" height="32" alt=""> | **Korona gór** | Stań na górskim szczycie wyżej niż 300 bloków (teren 346). | „Powietrze rzadkie, widok gęsty od wrażeń.” |
 | <img src="ikony/baobab_log.png" width="32" height="32" alt=""> | **Drzewa świata** | Zetnij pień każdego z trzynastu drzew z dalekich stron: jodły, baobabu, palmy kokosowej, modrzewia, namorzynu, puchowca, jukki, osiki, araukarii, figowca, draceny, cedru i sosny ościstej (/biom znajdz sawanna, pustynia, deszczowy, namorzyny). | „Od namorzynów po granicę śniegu. Paszport pełen słojów.” |
 | <img src="ikony/nagietek_etap3.png" width="32" height="32" alt=""> | **Cztery pory roku** | Bądź w świecie wiosną, latem, jesienią i zimą. | „Pełny obrót. Vivaldi napisał o tym koncert, ty po prostu przetrwałeś.” |
 | <img src="ikony/lamp_purple.png" width="32" height="32" alt=""> | **Dzień jak noc** | Zobacz pełne zaćmienie słońca. | „Słońce na chwilę zrobiło sobie przerwę. Ty jak zwykle nie.” |

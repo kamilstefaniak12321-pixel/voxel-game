@@ -853,11 +853,14 @@ export class TerrainMap {
             case 'pogoda':
             case 'teren':
 
+                // (Teren 346: kolory wysokości w skali starego terenu -
+                // world/terrain/shapes.js, toLegacy.)
+
                 // Ląd poniżej poziomu morza (depresja) - ciemna zieleń.
 
                 color = info.relief === 'depression'
                     ? [52, 120, 70]
-                    : heightColor(info.height - sea);
+                    : heightColor((this.generator.shape?.toLegacy ?? ((above) => above))(info.height - sea));
 
                 return water ? color : color.map((c) => Math.min(255, c * shade));
 
@@ -1084,7 +1087,7 @@ export class TerrainMap {
 
         if (this.layer === 'pogoda' && this.weather) {
 
-            this.hover.textContent = `${x}, ${z} | ${sampleText(this.weather.field.sample(x, z, this.weather.days))}`;
+            this.hover.textContent = `${x}, ${z} | ${sampleText(this.weather.field.sample(x, z, this.weather.days), null, this.weather)}`;
 
             return;
 

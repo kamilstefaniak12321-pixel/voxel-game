@@ -157,10 +157,13 @@ export function tempText(temp) {
 
 // Jedno zdanie o próbce: niebo, temperatura, piętra chmur, wiatr.
 // y - wysokość miejsca (w górach jest chłodniej); bez niej poziom morza.
+// weather - pogoda świata (Weather.js: poziom morza i ochłodzenie na blok;
+// bez niej - stary teren).
 
-export function sampleText(sample, y = SEA_LEVEL) {
+export function sampleText(sample, y = null, weather = null) {
 
-    const temp = tempAtHeight(sample.temp ?? 10, y, SEA_LEVEL);
+    const sea = weather?.seaLevel ?? SEA_LEVEL;
+    const temp = tempAtHeight(sample.temp ?? 10, y ?? sea, sea, weather?.lapse);
 
     return `${SKY_NAMES[skyKey(sample, temp)]}, ${tempText(temp)} | chmury: niskie ${percent(sample.low)}, średnie ${percent(sample.mid)}, ` +
         `wysokie ${percent(sample.high)} | ${windName(sample.speed)} ${windFrom(sample.angle)}, ${decimal(sample.speed)} bl./s`;
@@ -217,7 +220,7 @@ export function systemText(field, x, z, days) {
 // Stan pogody nad graczem (/pogoda) w chwili `days` - liczony wprost
 // z pola, więc zaraz po /pogoda ustaw pokazuje już nową pogodę.
 
-export function weatherStatus(weather, x, z, days = weather.days, y = SEA_LEVEL) {
+export function weatherStatus(weather, x, z, days = weather.days, y = weather.seaLevel ?? SEA_LEVEL) {
 
     const system = systemText(weather.field, x, z, days);
     const sample = weather.field.sample(x, z, days);
@@ -227,7 +230,7 @@ export function weatherStatus(weather, x, z, days = weather.days, y = SEA_LEVEL)
     const sea = weather.seaOverride ?? open * seaState(sample.speed);
     const water = open > 0.5 || weather.seaOverride != null ? ` Morze: ${seaName(sea)}.` : '';
 
-    return `Pogoda: ${sampleText(sample, y)}.${water}` + (system ? ` ${system}` : '');
+    return `Pogoda: ${sampleText(sample, y, weather)}.${water}` + (system ? ` ${system}` : '');
 
 }
 
@@ -235,7 +238,9 @@ export function weatherStatus(weather, x, z, days = weather.days, y = SEA_LEVEL)
 // Prognoza w miejscu (x, z): kolejne zmiany nieba od teraz przez `days`
 // dób gry. Zwraca wiersze tekstu.
 
-export function forecastLines(field, x, z, days, span = 1.5, y = SEA_LEVEL) {
+export function forecastLines(field, x, z, days, span = 1.5, y = null, weather = null) {
+
+    const sea = weather?.seaLevel ?? SEA_LEVEL;
 
     const steps = field.forecast(x, z, days, span, 1 / 48);
     const lines = [];
@@ -244,7 +249,7 @@ export function forecastLines(field, x, z, days, span = 1.5, y = SEA_LEVEL) {
 
     for (const sample of steps) {
 
-        const temp = tempAtHeight(sample.temp ?? 10, y, SEA_LEVEL);
+        const temp = tempAtHeight(sample.temp ?? 10, y ?? sea, sea, weather?.lapse);
         const key = skyKey(sample, temp);
 
         if (key === last) continue;

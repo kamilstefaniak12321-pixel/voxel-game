@@ -462,7 +462,13 @@ export class Weather {
     // warmth  - opcjonalnie (x, z) => ciepło klimatu -1..1 (temperatura),
     // sea     - opcjonalnie (x, z) => 0-1: czy to otwarte morze (sztorm).
 
-    constructor(seed, { climate = null, warmth = null, sea = null, terrainTop = LEGACY_TERRAIN_HEIGHT } = {}) {
+    // terrainTop - najwyższy możliwy teren (generator.top),
+    // seaLevel  - poziom morza świata (teren 346: 96),
+    // lapseScale - mnożnik ochłodzenia z wysokością (TEMP_LAPSE; teren 346: 0,4),
+    // cloudLift - o ile wyżej niż w starym terenie są chmury (teren 346).
+
+    constructor(seed, { climate = null, warmth = null, sea = null, terrainTop = LEGACY_TERRAIN_HEIGHT,
+        seaLevel = SEA_LEVEL, lapseScale = 1, cloudLift = 0 } = {}) {
 
         this.field = new WeatherField(seed, { climate, warmth });
         this.seaAt = sea;
@@ -472,6 +478,14 @@ export class Weather {
         // Do 1.43 było to CHUNK_HEIGHT (128) - od 1.44.0 świat ma 346 bloków,
         // a teren starych światów dalej kończy się na 128.
         this.terrainTop = terrainTop;
+
+        // Poziom morza, ochłodzenie na blok wysokości i wysokości chmur
+        // tego świata (od 1.45.0 - teren 346 ma morze i góry wyżej).
+        this.seaLevel = seaLevel;
+        this.lapse = TEMP_LAPSE * lapseScale;
+        this.cloudLift = cloudLift;
+        this.dustTop = DUST_TOP + (seaLevel - SEA_LEVEL);
+
         this.map = new WeatherMap(this.field);
 
         this.raw = emptySample();
@@ -544,7 +558,7 @@ export class Weather {
         this.seaOverride = null;
 
         this.thickness = CLOUD_THICKNESS[0];
-        this.base = CLOUD_LEVELS.low;
+        this.base = CLOUD_LEVELS.low + cloudLift;
         this.precipitationAtEye = 1;
         this.season = [0, 0, 0, 0];
         this.refresh = false;
@@ -561,7 +575,7 @@ export class Weather {
     // days - czas gry, dt - czas klatki (s), (x, z) - gdzie jest gracz,
     // y - na jakiej wysokości (temperatura spada z wysokością).
 
-    update(days, dt, x, z, y = SEA_LEVEL) {
+    update(days, dt, x, z, y = this.seaLevel) {
 
         this.days = days;
         this.clock += dt;
@@ -624,7 +638,7 @@ export class Weather {
         this.dustWall = this.dustOverride !== null ? 0 : clamp01(local.wall * dryGround);
 
         cloudUniforms.uDust.value.set(
-            this.map.maxDust > 0.04 || this.dust > 0.04 ? 1 : 0, DUST_TOP, this.dust,
+            this.map.maxDust > 0.04 || this.dust > 0.04 ? 1 : 0, this.dustTop, this.dust,
             mod(days * DAY_SECONDS * 0.0016, 1));
 
         // Stan morza: wiatr nad otwartym morzem (albo komenda). Liczy się
@@ -673,21 +687,21 @@ export class Weather {
         // (Nie wyżej niż najwyższy teren - lot ponad chmury nie robi zimy.)
         const height = Math.min(y, this.terrainTop);
 
-        this.temperature = tempAtHeight(local.temp, height, SEA_LEVEL);
+        this.temperature = tempAtHeight(local.temp, height, this.seaLevel, this.lapse);
         this.snowShare = snowShare(this.temperature);
-        this.snowCover = this.coverOverride ?? snowCover(this.map.freshAt(x, z), this.temperature, tempAtHeight(local.tempSlow, height, SEA_LEVEL));
+        this.snowCover = this.coverOverride ?? snowCover(this.map.freshAt(x, z), this.temperature, tempAtHeight(local.tempSlow, height, this.seaLevel, this.lapse));
         this.frost = clamp01(this.frostOverride ?? local.frost) * (1 - this.snowCover);
 
         // Shadery liczą śnieg tylko wtedy, gdy gdzieś w oknie mapy może
         // leżeć: w najwyższych górach jest o kilka stopni chłodniej niż
         // na poziomie morza.
 
-        const peaks = TEMP_LAPSE * (this.terrainTop - SEA_LEVEL);
+        const peaks = this.lapse * (this.terrainTop - this.seaLevel);
         const possible = this.coverOverride !== null ||
             this.map.minSlow - peaks < SNOW_COVER.lying[1] ||
             (this.map.maxFresh > 0.01 && this.map.minTemp - peaks < SNOW_COVER.fresh[1]);
 
-        cloudUniforms.uSnow.value.set(this.snowSurfaces && possible ? 1 : 0, TEMP_LAPSE, SEA_LEVEL, this.coverOverride ?? -1);
+        cloudUniforms.uSnow.value.set(this.snowSurfaces && possible ? 1 : 0, this.lapse, this.seaLevel, this.coverOverride ?? -1);
         cloudUniforms.uFrost.value = this.snowSurfaces && (this.frostOverride ?? this.map.maxFrost) > 0.02 ? (this.frostOverride ?? -1) : -2;
 
     }
@@ -770,7 +784,7 @@ export class Weather {
         // Podstawa chmur: latem wyżej, zimą niżej, w deszczu opada.
 
         const season = seasonWeights(days, 2, this.season);
-        const base = CLOUD_LEVELS.low +
+        const base = CLOUD_LEVELS.low + this.cloudLift +
             season[0] * SEASON_BASE[0] + season[1] * SEASON_BASE[1] + season[2] * SEASON_BASE[2] + season[3] * SEASON_BASE[3];
 
         // Grubość warstwy, w której shader szuka chmur: tyle, ile ma
@@ -783,7 +797,7 @@ export class Weather {
         // Wysokość podstawy chmur niskich (y świata).
         this.base = base;
 
-        cloudUniforms.uCloudLevels.value.set(base, this.thickness, CLOUD_LEVELS.mid, CLOUD_LEVELS.high);
+        cloudUniforms.uCloudLevels.value.set(base, this.thickness, CLOUD_LEVELS.mid + this.cloudLift, CLOUD_LEVELS.high + this.cloudLift);
 
     }
 

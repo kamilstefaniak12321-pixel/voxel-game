@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { lightingUniforms } from '../rendering/LightingDiagnostics.js';
 
-import { SEA_LEVEL, GLOBE_RADIUS } from '../config.js';
+import { GLOBE_RADIUS } from '../config.js';
+import { worldSeaLevel } from '../world/seaLevel.js';
 
 import { skyUniforms, SKY_COLOR_GLSL } from '../sky/skyShader.js';
 
@@ -72,6 +73,7 @@ const commonShader = /* glsl */ `
     uniform vec2 uCameraXZ;
     uniform sampler2D uMapColor;
     uniform sampler2D uMapHeight;
+    uniform float uMapHeightUnit;
     uniform sampler2D uNearColor;
     uniform sampler2D uNearHeight;
     uniform vec2 uMapOffset;
@@ -226,7 +228,7 @@ const commonShader = /* glsl */ `
 
     vec4 mapTexel(sampler2D colors, sampler2D heights, vec2 uv, float blocks, out vec2 slope) {
 
-        float scale = 127.5 / (2.0 * blocks) * 1.4;
+        float scale = uMapHeightUnit / (2.0 * blocks) * 1.4;
 
         slope = vec2(
             texture2D(heights, uv + vec2(uMapTexel, 0.0)).r - texture2D(heights, uv - vec2(uMapTexel, 0.0)).r,
@@ -547,6 +549,8 @@ export class Globe {
             uCameraXZ: { value: new THREE.Vector2() },
             uMapColor: { value: this.map.far.colorTexture },
             uMapHeight: { value: this.map.far.heightTexture },
+            // Bloki wysokości na pełny bajt mapy (GlobeMap.heightUnit).
+            uMapHeightUnit: { value: 127.5 },
             uNearColor: { value: this.map.near.colorTexture },
             uNearHeight: { value: this.map.near.heightTexture },
             uMapOffset: { value: new THREE.Vector2() },
@@ -732,7 +736,8 @@ export class Globe {
 
         const position = camera.position;
 
-        u.uHeight.value = Math.max(0.5, position.y - (SEA_LEVEL + 1));
+        u.uHeight.value = Math.max(0.5, position.y - (worldSeaLevel() + 1));
+        u.uMapHeightUnit.value = this.map.far.heightUnit;
         u.uCameraXZ.value.set(position.x, position.z);
         u.uMapOffset.value.set(this.map.center.x - position.x, this.map.center.z - position.z);
         u.uTime.value = this.time;

@@ -188,7 +188,9 @@ check(!names.some((name) => /grzyb|muchomor|kamyk|ziemia|patyk|lisc|las|jagod|na
     // Góry: blado.
     check(tint(-0.9, 0, 60, 0)[2] < tint(-0.9, 0, 10, 0)[2], 'Wysoko w górach trawa blednie');
     const biomes = source('src/world/terrain/Biomes.js');
-    check(/grassTint\(fields\[0\] - Math\.max\(0, above\) \/ 60, fields\[1\], above, color, fields\[2\], dry, wet\)/.test(biomes), 'Kolor w chunku liczony z tych samych pól co dotąd (plus pole lasów) - bez liczenia terenu');
+    // (Od 1.45.0 ochłodzenie z profilu terenu - CLIMATE_HEIGHT: 60 w starym terenie; wysokość w jego skali.)
+    check(/grassTint\(fields\[0\] - Math\.max\(0, above\) \/ this\.shape\.CLIMATE_HEIGHT, fields\[1\], above, color, fields\[2\], dry, wet\)/.test(biomes) &&
+        /const above = this\.shape\.toLegacy\(heightAt\(i, j\) - this\.seaLevel\);/.test(biomes), 'Kolor w chunku liczony z tych samych pól co dotąd (plus pole lasów) - bez liczenia terenu');
     check((biomes.slice(biomes.indexOf('tintGrid('), biomes.indexOf('fieldsAt(x, z, exact')).match(/this\.fieldsAt\(/g) ?? []).length === 1, 'Jedno odczytanie pól na róg chunka - jak przed zmianą');
 }
 

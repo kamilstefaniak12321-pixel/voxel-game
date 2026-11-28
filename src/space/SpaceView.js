@@ -1,5 +1,4 @@
 import {
-    SEA_LEVEL,
     GLOBE_RADIUS,
     SPACE_START,
     SPACE_FULL,
@@ -8,6 +7,7 @@ import {
 } from '../config.js';
 
 import { viewUniforms } from '../rendering/viewUniforms.js';
+import { worldSeaLevel } from '../world/seaLevel.js';
 
 import { Globe } from './Globe.js';
 
@@ -90,7 +90,7 @@ export class SpaceView {
 
         const y = eye.y;
 
-        this.altitude = y - SEA_LEVEL;
+        this.altitude = y - worldSeaLevel();
 
         this.space = smoothstep(SPACE_START, SPACE_FULL, y);
         this.curve = smoothstep(SPACE_CURVE_START, SPACE_CURVE_FULL, y);
@@ -115,7 +115,7 @@ export class SpaceView {
 
         viewUniforms.uGlobe.value = globe.drawable ? 1 : 0;
 
-        this.horizonDip = globe.drawable ? this.globeHorizon(y - (SEA_LEVEL + 1)) : 0;
+        this.horizonDip = globe.drawable ? this.globeHorizon(y - (worldSeaLevel() + 1)) : 0;
 
 
         this.updateSound();

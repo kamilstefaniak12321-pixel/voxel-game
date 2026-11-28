@@ -8,6 +8,7 @@ import { getBlockId } from '../../blocks/BlockRegistry.js';
 import { Noise } from '../Noise.js';
 
 import * as SHAPE from './TerrainShape.js';
+import { TERRAIN_SHAPES } from './shapes.js';
 
 // ------------------------------------------------------------
 // BUDOWA GEOLOGICZNA TERENU REALISTYCZNEGO
@@ -217,6 +218,9 @@ export class Geology {
 
         this.generator = generator;
 
+        // Liczby kształtu terenu (shapes.js - profil generatora).
+        this.shape = generator.shape ?? TERRAIN_SHAPES.legacy;
+
         this.seed = base | 0;
 
         const noise = (k) => new Noise((base + Math.imul(k, 0x9e3779b1)) >>> 0);
@@ -230,7 +234,7 @@ export class Geology {
             folds: noise(27)
         };
 
-        const L = SHAPE.LEPIDOLITE;
+        const L = this.shape.LEPIDOLITE;
 
         this.sheet = new GridNoise(noise(24), L.SCALE, 2);
         this.pocket = new GridNoise(noise(25), L.POCKET_SCALE, 4);
@@ -283,22 +287,22 @@ export class Geology {
         const detail = field(N.graniteDetail, 45, 2);
 
         const low =
-            SHAPE.GRANITE_LOW +
-            (SHAPE.GRANITE_UPLAND - SHAPE.GRANITE_LOW) * sample.upland +
-            SHAPE.GRANITE_VARIATION * wide;
+            this.shape.GRANITE_LOW +
+            (this.shape.GRANITE_UPLAND - this.shape.GRANITE_LOW) * sample.upland +
+            this.shape.GRANITE_VARIATION * wide;
 
         const high =
-            height - (SHAPE.GRANITE_MOUNTAIN_DEPTH + SHAPE.GRANITE_MOUNTAIN_VARIATION * detail);
+            height - (this.shape.GRANITE_MOUNTAIN_DEPTH + this.shape.GRANITE_MOUNTAIN_VARIATION * detail);
 
         let graniteTop = lerp(low, high, smoothstep(0.3, 0.85, sample.mountains));
 
-        let basaltTop = SHAPE.BASALT_TOP + 2 * detail;
+        let basaltTop = this.shape.BASALT_TOP + 2 * detail;
 
 
         // Pod głębokim morzem nie ma granitu - dno to bazalt (skorupa
         // oceaniczna), przykryty cienkimi warstwami.
 
-        const deepSea = sample.ocean ? smoothstep(-6, -18, sample.base) : 0;
+        const deepSea = sample.ocean ? smoothstep(this.shape.DEEP_SEA[0], this.shape.DEEP_SEA[1], sample.base) : 0;
 
         if (deepSea > 0) {
 
@@ -311,15 +315,15 @@ export class Geology {
         col.basaltTop = Math.round(basaltTop);
 
         col.coverBottom = Math.round(
-            height - SHAPE.COVER_DEPTH - SHAPE.COVER_VARIATION * field(N.cover, 120, 2)
+            height - this.shape.COVER_DEPTH - this.shape.COVER_VARIATION * field(N.cover, 120, 2)
         );
 
         // Warstwy są lekko pofalowane, a w górach mocno pofałdowane
         // (na zboczach widać wtedy na przemian łupek i kamień).
 
         col.tilt =
-            SHAPE.STRATA_WARP * field(N.tilt, 160, 2) +
-            SHAPE.STRATA_FOLDS * smoothstep(0.2, 0.7, sample.mountains) * field(N.folds, 70, 2);
+            this.shape.STRATA_WARP * field(N.tilt, 160, 2) +
+            this.shape.STRATA_FOLDS * smoothstep(0.2, 0.7, sample.mountains) * field(N.folds, 70, 2);
 
         col.height = height;
 
@@ -399,7 +403,7 @@ export class Geology {
         }
 
 
-        const layer = Math.floor((y + col.tilt) / SHAPE.STRATA_THICKNESS);
+        const layer = Math.floor((y + col.tilt) / this.shape.STRATA_THICKNESS);
 
         const r = layerRandom(layer, this.seed);
 
@@ -435,7 +439,7 @@ export class Geology {
 
     isLepidolite(x, y, z, depth, lx = -1, lz = -1) {
 
-        const L = SHAPE.LEPIDOLITE;
+        const L = this.shape.LEPIDOLITE;
 
         const inChunk = lx >= 0;
 

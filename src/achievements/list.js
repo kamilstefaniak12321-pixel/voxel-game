@@ -1441,6 +1441,31 @@ export const ACHIEVEMENTS = [
         check: (game) => game.water.depth >= 10
     },
     {
+        // 1.45.0: teren 346 - oceany głębokie na kilkadziesiąt bloków.
+        id: 'abyss',
+        tier: 'epic',
+        title: 'Otchłań',
+        task: 'Zanurkuj 50 bloków pod powierzchnię wody (głęboki ocean w terenie 346).',
+        comment: 'Tu na dole nawet cisza jest mokra.',
+        icon: 'basalt',
+        check: (game) => game.water.depth >= 50
+    },
+    {
+        // 1.45.0: teren 346 - góry do ok. 320. Liczy się naturalny szczyt
+        // (teren w tym miejscu sięga tak wysoko), nie wieża z bloków.
+        id: 'roof_of_world',
+        tier: 'epic',
+        title: 'Korona gór',
+        task: 'Stań na górskim szczycie wyżej niż 300 bloków (teren 346).',
+        comment: 'Powietrze rzadkie, widok gęsty od wrażeń.',
+        icon: 'snow',
+        check: (game) => {
+            const player = game.player;
+            if (!player.onGround || player.pos.y < 300) return false;
+            return (game.world?.generator?.getHeight?.(Math.floor(player.pos.x), Math.floor(player.pos.z)) ?? 0) >= 297;
+        }
+    },
+    {
         id: 'high_flyer',
         tier: 'rare',
         title: 'Ponad chmurami',

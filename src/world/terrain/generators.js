@@ -28,7 +28,8 @@ import { TestSiteGenerator } from './TestSiteGenerator.js';
 //   findSpawn(x, z)      - miejsce startu nowego świata
 //
 // Pola wpisu: name - nazwa w menu, developer - tylko w trybie
-// programisty, hidden - nie ma go przy tworzeniu świata (stare światy).
+// programisty, hidden - nie ma go przy tworzeniu świata (stare światy),
+// worker - chunki generuje osobny wątek (ChunkGeneration.js).
 //
 // Nowy typ terenu = nowa klasa z tymi metodami + wpis niżej.
 // ------------------------------------------------------------
@@ -37,7 +38,18 @@ export const TERRAIN_TYPES = {
 
     realistic: {
         name: 'Realistyczny',
+        worker: true,
         create: (seed) => new RealisticGenerator(seed)
+    },
+
+    // Teren 346 (od 1.45.0, docs/teren-346.md): morze 96, góry do ok. 320.
+    // Na razie próbny - tylko w trybie programisty; w następnym etapie
+    // (biomy 3 razy większe) jeszcze się zmieni.
+    'realistic-346': {
+        name: 'Realistyczny 346 (próbny)',
+        developer: true,
+        worker: true,
+        create: (seed) => new RealisticGenerator(seed, { shape: 'tall' })
     },
 
     classic: {
@@ -69,6 +81,13 @@ export const TERRAIN_TYPES = {
 export function createGenerator(type, seed) {
 
     return (TERRAIN_TYPES[type] ?? TERRAIN_TYPES.classic).create(seed);
+
+}
+
+
+export function generatesInWorker(type) {
+
+    return TERRAIN_TYPES[type]?.worker === true;
 
 }
 

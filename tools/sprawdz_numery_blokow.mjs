@@ -58,13 +58,15 @@ small.setId(1, 1, 1, stone);
 small.setId(2, 2, 2, 255);
 const packedSmall = packChunkBlocks(small.blocks);
 check(packedSmall instanceof Uint8Array, 'numery do 255 - 1 bajt na blok');
-check(packedSmall !== small.blocks && packedSmall.length === small.blocks.length, 'kopia tej samej długości');
+// (Od 1.44.0 zapis kończy się na najwyższej warstwie z blokiem - tu y = 2.)
+check(packedSmall !== small.blocks && packedSmall.length === 3 * 16 * 16, 'kopia do najwyższej warstwy z blokiem');
 check(packedSmall[small.index(2, 2, 2)] === 255 && packedSmall[small.index(1, 1, 1)] === stone, 'wartości bez zmian');
 
 const packedBig = packChunkBlocks(chunk.blocks);
 check(packedBig instanceof Uint16Array, 'numer ponad 255 - 2 bajty na blok');
 check(packedBig !== chunk.blocks, 'kopia, nie ta sama tablica');
-assert.deepEqual(packedBig, chunk.blocks, 'wartości bez zmian (2 bajty)');
+check(packedBig.length < chunk.blocks.length && chunk.blocks.subarray(packedBig.length).every((id) => id === 0), 'nad zapisem samo powietrze');
+assert.deepEqual(packedBig, chunk.blocks.subarray(0, packedBig.length), 'wartości bez zmian (2 bajty)');
 
 
 // --- Odczyt: stary i nowy zapis --------------------------------

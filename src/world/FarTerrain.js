@@ -1327,7 +1327,9 @@ export class FarTerrain {
         // Wysokość kamery nad terenem (z wysoka bliskie kafelki są
         // daleko, więc mogą być mniej dokładne).
 
-        const height = Math.max(0, cameraPosition.y - CHUNK_HEIGHT);
+        // (Nad najwyższym terenem świata - generator.top; od 1.44.0 świat ma
+        // 346 bloków, a teren starych światów kończy się na 128.)
+        const height = Math.max(0, cameraPosition.y - (this.generator.top ?? CHUNK_HEIGHT));
 
         if (
             !this.center ||
@@ -2168,7 +2170,7 @@ export class FarTerrain {
 
         // Z wysoka (kosmos) teren jest dalej - i niżej, bo wygina się w kulę.
 
-        farCamera.near = Math.max(1, this.inner * 0.2, (farCamera.position.y - CHUNK_HEIGHT) * 0.2);
+        farCamera.near = Math.max(1, this.inner * 0.2, (farCamera.position.y - (this.generator.top ?? CHUNK_HEIGHT)) * 0.2);
         farCamera.far = this.outer * 1.6 + 200 + Math.max(0, farCamera.position.y) * 1.5;
 
         farCamera.updateProjectionMatrix();

@@ -1,3 +1,5 @@
+import { trimmedBlocks } from './chunkLayers.js';
+
 // Pakowanie i transakcja dużego autozapisu poza wątkiem obrazu.
 // Osobne kopie bloków trafiają do workera przez transfer; żywe tablice
 // chunków nie są odłączane. Błąd zostawia zmiany do ponowienia.
@@ -50,8 +52,9 @@ export class StorageWorker {
                 // Własne bufory migawki omijają koszt serializacji dużych
                 // ArrayBuffer w postMessage. Kopia nadal powstaje w tej samej
                 // synchronicznej operacji, przed następną zmianą świata.
+                // (Bez powietrza nad najwyższym blokiem - chunkLayers.js.)
                 const snapshot = chunks.map(chunk => ({ cx: chunk.cx, cz: chunk.cz,
-                    blocks: chunk.blocks.slice() }));
+                    blocks: trimmedBlocks(chunk.blocks).slice() }));
                 this.worker.postMessage({ type: 'save', id, worldInfo, chunks: snapshot },
                     snapshot.map(chunk => chunk.blocks.buffer));
                 this.stats.lastSubmitMs = performance.now() - start;

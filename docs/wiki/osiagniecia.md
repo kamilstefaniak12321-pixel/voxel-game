@@ -2,7 +2,7 @@
 
 > Ta strona jest generowana z kodu gry (`python tools/wiki.py`) - nie zmieniaj jej ręcznie, zmiany przepadną przy następnym generowaniu.
 
-Wersja gry **1.43.1** - 164 osiągnięć. Księga osiągnięć: klawisz **L**. Uwaga, spoilery: sekretne osiągnięcia są tu opisane (w grze widać tylko „???”).
+Wersja gry **1.44.0** - 165 osiągnięć. Księga osiągnięć: klawisz **L**. Uwaga, spoilery: sekretne osiągnięcia są tu opisane (w grze widać tylko „???”).
 
 
 ## Zwykłe (10 pkt)
@@ -140,6 +140,7 @@ Wersja gry **1.43.1** - 164 osiągnięć. Księga osiągnięć: klawisz **L**. U
 | <img src="ikony/konar.png" width="32" height="32" alt=""> | **Zna las od pnia** | Zetnij drzewa ośmiu różnych gatunków. | „Każde pada inaczej. Każde tak samo głośno.” |
 | <img src="ikony/spruce_log.png" width="32" height="32" alt=""> | **Mówili, żeby nie stać** *(sekret)* | Daj się przygnieść padającemu drzewu. | „Drzewo pada od ciebie. Chyba że staniesz z drugiej strony.” |
 | <img src="ikony/granite.png" width="32" height="32" alt=""> | **Murarz** | Postaw 500 bloków. | „Pięćset bloków. Kręgosłup pamięta każdy z nich.” |
+| <img src="ikony/clay_bricks.png" width="32" height="32" alt=""> | **Pod sam strop** | Postaw blok na samej górze świata (wysokość 345). | „Wyżej się nie da. Sprawdzałeś. Trzy razy.” |
 | <img src="ikony/gravel.png" width="32" height="32" alt=""> | **Głębinowiec** | Zanurkuj 10 bloków pod powierzchnię wody. | „Ryb brak, ale za to jest ciemno, mokro i trochę strasznie.” |
 | <img src="ikony/lamp_blue.png" width="32" height="32" alt=""> | **Ponad chmurami** | Wzleć na wysokość 1000 bloków. | „Stąd wszystko wygląda tak malutko. Ty też.” |
 | <img src="ikony/basalt.png" width="32" height="32" alt=""> | **Naoczny świadek** | Bądź najwyżej 60 bloków od miejsca, w które uderzy meteoryt. | „Spadło. Ty nie. Tym razem.” |

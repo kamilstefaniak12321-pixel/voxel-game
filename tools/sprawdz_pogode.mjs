@@ -42,7 +42,7 @@ const { cloudUniforms, CLOUD_LEVELS, CLOUD_REACH, CLOUD_TILES, CLOUD_CELL, CLOUD
 const TEXT = await import('../src/weather/weatherText.js');
 const { WEATHER_COMMANDS } = await import('../src/commands/weatherCommands.js');
 const { YEAR_DAYS, SEASON_DAYS, nextSeasonStart } = await import('../src/sky/Seasons.js');
-const { CHUNK_HEIGHT } = await import('../src/config.js');
+const { LEGACY_TERRAIN_HEIGHT } = await import('../src/config.js');
 const { SETTINGS_DEFAULTS, SETTINGS_CHOICES } = await import('../src/settings/Settings.js');
 const { PERF_STAGES } = await import('../src/diagnostics/PerfDiagnostics.js');
 
@@ -524,7 +524,9 @@ const random = () => { state = (Math.imul(state, 1664525) + 1013904223) | 0; ret
 
     check(Math.abs(moved - FLOW_SPEED * 10) < 0.01, 'Chmury niskie płyną z prędkością przepływu');
     check(CLOUD_TILES.low % CLOUD_CELL === 0, 'Zawinięcie wzoru nie przesuwa siatki klocków');
-    check(CLOUD_LEVELS.low > CHUNK_HEIGHT + 40 && CLOUD_LEVELS.mid > CLOUD_LEVELS.low && CLOUD_LEVELS.high > CLOUD_LEVELS.mid, 'Chmury są nad terenem, piętra jedno nad drugim');
+    // (Teren dzisiejszych generatorów kończy się na 128, choć świat ma od
+    // 1.44.0 346 bloków wysokości - generator.top.)
+    check(CLOUD_LEVELS.low > LEGACY_TERRAIN_HEIGHT + 40 && CLOUD_LEVELS.mid > CLOUD_LEVELS.low && CLOUD_LEVELS.high > CLOUD_LEVELS.mid, 'Chmury są nad terenem, piętra jedno nad drugim');
     check(weather.base > CLOUD_LEVELS.low, 'Latem podstawa chmur jest wyżej');
 
     weather.update(seasonStart(3) + 3.5, 0.1, 0, 0);

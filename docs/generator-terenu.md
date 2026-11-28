@@ -321,7 +321,9 @@ Jaskinie, rudy i warstwy skał, wodospady, klify nadmorskie, pory roku.
   do wysokości granitu. Każdy kolejny
   etap (rzeki, biomy, drzewa) ma się zmieścić tak, żeby cały chunk
   był gotowy w kilku ms (`/wydajnosc`, `/wydajnosc test`).
-- **Wysokość świata**: 128 bloków (morze na 48). Same tablice bloków
+- **Wysokość świata** (do 1.43; od 1.44.0 świat ma 346 bloków, a teren
+  tego generatora dalej kończy się na 128 - `docs/teren-346.md`): 128
+  bloków (morze na 48). Same tablice bloków
   (`Uint16Array`) i czterech kanałów światła (`Uint8Array`) zajmują
   192 KiB na chunk 16 × 128 × 16. Przy zasięgu widzenia 384 bloków
   promień wczytywania wynosi 26 chunków: pełne koło zawiera 2121 chunków,

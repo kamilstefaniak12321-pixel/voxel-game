@@ -1,6 +1,7 @@
 import {
     CHUNK_SIZE,
     CHUNK_HEIGHT,
+    LEGACY_TERRAIN_HEIGHT,
     TERRAIN_BASE_HEIGHT,
     TERRAIN_HILL_HEIGHT,
     TERRAIN_HILL_SCALE,
@@ -84,6 +85,9 @@ export class TerrainGenerator {
         this.seaLevel = null;
         this.baseHeight = TERRAIN_BASE_HEIGHT;
 
+        // Górna granica terenu - jak przed 1.44.0 (stare światy bez zmian).
+        this.top = LEGACY_TERRAIN_HEIGHT;
+
 
         const baseSeed = seedToNumber(seed);
 
@@ -165,7 +169,7 @@ export class TerrainGenerator {
         return Math.max(
             1,
             Math.min(
-                CHUNK_HEIGHT - 8,
+                this.top - 8,
                 Math.floor(height)
             )
         );

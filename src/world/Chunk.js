@@ -17,6 +17,17 @@ import { isHingedId } from '../blocks/woodShapes.js';
 // klapy) - renderery odwiedzają tylko je (indeks torches, nazwa historyczna).
 const isTorchId = (id) => isTorchBlockId(id) || isHingedId(id);
 
+// Kolorowe światło lamp (1.44.0): chunk bez żadnego kolorowego światła
+// nie ma własnych tablic - wszystkie takie chunki czytają jedną wspólną
+// tablicę zer. Własną dostaje przy pierwszym świetle (colorChannel).
+// Od 1.44.0 świat ma 346 bloków wysokości, a lampy są w nielicznych
+// chunkach: to oszczędza 3 z 7 bajtów na komórkę.
+//
+// Do NO_COLOR nie wolno pisać. Dlatego chunk.lightR/G/B to gettery, które
+// dają własną tablicę (bezpieczne do zapisu); kod, który tylko CZYTA dużo
+// chunków (mesher, LightEngine), czyta lightChannels i niczego nie tworzy.
+export const NO_COLOR = new Uint8Array(CHUNK_SIZE * CHUNK_HEIGHT * CHUNK_SIZE);
+
 // ------------------------------------------------------------
 // Chunk = kolumna CHUNK_SIZE x CHUNK_HEIGHT x CHUNK_SIZE bloków.
 //
@@ -85,18 +96,15 @@ export class Chunk {
         // Kept apart from lateral flood light so roofs/leaf edits can remove
         // dependent light and restore only sources that still see the sky.
         this.skySources = new Uint8Array(this.blocks.length);
-        this.lightR = new Uint8Array(this.blocks.length);
-        this.lightG = new Uint8Array(this.blocks.length);
-        this.lightB = new Uint8Array(this.blocks.length);
-
         // Te same tablice pod numerami kanałów z Light.js
-        // (SKY = 0, RED = 1, GREEN = 2, BLUE = 3).
+        // (SKY = 0, RED = 1, GREEN = 2, BLUE = 3). Kolorowe - wspólne zera
+        // do pierwszego kolorowego światła (NO_COLOR wyżej).
 
         this.lightChannels = [
             this.skyLight,
-            this.lightR,
-            this.lightG,
-            this.lightB
+            NO_COLOR,
+            NO_COLOR,
+            NO_COLOR
         ];
 
 
@@ -167,6 +175,28 @@ export class Chunk {
 
     }
 
+
+    // Tablica kanału światła do ZAPISU: kolorowy kanał bez własnej tablicy
+    // dostaje ją teraz (NO_COLOR). Do czytania wystarczy lightChannels.
+    colorChannel(channel) {
+        const current = this.lightChannels[channel];
+        if (current !== NO_COLOR) return current;
+        const own = new Uint8Array(this.blocks.length);
+        this.lightChannels[channel] = own;
+        return own;
+    }
+
+    // Kanały do zapisu (własna tablica). Do czytania wielu chunków -
+    // lightChannels, bez tworzenia tablic.
+    get lightR() { return this.colorChannel(1); }
+    get lightG() { return this.colorChannel(2); }
+    get lightB() { return this.colorChannel(3); }
+
+    // Czy chunk ma jakiekolwiek kolorowe światło (własną tablicę).
+    hasColor() {
+        const [, r, g, b] = this.lightChannels;
+        return r !== NO_COLOR || g !== NO_COLOR || b !== NO_COLOR;
+    }
 
     // Wczytuje bloki z zapisu (Uint8Array - stary zapis albo chunk bez
     // numerów ponad 255, Uint16Array - z nimi). Zapis z niższego świata (np. sprzed
@@ -326,7 +356,8 @@ export class Chunk {
 
     includeWater(index) {
         const layer = CHUNK_SIZE * CHUNK_SIZE;
-        const bounds = this.waterBounds ??= new Uint8Array(layer * 2);
+        // (Uint16: od 1.44.0 świat ma 346 bloków wysokości - bajt nie starcza.)
+        const bounds = this.waterBounds ??= new Uint16Array(layer * 2);
         const column = index % layer, height = Math.floor(index / layer) + 1;
         if (!bounds[column] || height < bounds[column]) bounds[column] = height;
         if (height > bounds[layer + column]) bounds[layer + column] = height;

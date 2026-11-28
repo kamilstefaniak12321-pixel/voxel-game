@@ -16,6 +16,7 @@
 import { DEFAULT_TERRAIN, DEFAULT_GAME_MODE } from '../config.js';
 import { StorageWorker } from './StorageWorker.js';
 import { SavedChunkStore } from './SavedChunkStore.js';
+import { trimmedBlocks } from './chunkLayers.js';
 
 const DB_NAME = 'voxel-game';
 
@@ -133,8 +134,11 @@ export function seedFromText(text) {
 // (do 255 - wszystkie bloki sprzed 0.30.0), zapisujemy 1 bajt na blok,
 // jak dawniej: zapis jest o połowę mniejszy, a stary format zostaje
 // czytelny. Chunk z blokiem o większym numerze - 2 bajty na blok.
+// Od 1.44.0 tylko do najwyższej warstwy z blokiem (chunkLayers.js).
 
 export function packChunkBlocks(blocks) {
+
+    blocks = trimmedBlocks(blocks);
 
     for (let i = 0; i < blocks.length; i++) {
 

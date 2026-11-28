@@ -11,6 +11,32 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.44.0 - Świat 0-346: wyższy świat (etap 1 projektu „Teren 346”)
+
+PR #198. Pierwszy etap przebudowy terenu (`docs/teren-346.md`): świat ma
+346 bloków wysokości zamiast 128. Teren jeszcze się nie zmienia - nowe
+góry, głębsze morza i większe biomy przyjdą w kolejnych wersjach (tylko
+w nowych światach).
+
+### Dla gracza
+- **Budować można do wysokości 345** - także w starych światach.
+- **Stare światy wyglądają dokładnie tak samo** - ich teren (góry,
+  drzewa, krzewy) liczy się z dawną granicą 128; zapisy wczytują się bez
+  zmian.
+- Nowe osiągnięcie **Pod sam strop** - postaw blok na samej górze świata.
+- Gra ze znajomymi: gra 1.44 nie połączy się z 1.43 - obaj gracze muszą
+  mieć tę samą wersję.
+
+### Pod spodem
+- Zapis chunka kończy się na najwyższej warstwie z blokiem (bez
+  powietrza ponad terenem).
+- Kolorowe światło lamp zajmuje pamięć tylko w chunkach z lampami -
+  chunk bez lamp kosztuje 4 bajty na komórkę zamiast 7.
+- Wysokości zapisane w bajtach (granice wody i nurtu, powierzchnia
+  zapisanego chunka, dach deszczu) przeniesione na 16 bitów.
+- Pogoda, wysoki widok i daleki teren liczą się od najwyższego terenu
+  świata, nie od limitu budowania.
+
 ## 1.43.1 - Poprawki: maliny, gra ze znajomymi, pożar i deszcz pod dachem
 
 PR #197. Pięć błędów znalezionych przy spisywaniu, jak działają

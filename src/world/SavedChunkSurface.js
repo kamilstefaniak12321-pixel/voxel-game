@@ -15,10 +15,12 @@ for (let id = 0; id <= MAX_BLOCK_ID; id++) {
 export function summarizeSavedChunk(blocks) {
     if (!blocks) return null;
     const columns = CHUNK_SIZE * CHUNK_SIZE;
-    const heights = new Uint8Array(columns);
+    // (Uint16: świat ma 346 bloków wysokości; stary zapis bywa niższy.)
+    const heights = new Uint16Array(columns);
     const materials = new Uint16Array(columns);
+    const top = Math.min(CHUNK_HEIGHT, Math.floor(blocks.length / columns)) - 1;
     for (let column = 0; column < columns; column++) {
-        for (let y = CHUNK_HEIGHT - 1; y >= 0; y--) {
+        for (let y = top; y >= 0; y--) {
             const id = blocks[y * columns + column];
             if (!visible[id]) continue;
             heights[column] = y + 1;

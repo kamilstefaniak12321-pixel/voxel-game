@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import { seasonWeights } from '../sky/Seasons.js';
 
-import { CHUNK_HEIGHT, SEA_LEVEL } from '../config.js';
+import { LEGACY_TERRAIN_HEIGHT, SEA_LEVEL } from '../config.js';
 
 import { WeatherField, DAY_SECONDS, FLOW_SPEED, TEMP_LAPSE, emptySample, seaState, snowShare, tempAtHeight } from './WeatherField.js';
 import { cloudNoiseTexture } from './CloudNoise.js';
@@ -462,10 +462,16 @@ export class Weather {
     // warmth  - opcjonalnie (x, z) => ciepło klimatu -1..1 (temperatura),
     // sea     - opcjonalnie (x, z) => 0-1: czy to otwarte morze (sztorm).
 
-    constructor(seed, { climate = null, warmth = null, sea = null } = {}) {
+    constructor(seed, { climate = null, warmth = null, sea = null, terrainTop = LEGACY_TERRAIN_HEIGHT } = {}) {
 
         this.field = new WeatherField(seed, { climate, warmth });
         this.seaAt = sea;
+
+        // Najwyższy możliwy teren świata (generator.top): wyżej gracz lata,
+        // ale zima go nie dogania, a shader śniegu liczy się do tej wysokości.
+        // Do 1.43 było to CHUNK_HEIGHT (128) - od 1.44.0 świat ma 346 bloków,
+        // a teren starych światów dalej kończy się na 128.
+        this.terrainTop = terrainTop;
         this.map = new WeatherMap(this.field);
 
         this.raw = emptySample();
@@ -665,7 +671,7 @@ export class Weather {
         // czy śnieg; pokrywa pod graczem - ten sam rachunek co w shaderze.
 
         // (Nie wyżej niż najwyższy teren - lot ponad chmury nie robi zimy.)
-        const height = Math.min(y, CHUNK_HEIGHT);
+        const height = Math.min(y, this.terrainTop);
 
         this.temperature = tempAtHeight(local.temp, height, SEA_LEVEL);
         this.snowShare = snowShare(this.temperature);
@@ -676,7 +682,7 @@ export class Weather {
         // leżeć: w najwyższych górach jest o kilka stopni chłodniej niż
         // na poziomie morza.
 
-        const peaks = TEMP_LAPSE * (CHUNK_HEIGHT - SEA_LEVEL);
+        const peaks = TEMP_LAPSE * (this.terrainTop - SEA_LEVEL);
         const possible = this.coverOverride !== null ||
             this.map.minSlow - peaks < SNOW_COVER.lying[1] ||
             (this.map.maxFresh > 0.01 && this.map.minTemp - peaks < SNOW_COVER.fresh[1]);

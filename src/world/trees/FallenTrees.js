@@ -178,7 +178,7 @@ export class FallenTrees {
         const probe = {};
         const heightAt = (cx, cz) => {
             const here = generator.compute(cx, cz, 0, probe);
-            if (here.ocean || here.water > here.height || here.riverGap < 2 || here.height + 3 >= CHUNK_HEIGHT) return null;
+            if (here.ocean || here.water > here.height || here.riverGap < 2 || here.height + 3 >= this.forests.top) return null;
             return generator.surfaceKind(cx, cz, here, 0) === 'grass' ? here.height : null;
         };
         const blocks = fallenBlocks(x, z, direction, species, length, random, heightAt);

@@ -58,7 +58,7 @@ const { weatherAudioLevels, WEATHER_AUDIO } = await import('../src/audio/Weather
 const { updateAerialPerspective, AERIAL_DUST } = await import('../src/rendering/AtmosphereState.js');
 const { viewUniforms } = await import('../src/rendering/viewUniforms.js');
 const { Sky, DUST_LIGHT } = await import('../src/sky/Sky.js');
-const { SEA_LEVEL, WATER_SURFACE, CHUNK_HEIGHT, FAR_HAZE_MAX } = await import('../src/config.js');
+const { SEA_LEVEL, WATER_SURFACE, LEGACY_TERRAIN_HEIGHT, FAR_HAZE_MAX } = await import('../src/config.js');
 const { YEAR_DAYS, SEASON_DAYS, nextSeasonStart } = await import('../src/sky/Seasons.js');
 const { SETTINGS_DEFAULTS } = await import('../src/settings/Settings.js');
 
@@ -440,7 +440,9 @@ const desert = (seed = 'lepidolit') => new WeatherField(seed, DESERT);
     check(CLOUD_LAYERS_GLSL.includes('if (!below && uDust.x > 0.5 && rd.y > -0.3 && ro.y < uCloudLevels.x) {'), 'Ściana pyłu sięga do ziemi także pod poziomem oczu (pas nieba pod widnokręgiem)');
     check(CLOUD_LAYERS_GLSL.includes('textureLod(uWeatherRain, p * uWeatherScale, 0.0).a') && CLOUD_LAYERS_GLSL.includes('uDust.z * (1.0 - smoothstep(150.0, 700.0, d))'), 'Ściana z mapy pogody, blisko kamery także pył wokół niej');
     check(CLOUD_LAYERS_GLSL.includes(`${DUST_REACH.toFixed(1)}`) && CLOUD_LAYERS_GLSL.includes('for (int i = 0; i < 12; i++)'), 'Stała liczba próbek ściany pyłu');
-    check(DUST_TOP > CHUNK_HEIGHT * 2 && DUST_TOP > CLOUD_LEVELS.low && DUST_TOP < CLOUD_LEVELS.mid, 'Ściana pyłu sięga ponad góry i podstawę chmur niskich, ale nie do chmur średnich');
+    // (Góry dzisiejszych generatorów kończą się na 128, choć świat ma od
+    // 1.44.0 346 bloków - generator.top; wyższe góry: docs/teren-346.md.)
+    check(DUST_TOP > LEGACY_TERRAIN_HEIGHT * 2 && DUST_TOP > CLOUD_LEVELS.low && DUST_TOP < CLOUD_LEVELS.mid, 'Ściana pyłu sięga ponad góry i podstawę chmur niskich, ale nie do chmur średnich');
     check(CLOUD_FIELD_GLSL.includes('float dustDensity(float dust)') && CLOUD_LAYERS_GLSL.includes('dustDensity(dust)'), 'Wspólna gęstość pyłu dla nieba i dalekiego terenu');
     check(CLOUD_SHADOW_GLSL.includes('float dustAt(vec3 worldPosition)') && CLOUD_SHADOW_GLSL.includes('texture2D(uWeatherRain, worldPosition.xz * uWeatherScale).a'), 'Teren czyta pył z mapy');
 

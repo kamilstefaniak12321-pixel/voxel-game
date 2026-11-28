@@ -1421,6 +1421,17 @@ export const ACHIEVEMENTS = [
         goal: { key: 'placed', count: 500 }
     },
     {
+        // 1.44.0: świat ma 346 bloków wysokości (y 0-345).
+        id: 'world_ceiling',
+        tier: 'rare',
+        title: 'Pod sam strop',
+        task: 'Postaw blok na samej górze świata (wysokość 345).',
+        comment: 'Wyżej się nie da. Sprawdzałeś. Trzy razy.',
+        icon: 'clay_bricks',
+        on: 'blockPlaced',
+        when: (data) => data.y >= 345
+    },
+    {
         id: 'deep_dive',
         tier: 'rare',
         title: 'Głębinowiec',

@@ -123,7 +123,7 @@ export class Shrubs {
         const sample = generator.compute(x, z, 0, this.sample);
         const height = sample.height;
 
-        if (sample.ocean || sample.water > height || sample.riverGap < 1 || height + 2 + 8 >= CHUNK_HEIGHT) return null;
+        if (sample.ocean || sample.water > height || sample.riverGap < 1 || height + 2 + 8 >= (generator.top ?? CHUNK_HEIGHT)) return null;
 
         const biome = generator.biomes.classify(x, z, sample);
         const { list, total } = biomeShrubs(biome);

@@ -140,8 +140,9 @@ import {
 } from '../config.js';
 
 
-// Ile bloków nad światem (nad CHUNK_HEIGHT) jeszcze widać prawdziwe
-// chunki pod sobą - wyżej sam daleki teren (i kula Ziemi).
+// Ile bloków nad najwyższym terenem świata (generator.top, od 1.44.0 -
+// wcześniej CHUNK_HEIGHT) jeszcze widać prawdziwe chunki pod sobą - wyżej
+// sam daleki teren (i kula Ziemi).
 
 const HIGH_VIEW = 1100;
 
@@ -538,7 +539,8 @@ export class Game extends GameInteraction {
         this.weather = new Weather(worldInfo.seed, {
             climate: weatherClimate(this.world.generator),
             warmth: weatherWarmth(this.world.generator),
-            sea: weatherSea(this.world.generator)
+            sea: weatherSea(this.world.generator),
+            terrainTop: this.world.generator?.top ?? CHUNK_HEIGHT
         });
         this.sky.clouds.weather = this.weather;
 
@@ -2429,7 +2431,7 @@ export class Game extends GameInteraction {
         // daleki teren jest wtedy także pod graczem (z zapasem, żeby
         // nie przełączać tam i z powrotem na granicy).
 
-        const height = this.camera.position.y - CHUNK_HEIGHT;
+        const height = this.camera.position.y - this.terrainTop();
 
         this.farUnderPlayer = this.farUnderPlayer ? height > HIGH_VIEW - 100 : height > HIGH_VIEW;
 
@@ -2461,6 +2463,12 @@ export class Game extends GameInteraction {
     // tylko daleki teren i kula Ziemi). Zaokrąglone do 64 bloków.
     // Bez dalekiego terenu nie ma po co - chunki i tak znikają we mgle.
 
+    // Najwyższy możliwy teren świata (generator.top); budować można wyżej,
+    // do CHUNK_HEIGHT.
+    terrainTop() {
+        return this.world.generator?.top ?? CHUNK_HEIGHT;
+    }
+
     updateCameraRange() {
 
         const base = this.cameraFarBase;
@@ -2470,7 +2478,7 @@ export class Game extends GameInteraction {
         }
 
         const height = this.farTerrain.active
-            ? Math.min(HIGH_VIEW + 200, Math.max(0, this.camera.position.y - CHUNK_HEIGHT))
+            ? Math.min(HIGH_VIEW + 200, Math.max(0, this.camera.position.y - this.terrainTop()))
             : 0;
 
         const far = base + Math.ceil(height * 1.15 / 64) * 64;

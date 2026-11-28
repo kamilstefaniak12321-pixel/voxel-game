@@ -70,7 +70,10 @@ const saved = await storage.loadChunks(info.id);
 assert.deepEqual([...saved.keys()], ['0,0'], 'Odwiedzony, niezmieniony teren nie może blokować poprawki generatora');
 // Numery bloków do 255 zapisują się po 1 bajcie (packChunkBlocks, 0.30.0).
 assert.ok(saved.get('0,0') instanceof Uint8Array, 'Chunk bez numerów ponad 255 zapisuje się po 1 bajcie');
-assert.deepEqual(Uint16Array.from(saved.get('0,0')), before, 'Pełny zapis zachowuje wodę, budowlę i powietrze wykopu');
+// (Od 1.44.0 zapis kończy się na najwyższej warstwie z blokiem - storage/chunkLayers.js.)
+const savedBlocks = Uint16Array.from(saved.get('0,0'));
+assert.ok(savedBlocks.length <= before.length && before.subarray(savedBlocks.length).every((id) => id === 0), 'Nad zapisem samo powietrze');
+assert.deepEqual(savedBlocks, before.subarray(0, savedBlocks.length), 'Pełny zapis zachowuje wodę, budowlę i powietrze wykopu');
 
 const generated = [], flowRestored = [];
 const nextGenerator = {

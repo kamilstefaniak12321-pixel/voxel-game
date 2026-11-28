@@ -985,9 +985,10 @@ w trakcie gry.
 Świat nie ma stałego rozmiaru - teren generuje się wokół gracza, gdy
 ten idzie dalej, a chunki daleko za plecami znikają z pamięci (zmiany
 gracza w nich zostają). Jak daleko wokół gracza wczytuje się teren,
-zależy od ustawienia *Zasięg widzenia*. Świat ma **128 bloków
-wysokości** (`CHUNK_HEIGHT`; dawniej 64 - stare zapisy wczytują się
-bez zmian, wyżej jest po prostu powietrze).
+zależy od ustawienia *Zasięg widzenia*. Świat ma **346 bloków
+wysokości** (`CHUNK_HEIGHT`, od 1.44.0; dawniej 64, potem 128 - stare
+zapisy wczytują się bez zmian, wyżej jest po prostu powietrze). Teren
+starych światów dalej kończy się na 128 (`docs/teren-346.md`).
 
 **Typ terenu** wybiera się przy tworzeniu świata (przycisk *Teren*):
 

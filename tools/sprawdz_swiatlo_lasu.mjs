@@ -14,6 +14,7 @@ registerHooks({
     }
 });
 const { Chunk } = await import('../src/world/Chunk.js');
+const { CHUNK_HEIGHT } = await import('../src/config.js');
 const { LightEngine } = await import('../src/world/Light.js');
 const { getBlockId } = await import('../src/blocks/BlockRegistry.js');
 const { CANOPY_SKY_LEVELS, canopyTransmission } = await import('../src/world/CanopyPolicy.js');
@@ -92,7 +93,7 @@ edit(world, 16, 36, 16, 'stone');
 check(world.light.getLight(16, 33, 16).sky === 0, 'Closing skylight removes dependent sky');
 verifyFresh(world, 'Reclosed skylight');
 check(atmosphericLightToBrightness(initialFloorSky) ** 2.2 > .1, 'Forest floor retains readable linear sky energy');
-check([...world.chunks.values()].every(chunk => chunk.skySources.byteLength === 32768), 'Additional sky metadata is exactly 32 KiB per 16×128×16 chunk');
+check([...world.chunks.values()].every(chunk => chunk.skySources.byteLength === 16 * 16 * CHUNK_HEIGHT), 'Additional sky metadata is exactly 1 byte per cell (16×346×16 chunk, 1.44.0)');
 
 // Actual atlas pixels, including texture-pack-compatible lookup by material ID.
 const linear = value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;

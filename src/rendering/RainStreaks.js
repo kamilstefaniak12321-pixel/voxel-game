@@ -51,8 +51,11 @@ export class RainShelter {
 
         // R - wysokość dachu (y nad blokiem, który zatrzymuje deszcz),
         // G - 255, gdy to woda (bez rozprysku - kręgi robi WaterImpactRipples).
-        this.data = new Uint8Array(N * N * 2);
-        this.texture = new THREE.DataTexture(this.data, N, N, THREE.RGFormat);
+        // [dach, woda] na kolumnę. Od 1.44.0 tekstura zmiennoprzecinkowa
+        // (RG32F, wartości wprost w blokach): dach bywa wyżej niż 255, czego
+        // bajtowa tekstura (RG8, odczyt * 255) już nie mieści.
+        this.data = new Float32Array(N * N * 2);
+        this.texture = new THREE.DataTexture(this.data, N, N, THREE.RGFormat, THREE.FloatType);
         this.texture.wrapS = this.texture.wrapT = THREE.RepeatWrapping;
         this.texture.magFilter = this.texture.minFilter = THREE.NearestFilter;
         this.texture.generateMipmaps = false;
@@ -228,7 +231,7 @@ export const RAIN_COMMON_GLSL = /* glsl */ `
     }
 
     vec2 rainShelter(vec2 xz) {
-        return texture2D(uRainShelter, (floor(xz) + 0.5) / ${SHELTER_SIZE.toFixed(1)}).rg * 255.0;
+        return texture2D(uRainShelter, (floor(xz) + 0.5) / ${SHELTER_SIZE.toFixed(1)}).rg;
     }
 `;
 

@@ -1,6 +1,7 @@
 import {
     CHUNK_SIZE,
     CHUNK_HEIGHT,
+    LEGACY_TERRAIN_HEIGHT,
     SEA_LEVEL,
     TERRAIN_DIRT_DEPTH
 } from '../../config.js';
@@ -165,7 +166,7 @@ function setFlow(chunk, lx, lz, sample) {
     // Capture the natural channel in the existing generation/restoration pass.
     // A save may contain a different pool above or below this column; its water
     // must not inherit the procedural current merely by sharing x/z.
-    const bounds = chunk.flowBounds ??= new Uint8Array(CHUNK_SIZE * CHUNK_SIZE * 2);
+    const bounds = chunk.flowBounds ??= new Uint16Array(CHUNK_SIZE * CHUNK_SIZE * 2);
     const column = lz * CHUNK_SIZE + lx;
     if (sample.water > sample.height) {
         bounds[column] = Math.max(0, sample.height + 1) + 1;
@@ -389,6 +390,10 @@ export class RealisticGenerator {
 
         this.seaLevel = SEA_LEVEL;
         this.baseHeight = SEA_LEVEL + 4;
+
+        // Górna granica terenu (góry, drzewa, krzewy): jak przed 1.44.0,
+        // żeby stare światy się nie zmieniły (config.js - LEGACY_TERRAIN_HEIGHT).
+        this.top = LEGACY_TERRAIN_HEIGHT;
 
 
         // Osobny szum dla każdego pola (inny seed), żeby np. góry
@@ -728,7 +733,7 @@ export class RealisticGenerator {
             out.macro = SEA_LEVEL + macro;
             out.ocean = ocean;
             out.mountains = mountains;
-            out.height = clamp(SEA_LEVEL + Math.floor(macro), 2, CHUNK_HEIGHT - 6);
+            out.height = clamp(SEA_LEVEL + Math.floor(macro), 2, this.top - 6);
 
             return out;
 
@@ -820,7 +825,7 @@ export class RealisticGenerator {
         const surface = this.rivers.shape(x, z, SEA_LEVEL + macro, SEA_LEVEL + height, out, spacing);
 
 
-        out.height = clamp(Math.floor(surface), 2, CHUNK_HEIGHT - 6);
+        out.height = clamp(Math.floor(surface), 2, this.top - 6);
 
         out.continent = continent;
         out.uplift = uplift;
@@ -1071,7 +1076,7 @@ export class RealisticGenerator {
                 const ground = heights[(lz + 1) * W + (lx + 1)];
                 const key = BIOME_KEYS[BIOME_INDEX[this.biomes.classify(x, z, samples[lz * size + lx])]];
 
-                for (let y = ground + 1; y <= ground + 6 && y < CHUNK_HEIGHT; y++) {
+                for (let y = ground + 1; y <= ground + 6 && y < this.top; y++) {
 
                     if (!LOG_IDS[chunk.getId(lx, y, lz)]) {
                         continue;
@@ -1142,7 +1147,7 @@ export class RealisticGenerator {
                 const ground = heights[(lz + 1) * W + (lx + 1)];
                 const base = ground + 1;
 
-                if (base >= CHUNK_HEIGHT - 8 || !LOG_IDS[chunk.getId(lx, base, lz)]) continue;
+                if (base >= this.top - 8 || !LOG_IDS[chunk.getId(lx, base, lz)]) continue;
 
                 const key = BIOME_KEYS[BIOME_INDEX[this.biomes.classify(x, z, samples[lz * size + lx])]];
                 const options = VINE_NAMES.filter((name) => WILD_VINES[name]?.[key]);
@@ -1331,7 +1336,7 @@ export class RealisticGenerator {
         // Na wierzchu: płaty śniegu pod szczytami, roślina na ziemi,
         // piaskownica na wydmach.
 
-        if (height + 1 < CHUNK_HEIGHT && !(sample.water > height)) {
+        if (height + 1 < this.top && !(sample.water > height)) {
 
             const decoration = this.decorationAt(x, z, sample, kind, biome, ground);
 

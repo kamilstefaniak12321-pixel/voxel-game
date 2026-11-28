@@ -1,4 +1,4 @@
-import { CHUNK_SIZE, CHUNK_HEIGHT, SEA_LEVEL } from '../../config.js';
+import { CHUNK_SIZE, CHUNK_HEIGHT, LEGACY_TERRAIN_HEIGHT, SEA_LEVEL } from '../../config.js';
 
 import {
     AIR_ID,
@@ -168,6 +168,9 @@ export class Forests {
     constructor(generator, base) {
 
         this.generator = generator;
+
+        // Górna granica drzew z generatora (stare światy: 128, generator.top).
+        this.top = generator.top ?? LEGACY_TERRAIN_HEIGHT;
 
         this.seed = Math.imul(base ^ 0x5f3759df, 0x2c1b3c6d) >>> 0;
 
@@ -469,7 +472,7 @@ export class Forests {
 
         // Nie w wodzie i nie na samym brzegu rzeki.
 
-        if (sample.ocean || sample.water > height || sample.riverGap < 2 || height + 1 + 6 >= CHUNK_HEIGHT) {
+        if (sample.ocean || sample.water > height || sample.riverGap < 2 || height + 1 + 6 >= this.top) {
             return null;
         }
 
@@ -553,7 +556,7 @@ export class Forests {
 
         if (tall?.spacing && Object.hasOwn(SPECIES_SHAPE_LIMITS, tall.kind)) {
 
-            const room = CHUNK_HEIGHT - 3 - (height + 1) - tall.height[0];
+            const room = this.top - 3 - (height + 1) - tall.height[0];
 
             size = Math.min(size, Math.max(0, room / (tall.height[1] - tall.height[0])));
 
@@ -562,10 +565,10 @@ export class Forests {
         // Only trees near the world ceiling need their exact shape to retain
         // the original placement rejection. Everywhere else the known bound
         // proves that a descriptor and a real tree make the same decision.
-        const shape = withShape || height + 1 + treeShapeLimits(species).maxHeight >= CHUNK_HEIGHT
+        const shape = withShape || height + 1 + treeShapeLimits(species).maxHeight >= this.top
             ? buildTree(species, treeSeed, size) : null;
 
-        if (shape && height + 1 + shape.top >= CHUNK_HEIGHT) {
+        if (shape && height + 1 + shape.top >= this.top) {
             return null;
         }
 
@@ -623,7 +626,7 @@ export class Forests {
 
         const height = sample.height;
 
-        if (height + 1 + 6 >= CHUNK_HEIGHT) {
+        if (height + 1 + 6 >= this.top) {
             return null;
         }
 

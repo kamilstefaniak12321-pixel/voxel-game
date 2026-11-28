@@ -191,8 +191,8 @@ for (let z = 0; z < CHUNK_SIZE; z++) for (let x = 0; x < CHUNK_SIZE; x++) {
     const y = column % CHUNK_HEIGHT;
     blocks[(y * CHUNK_SIZE + z) * CHUNK_SIZE + x] = getBlockId(materials[column % materials.length]);
 }
-blocks[(127 * CHUNK_SIZE + 15) * CHUNK_SIZE + 15] = getBlockId('stone');
-const summary = { heights: new Uint8Array(256), materials: new Uint16Array(256) };
+blocks[((CHUNK_HEIGHT - 1) * CHUNK_SIZE + 15) * CHUNK_SIZE + 15] = getBlockId('stone');
+const summary = { heights: new Uint16Array(256), materials: new Uint16Array(256) }; // (Uint16 - świat 346, SavedChunkSurface.js)
 for (let z = 0; z < CHUNK_SIZE; z++) for (let x = 0; x < CHUNK_SIZE; x++) {
     for (let y = CHUNK_HEIGHT - 1; y >= 0; y--) {
         const id = blocks[(y * CHUNK_SIZE + z) * CHUNK_SIZE + x];
@@ -207,7 +207,7 @@ for (let z = 0; z < CHUNK_SIZE; z++) for (let x = 0; x < CHUNK_SIZE; x++) {
     equal(far.modifiedSurface(-32 + x, 48 + z, compact), far.modifiedSurface(-32 + x, 48 + z, full),
         'Compact top layer preserves full-block surface');
 }
-equal(summary.heights[255], 128, 'Highest top coordinate does not overflow');
+equal(summary.heights[255], CHUNK_HEIGHT, 'Highest top coordinate does not overflow');
 const live = Uint16Array.of(99);
 const surfaceStore = {
     get() { throw Error('Far terrain must not decode saved blocks'); },

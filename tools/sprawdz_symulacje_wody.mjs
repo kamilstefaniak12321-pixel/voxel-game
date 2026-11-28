@@ -130,8 +130,9 @@ function countWater(world) {
         eq(chunk.waterBounds[column],1,`state ${states[x]} includes the bottom layer`);
         eq(chunk.waterBounds[LAYER+column],H,`state ${states[x]} includes the top layer`);
     }
-    ok(chunk.waterBounds instanceof Uint8Array,'water metadata uses a byte array');
-    eq(chunk.waterBounds.byteLength,512,'water metadata stays fixed at 512 bytes per wet chunk');
+    // 1.44.0: świat ma 346 bloków wysokości - granice w Uint16 (1 KB na mokry chunk).
+    ok(chunk.waterBounds instanceof Uint16Array,'water metadata uses 16-bit heights (world is 346 tall)');
+    eq(chunk.waterBounds.byteLength,1024,'water metadata stays fixed at 1 KB per wet chunk');
     chunk.setId(0,0,2,0);
     chunk.setId(0,H-1,2,0);
     ok(chunk.waterBounds[2*S] <= 1 && chunk.waterBounds[LAYER+2*S] >= H,'removal keeps conservative bounds without a rescan');
@@ -444,7 +445,10 @@ function realWorld(saved = new SavedChunkStore({summarize:summarizeSavedChunk}),
         eq(saved.get('0,0'),snapshot,'unload retains every transient water ID losslessly');
         const packed = packChunkBlocks(snapshot);
         ok(packed instanceof Uint16Array,'flow states select the existing Uint16 durable format');
-        eq(packed,snapshot,'packing keeps source and flow state bytes');
+        // (Od 1.44.0 zapis kończy się na najwyższej warstwie z blokiem -
+        // storage/chunkLayers.js; reszta to samo powietrze.)
+        ok(packed.length < snapshot.length && packed.length % LAYER === 0 && snapshot.subarray(packed.length).every((id) => id === 0),'packing drops only the air above the highest block');
+        eq(packed,snapshot.subarray(0,packed.length),'packing keeps source and flow state bytes');
         const returned = world.generateChunk(0,0);
         ok(returned !== chunk,'reload constructs a new Chunk');
         eq(returned.blocks,snapshot,'reload restores pending flow exactly');
@@ -487,7 +491,7 @@ async function until(test) {
         await until(() => world.generation.getStats().ready === 1);
         const data = world.takeGeneratedChunk(0,0);
         ok(data,'worker result retains valid saved revision');
-        ok(data.waterBounds instanceof Uint8Array && data.waterBounds.byteLength === 512,'real worker transfers the lazy water metadata');
+        ok(data.waterBounds instanceof Uint16Array && data.waterBounds.byteLength === 1024,'real worker transfers the lazy water metadata');
         eq(data.waterBounds[8*S+8],2,'worker metadata includes the saved source layer');
         ok(generationTransfers(data).includes(data.waterBounds.buffer),'water metadata participates in the worker transfer list');
         const chunk = world.applyGeneratedChunk(data);

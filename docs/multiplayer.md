@@ -97,7 +97,8 @@ Gra łączy komputery bezpośrednio (WebRTC) przez bibliotekę
   serwer.
 - **Ta sama wersja gry.** Gospodarz i goście muszą mieć tę samą wersję
   gry (te same numery bloków). Inaczej gospodarz nie wpuści gościa
-  i pokaże powód.
+  i pokaże powód. Protokół 2 (1.44.0): świat ma 346 bloków wysokości,
+  więc gra 1.44 nie połączy się z 1.43, nawet gdy bloki są te same.
 
 ## Ograniczenia pierwszej wersji
 

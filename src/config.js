@@ -4,9 +4,16 @@
 
 // Rozmiar jednego chunka w blokach.
 export const CHUNK_SIZE = 16;     // szerokość i długość (X, Z)
-export const CHUNK_HEIGHT = 128;  // wysokość (Y) = limit budowania
-                                  // (dawniej 64 - stare zapisy są
-                                  // automatycznie powiększane)
+export const CHUNK_HEIGHT = 346;  // wysokość (Y) = limit budowania
+                                  // (dawniej 64, do 1.43 - 128; stare
+                                  // zapisy są automatycznie powiększane
+                                  // powietrzem - Chunk.loadBlocks)
+
+// Do jakiej wysokości sięga teren generatorów sprzed 1.44.0 (realistyczny,
+// klasyczny): ich góry, drzewa i krzewy liczą się z tą granicą, żeby
+// niezmieniony teren starych światów powstawał dokładnie taki jak dawniej
+// (generator.top). Budować można do CHUNK_HEIGHT.
+export const LEGACY_TERRAIN_HEIGHT = 128;
 
 // Ile milisekund na klatkę może zająć wczytywanie chunków
 // (generowanie i budowanie meshy). Więcej = świat dogrywa się

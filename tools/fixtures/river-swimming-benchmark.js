@@ -83,7 +83,7 @@ export async function createRiverSwimmingQA() {
     function current(speed) {
         for (const { chunk, column, bottom } of columns) {
             chunk.flow ??= new Int8Array(512);
-            chunk.flowBounds ??= new Uint8Array(512);
+            chunk.flowBounds ??= new Uint16Array(512);
             chunk.flow[column * 2] = Math.round(speed * 32); chunk.flow[column * 2 + 1] = 0;
             chunk.flowBounds[column] = bottom + 2;
             chunk.flowBounds[256 + column] = TOP + 1;
@@ -205,7 +205,7 @@ export async function createRiverSwimmingQA() {
         reset(NATURAL_START.x, NATURAL_START.y, NATURAL_START.z, Math.PI / 2);
         const world = game.world, chunk = world.getChunk(-12, -40);
         const flow = world.getWaterFlow(-189, 82, -632);
-        check(world.terrain === 'realistic' && chunk.flowBounds instanceof Uint8Array && chunk.flow instanceof Int8Array,
+        check(world.terrain === 'realistic' && chunk.flowBounds instanceof Uint16Array && chunk.flow instanceof Int8Array,
             'The natural segment and its flow metadata come from the production generator');
         check(flow?.[0] < -2 && Math.abs(flow[1]) < .1, 'The natural upstream current points toward the waterfall');
         const result = await advance('Natural waterfall and bend', 8, 60);

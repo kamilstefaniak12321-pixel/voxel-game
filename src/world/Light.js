@@ -13,6 +13,7 @@ import {
     getLightColor
 } from '../blocks/BlockRegistry.js';
 import { CANOPY_SKY_LEVELS } from './CanopyPolicy.js';
+import { NO_COLOR } from './Chunk.js';
 import { lightFaceMask } from './ShapeBoxes.js';
 
 // ------------------------------------------------------------
@@ -438,9 +439,9 @@ export class LightEngine {
         const index = chunk.index(x - cx * S, y, z - cz * S);
 
         light.sky = chunk.skyLight[index];
-        light.red = chunk.lightR[index];
-        light.green = chunk.lightG[index];
-        light.blue = chunk.lightB[index];
+        light.red = chunk.lightChannels[RED][index];
+        light.green = chunk.lightChannels[GREEN][index];
+        light.blue = chunk.lightChannels[BLUE][index];
 
         return light;
 
@@ -563,15 +564,14 @@ export class LightEngine {
 
         for (const channel of COLOR_CHANNELS) {
 
-            const light = chunk.lightChannels[channel];
-
             for (const i of emitters) {
 
                 const emission = emissionOf(channel, blocks[i]);
 
                 if (emission > 0) {
 
-                    light[i] = emission;
+                    // (Własna tablica kanału dopiero przy pierwszej lampie.)
+                    chunk.colorChannel(channel)[i] = emission;
 
                     this.addToSpread(chunk, i);
 
@@ -643,10 +643,18 @@ export class LightEngine {
         const aLight = a.lightChannels[channel];
         const bLight = b.lightChannels[channel];
 
+        // Dwa chunki bez kolorowego światła - nie ma czego wymieniać.
+        if (aLight === NO_COLOR && bLight === NO_COLOR) return;
+
         const decay = DECAY[channel];
 
+        // Niebo: nad najwyższym blokiem obu chunków ma wszędzie 15 (initChunk),
+        // więc wystarczy do tej wysokości (+1) - świat ma 346 bloków
+        // wysokości (1.44.0), a teren zwykle kończy się dużo niżej. Kolorowe
+        // światło lampy świeci też ponad najwyższy blok - cała wysokość.
+        const top = channel === SKY ? Math.min(H, Math.max(a.maxY, b.maxY) + 1) : H;
 
-        for (let y = 0; y < H; y++) {
+        for (let y = 0; y < top; y++) {
 
             for (let k = 0; k < S; k++) {
 
@@ -1052,7 +1060,11 @@ export class LightEngine {
 
     setLevel(chunk, index, level, channel) {
 
-        chunk.lightChannels[channel][index] = level;
+        // (Kolorowy kanał bez własnej tablicy ma same zera - zero nie
+        // wymaga tablicy; Chunk.colorChannel.)
+        const light = chunk.lightChannels[channel];
+        if (light !== NO_COLOR) light[index] = level;
+        else if (level > 0) chunk.colorChannel(channel)[index] = level;
 
 
         if (chunk.lightChanged === 0) {

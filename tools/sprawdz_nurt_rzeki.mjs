@@ -61,7 +61,7 @@ function put(world,x,y,z,id){
     chunk.setId(x-cx*S,y,z-cz*S,id);return chunk;
 }
 function riverColumn(chunk,x,z,min,max,flow){
-    chunk.flow??=new Int8Array(L*2);chunk.flowBounds??=new Uint8Array(L*2);
+    chunk.flow??=new Int8Array(L*2);chunk.flowBounds??=new Uint16Array(L*2);
     const column=(z-chunk.cz*S)*S+x-chunk.cx*S;
     chunk.flow[column*2]=Math.round(flow[0]*32);chunk.flow[column*2+1]=Math.round(flow[1]*32);
     chunk.flowBounds[column]=min+1;chunk.flowBounds[L+column]=max+1;
@@ -144,7 +144,7 @@ for(const [axis,sign,origin]of[['x',1,0],['x',-1,-16],['z',1,-16],['z',-1,0]]){
         eq(world.getWaterFlow(10000,2,10000),null,'missing chunk never receives current');
         eq(counter.generation,0,'isolated/dry/unknown lookups do not touch the generator');
         const chunk=world.getChunk(Math.floor(x/S),Math.floor(z/S));
-        eq(chunk.flowBounds.byteLength,512,'natural flow metadata costs 512 bytes in a river chunk');
+        eq(chunk.flowBounds.byteLength,1024,'natural flow metadata costs 1 KB in a river chunk (16-bit heights, 1.44.0)');
     }finally{world.dispose();}
 }
 

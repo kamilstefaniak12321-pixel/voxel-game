@@ -330,7 +330,7 @@ export class GameInteraction {
                     const torch = typeof placed === 'string' ? getBlockDefinition(placed)?.torch : null;
                     if (torch && target) this.torchBurn?.placedItem(target, this.inventory.selectedItem, torch.colorKey);
 
-                    this.achieve('blockPlaced', { type: block, placed });
+                    this.achieve('blockPlaced', { type: block, placed, y: target?.y });
 
                     // Owoc postawiony jako sadzonka - posadzony.
 

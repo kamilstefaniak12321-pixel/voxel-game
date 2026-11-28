@@ -57,7 +57,7 @@ check(addFirewood(saved,'pine'),'refuel embers');updateCampfire(saved,10);check(
 const cool=restoreCampfire({x:0,y:60,z:0,ash:true,embers:0});
 check(addFirewood(cool,'pine'),'refuel cold ash');updateCampfire(cool,10,true);check(cool.phase==='unlit','one log on cold ash does not light');
 check(campfireDrops(cool).length===1,'only fresh fuel recoverable');
-check(restoreCampfire({x:0,y:128,z:0})===null,'height validated');check(restoreCampfire({...cool,ignition:1}).ignition===0,'saved holding not restored');
+check(restoreCampfire({x:0,y:346,z:0})===null&&restoreCampfire({x:0,y:345,z:0})!==null,'height validated (świat 0-345, 1.44.0)');check(restoreCampfire({...cool,ignition:1}).ignition===0,'saved holding not restored');
 console.log(`OK: ogniska i opał — ${checks} sprawdzeń.`);
 import {TouchControls} from '../src/input/TouchControls.js';
 class Element {

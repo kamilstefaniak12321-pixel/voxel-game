@@ -14,7 +14,9 @@
 import { BLOCK_TYPES } from '../blocks/BlockRegistry.js';
 
 // Zmienia się, gdy stare wersje gry nie dogadają się z nowymi.
-export const PROTOCOL_VERSION = 1;
+// 2 (1.44.0): świat ma 346 bloków wysokości - chunki starszej gry się nie
+// mieszczą (i odwrotnie), więc gra 1.43 i 1.44 nie zagrają razem.
+export const PROTOCOL_VERSION = 2;
 
 export const MAX_GUESTS = 7;
 export const NAME_MAX = 16;

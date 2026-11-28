@@ -129,7 +129,7 @@ const look = (x, y, z, yaw, pitch) => { camera.position.set(x, y, z); camera.rot
     }
     check(total > 20000 && dropped > 0, `Porównano ${total} obiektów w kadrze; ${dropped} wysyłanych dawniej leżało poza kadrem`);
     // Kamera patrząca w niebo: nic z terenu.
-    look(0, 300, 0, 0, Math.PI / 2 - 0.01);
+    look(0, CHUNK_HEIGHT + 60, 0, 0, Math.PI / 2 - 0.01); // (ponad szczytem świata)
     camera.fov = 60; camera.updateProjectionMatrix();
     equal(after.terrain.cull(camera), 0, 'Patrząc w niebo z wysoka, żaden sektor nie jest w kadrze');
     equal(project(after.scene, camera).drawn, [], 'I nic z terenu nie jest wysyłane');

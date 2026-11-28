@@ -266,9 +266,11 @@ function* fillPaddingSteps(chunk, world, height, first) {
                         padCarpet[p] = CARPET_OF[blockId];
                         padConnect[p] = CONNECT_OF[blockId];
                         padSky[p] = source.skyLight[i];
-                        padR[p] = source.lightR[i];
-                        padG[p] = source.lightG[i];
-                        padB[p] = source.lightB[i];
+                        // (lightChannels, nie lightR - getter dałby chunkowi
+                        // własną tablicę; Chunk.js - NO_COLOR.)
+                        padR[p] = source.lightChannels[1][i];
+                        padG[p] = source.lightChannels[2][i];
+                        padB[p] = source.lightChannels[3][i];
 
                     }
 

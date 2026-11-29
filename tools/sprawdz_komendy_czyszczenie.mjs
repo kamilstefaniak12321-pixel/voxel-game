@@ -12,7 +12,7 @@ const meteorUrl = url('src/game/Meteorites.js');
 const commandImports = new Set(['./CommandRegistry.js', '../blocks/BlockRegistry.js', '../items/ItemRegistry.js',
     '../blocks/trees.js', '../blocks/treeCatalog.js', '../audio/sounds.js', '../world/terrain/rocks.js', '../config.js']);
 const realImports = new Map([
-    [worldUrl, new Set(['../blocks/BlockRegistry.js', '../config.js', './Chunk.js', './Light.js'])],
+    [worldUrl, new Set(['../blocks/BlockRegistry.js', '../config.js', './Chunk.js', './SavedChunkSurface.js', './Light.js'])],
     [meteorUrl, new Set(['three', '../blocks/BlockRegistry.js', '../config.js'])]
 ]);
 const stubs = commandStubs(commandImports);

@@ -6,7 +6,7 @@ self.onmessage = ({ data: message }) => {
         if (message.type === 'init') {
             generation = new ChunkGenerationData(message.terrain, message.seed);
         } else if (message.type === 'chunk' && generation) {
-            const data = generation.generate(message.cx, message.cz, message.saved);
+            const data = generation.generate(message.cx, message.cz, message.saved, message.withFarLayers);
             self.postMessage({ type: 'chunk', id: message.id, data }, generationTransfers(data));
         }
     } catch (error) {

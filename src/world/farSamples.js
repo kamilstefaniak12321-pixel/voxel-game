@@ -1,4 +1,5 @@
 import { WORLD_BORDER } from '../config.js';
+import { emitFarLayerFaces, layerEdgeIndex } from './farLayerFaces.js';
 
 import { BASE_TREE_NAMES, TREE_NAMES, TREE_SPECIES } from '../blocks/trees.js';
 import { surfaceMaterialId } from '../rendering/SurfaceMaterials.js';
@@ -137,7 +138,7 @@ export function samplePosition(origin, index, spacing) {
 // materialIds (Uint16) - rzeczywisty materiał lub odcień trawy do atmosfery.
 // fromRow / toRow - tylko część rzędów (liczenie po kawałku w grze).
 
-export function sampleFarTile(generator, x0, z0, spacing, cells, heights, kinds, fromRow = 0, toRow = cells + 2, materialIds = null, groundOnly = false) {
+export function sampleFarTile(generator, x0, z0, spacing, cells, heights, kinds, fromRow = 0, toRow = cells + 2, materialIds = null, groundOnly = false, refineRidges = false) {
 
     const W = cells + 2;
 
@@ -149,7 +150,7 @@ export function sampleFarTile(generator, x0, z0, spacing, cells, heights, kinds,
 
             const x = samplePosition(x0, column - 1, spacing);
 
-            const surface = generator.farSurface(x, z, spacing, groundOnly);
+            const surface = generator.farSurface(x, z, spacing, groundOnly, refineRidges);
 
             heights[row * W + column] = surface.top;
             kinds[row * W + column] = kindIndex(surface.kind);
@@ -222,7 +223,7 @@ export function createMeshScratch(cells) {
 }
 
 
-export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, materialIds = null, albedoPalette = null) {
+export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, materialIds = null, albedoPalette = null, layers = null) {
 
     const N = cells;
 
@@ -238,7 +239,26 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
     const M = (i, j) => materialIds?.[(j + 1) * W + i + 1] ?? surfaceMaterialId(KINDS[K(i, j)]);
 
 
-    const { positions, normals, colors, surfaceAlbedo, shadowQuads, used } = scratch;
+    let { positions, normals, colors, surfaceAlbedo, shadowQuads } = scratch;
+    const { used } = scratch;
+    const grassMaterial = surfaceMaterialId('grass');
+
+    // Dodatkowe ściany jaskiń, mostów i drzew mogą przekroczyć rozmiar
+    // bufora zwykłego terenu. Większy bufor jest lokalny dla tego kafla.
+    function reserveLayerQuad() {
+        if (quads < shadowQuads.length) return;
+        const capacity = Math.ceil(shadowQuads.length * 1.5) + 1;
+        const grow = (array, n) => {
+            const next = new array.constructor(n);
+            next.set(array);
+            return next;
+        };
+        positions = grow(positions, capacity * 16);
+        normals = grow(normals, capacity * 16);
+        colors = grow(colors, capacity * 16);
+        surfaceAlbedo = grow(surfaceAlbedo, capacity * 16);
+        shadowQuads = grow(shadowQuads, capacity);
+    }
 
     let quads = 0;
 
@@ -272,6 +292,12 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
         for (let channel = 0; channel < 3; channel++) {
             surfaceAlbedo[p + channel] = albedoPalette ? albedoPalette[albedo + channel] : palette[color + channel];
         }
+        // Deski, cegły itp. mają historycznie kategorię powierzchni „grass”.
+        // W klasycznym oświetleniu zachowaj właściwy kolor ich tekstury ściany.
+        if (layers && albedoPalette && color < 9 && material !== grassMaterial) {
+            const shade = color === 6 ? 0.85 : 1;
+            for (let c = 0; c < 3; c++) colors[p + c] = Math.round(surfaceAlbedo[p + c] * shade);
+        }
         surfaceAlbedo[p + 3] = 255;
 
     };
@@ -279,7 +305,7 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
 
     // Wierzch prostokąta kratek [i0, i1) x [j0, j1) na wysokości y.
 
-    const top = (i0, j0, i1, j1, y, kind, material) => {
+    const top = (i0, j0, i1, j1, y, kind, material, down = false) => {
 
         const c = kind * 9;
 
@@ -290,10 +316,17 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
 
         const water = kind === WATER_KIND;
 
-        corner(0, xa, y, za, -1, 127, -1, c, material, 2, water);
-        corner(1, xa, y, zb, -1, 127, 1, c, material, 2, water);
-        corner(2, xb, y, zb, 1, 127, 1, c, material, 2, water);
-        corner(3, xb, y, za, 1, 127, -1, c, material, 2, water);
+        if (down) {
+            corner(0, xa, y, za, -1, -127, -1, c + 6, material, 3, false, false, y);
+            corner(1, xb, y, za, 1, -127, -1, c + 6, material, 3, false, false, y);
+            corner(2, xb, y, zb, 1, -127, 1, c + 6, material, 3, false, false, y);
+            corner(3, xa, y, zb, -1, -127, 1, c + 6, material, 3, false, false, y);
+        } else {
+            corner(0, xa, y, za, -1, 127, -1, c, material, 2, water);
+            corner(1, xa, y, zb, -1, 127, 1, c, material, 2, water);
+            corner(2, xb, y, zb, 1, 127, 1, c, material, 2, water);
+            corner(3, xb, y, za, 1, 127, -1, c, material, 2, water);
+        }
 
         shadowQuads[quads] = water ? 0 : 1;
         quads++;
@@ -361,6 +394,13 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
     // 1. Wierzchy: prostokąty kratek o tej samej wysokości i rodzaju.
 
     used.fill(0, 0, N * N);
+    if (layers) {
+        for (let z = 0; z < N; z++) {
+            for (let x = 0; x < N; x++) {
+                if (layers[(z + 1) * W + x + 1]?.length === 0) used[z * N + x] = 1;
+            }
+        }
+    }
 
     for (let j = 0; j < N; j++) {
 
@@ -454,7 +494,7 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
     // Ścianki o tej samej wysokości, rodzaju i kierunku obok siebie
     // wzdłuż granicy łączą się w jedną.
 
-    const sides = (emit, across) => {
+    const sides = (emit, across, axisX) => {
 
         for (let b = 0; b <= N; b++) {
 
@@ -463,7 +503,9 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
 
             for (let t = 0; t <= N; t++) {
 
-                const current = t < N ? face(b, ...across(b, t)) : null;
+                const right = layers && layerEdgeIndex(W, b, t, axisX);
+                const layered = layers && (layers[right] || layers[right - (axisX ? 1 : W)]);
+                const current = t < N && !layered ? face(b, ...across(b, t)) : null;
 
                 if (
                     run && current &&
@@ -489,9 +531,9 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
 
     // Granice wzdłuż x (ścianki zwrócone w +-x) i wzdłuż z.
 
-    sides(sideX, (b, t) => [H(b - 1, t), H(b, t), K(b - 1, t), K(b, t), M(b - 1, t), M(b, t)]);
+    sides(sideX, (b, t) => [H(b - 1, t), H(b, t), K(b - 1, t), K(b, t), M(b - 1, t), M(b, t)], true);
 
-    sides(sideZ, (b, t) => [H(t, b - 1), H(t, b), K(t, b - 1), K(t, b), M(t, b - 1), M(t, b)]);
+    sides(sideZ, (b, t) => [H(t, b - 1), H(t, b), K(t, b - 1), K(t, b), M(t, b - 1), M(t, b)], false);
 
 
     // 3. Kurtyny na granicach chunków wewnątrz kafelka. Kurtyna kratki
@@ -521,7 +563,7 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
 
         };
 
-        const curtains = (emit, across) => {
+        const curtains = (emit, across, axisX) => {
 
             for (let b = step; b < N; b += step) {
 
@@ -543,7 +585,13 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
 
                             const range = dir < 0 ? curtain(hB, hA, kB, kA) : curtain(hA, hB, kA, kB);
 
-                            if (range) {
+                            if (range && layers) {
+                                const right = layerEdgeIndex(W, b, t, axisX);
+                                const column = layers[dir < 0 ? right : right - (axisX ? 1 : W)];
+                                // Kurtyna liści/wody może sięgać tylko do dołu jej przedziału.
+                                if (column?.length) range[0] = Math.max(range[0], column[column.length - 4]);
+                            }
+                            if (range && range[1] > range[0]) {
                                 current = [range[0], range[1], dir < 0 ? kB : kA, range[2], dir < 0 ? mB : mA];
                             }
 
@@ -572,17 +620,28 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
 
         };
 
-        curtains(sideX, (b, t) => [H(b - 1, t), H(b, t), K(b - 1, t), K(b, t), M(b - 1, t), M(b, t)]);
+        curtains(sideX, (b, t) => [H(b - 1, t), H(b, t), K(b - 1, t), K(b, t), M(b - 1, t), M(b, t)], true);
 
-        curtains(sideZ, (b, t) => [H(t, b - 1), H(t, b), K(t, b - 1), K(t, b), M(t, b - 1), M(t, b)]);
+        curtains(sideZ, (b, t) => [H(t, b - 1), H(t, b), K(t, b - 1), K(t, b), M(t, b - 1), M(t, b)], false);
 
     }
 
 
+    if (layers) {
+        const forLayer = (emit) => (...args) => {
+            reserveLayerQuad();
+            emit(...args);
+        };
+        const materialAt = (index) => materialIds?.[index] ?? surfaceMaterialId(KINDS[kinds[index]]);
+        emitFarLayerFaces(layers, N, s, heights, kinds, materialAt, WATER_KIND,
+            forLayer(top), forLayer(sideX), forLayer(sideZ));
+    }
+
     // Trójkąty: dwa na ścianę.
 
-    const indices = new Uint16Array(quads * 6);
-    const shadowIndices = new Uint16Array(shadowQuads.subarray(0, quads).reduce((sum, casts) => sum + casts, 0) * 6);
+    const Index = quads * 4 > 65535 ? Uint32Array : Uint16Array;
+    const indices = new Index(quads * 6);
+    const shadowIndices = new Index(shadowQuads.subarray(0, quads).reduce((sum, casts) => sum + casts, 0) * 6);
     let shadowOffset = 0;
 
     for (let q = 0; q < quads; q++) {

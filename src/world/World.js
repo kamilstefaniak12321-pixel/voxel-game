@@ -5,6 +5,8 @@ import { shapeBoxes, connectMask } from './ShapeBoxes.js';
 
 import { normalizeWorldExperiments, grassDetailAtDistance } from './WorldExperiments.js';
 import { ChunkGeneration } from './ChunkGeneration.js';
+import { FarLayerCache } from './FarLayerCache.js';
+import { farSurfaceId, summarizeFarLayers } from './SavedChunkSurface.js';
 import { WaterSimulation } from './WaterSimulation.js';
 import { MeshWorkQueue } from './MeshWorkQueue.js';
 import { TerrainSectors } from '../rendering/TerrainSectors.js';
@@ -194,6 +196,13 @@ export class World {
         // (np. daleki teren pokaże wtedy jego nowy kształt).
 
         this.onModifiedChunkUnloaded = null;
+        this.onFarChunkChanged = null;
+        this.farLayerTracking = false;
+        this.farLayers = new FarLayerCache(undefined, key => {
+            if (this.chunks.has(key) || this.savedChunks.has(key)) return;
+            const [cx, cz] = key.split(',').map(Number);
+            this.onFarChunkChanged?.(cx, cz, false);
+        });
 
         // Wywoływane po każdej zmianie mesha chunka (nowy, przebudowany,
         // usunięty) - np. cienie słońca przerysowują wtedy swoją mapę.
@@ -288,6 +297,29 @@ export class World {
         return Math.floor(blockCoord / CHUNK_SIZE);
     }
 
+
+    // Synchronous lookup only for known chunks: never generate a remote chunk
+    // merely because it lies inside a horizon tile.
+    getFarLayerSource(cx, cz) {
+        this.farLayers ??= new FarLayerCache();
+        return this.farLayers.read(this, cx, cz);
+    }
+
+    invalidateFarLayerSource(cx, cz) {
+        this.farLayers?.entries.delete(this.chunkKey(cx, cz));
+        this.onFarChunkChanged?.(cx, cz);
+    }
+
+    publishFarChunk(chunk, source) {
+        if (!this.farLayerTracking) return;
+        // A synchronous chunk follows the same publication path as a worker
+        // result. Capture its layers now, so mass unloading never scans voxels.
+        source ??= summarizeFarLayers(chunk.blocks, chunk.maxY);
+        if (source) {
+            this.farLayers.put(this.chunkKey(chunk.cx, chunk.cz), chunk.farLayerToken ??= {}, source);
+        }
+        this.onFarChunkChanged?.(chunk.cx, chunk.cz, chunk.modified);
+    }
 
     getChunk(cx, cz) {
 
@@ -825,10 +857,19 @@ export class World {
 
         // Chunk zmieniony przez gracza trafi do zapisu.
 
+        const firstModification = !chunk.modified;
         chunk.modified = true;
         chunk.savedSnapshotRevision = undefined;
 
         this.unsavedChunks.add(chunk);
+        // Flow levels of the same fluid and decorative plant growth leave
+        // LOD intervals unchanged. Avoid restarting tile builds every tick.
+        if (farSurfaceId(previousId) !== farSurfaceId(id)) {
+            this.farLayers?.changed(this.chunkKey(cx, cz), lz * CHUNK_SIZE + lx);
+            this.onFarChunkChanged?.(cx, cz);
+        } else if (firstModification) {
+            this.onFarChunkChanged?.(cx, cz);
+        }
 
         this.version++;
 
@@ -1541,6 +1582,7 @@ export class World {
         this.dirtyPlants.clear();
         this.missingTerrain.clear();
         this.unsavedChunks.clear();
+        this.farLayers?.entries.clear();
         this.savedChunks.dispose?.();
 
         this.loadQueue = [];
@@ -1586,6 +1628,7 @@ export class World {
         this.markDirtyAround(chunk, ALL_EDGES);
         this.applyLightChanges();
         this.fluids?.chunkLoaded(chunk);
+        this.publishFarChunk(chunk, data.farLayers);
         this.generation.applied(performance.now() - started);
         this.onChunkReady?.(chunk);
         return chunk;
@@ -1629,7 +1672,7 @@ export class World {
         const key = this.chunkKey(cx, cz);
         const saved = this.savedChunks.get(key);
         const accepted = this.generation.request(cx, cz, saved,
-            this.savedChunks.revision ? this.savedChunks.revision(key) : saved);
+            this.savedChunks.revision ? this.savedChunks.revision(key) : saved, this.farLayerTracking);
         if (accepted) this.savedChunks.releaseDecoded?.(key);
         return accepted;
     }
@@ -1749,6 +1792,7 @@ export class World {
 
 
         this.generation?.retain((qx, qz) => qx !== cx || qz !== cz);
+        this.publishFarChunk(chunk);
         this.fluids?.chunkLoaded(chunk);
         this.onChunkReady?.(chunk);
 
@@ -1984,6 +2028,7 @@ export class World {
         }
 
 
+        if (this.farLayerTracking) this.farLayers.unload(this, chunk, key);
         this.chunks.delete(key);
 
         this.dirtyChunks.delete(chunk);

@@ -87,7 +87,7 @@ export class ChunkGeneration {
         return null;
     }
 
-    request(cx, cz, saved, revision = saved) {
+    request(cx, cz, saved, revision = saved, withFarLayers = false) {
         if (this.find(cx, cz)) return true;
         if (!this.enabled || this.disposed || this.jobs.size >= MAX_JOBS || !this.start() || !this.workerReady) return false;
         const id = this.nextId++;
@@ -95,7 +95,7 @@ export class ChunkGeneration {
         this.jobs.set(id, job);
         try {
             // Saved blocks are cloned, never transferred/detached from the save.
-            this.worker.postMessage({ type: 'chunk', id, cx, cz, saved });
+            this.worker.postMessage({ type: 'chunk', id, cx, cz, saved, withFarLayers });
             this.stats.requested++;
             return true;
         } catch (error) {

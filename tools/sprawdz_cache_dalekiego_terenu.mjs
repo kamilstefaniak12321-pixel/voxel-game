@@ -241,6 +241,39 @@ terrain.tiles.set('full', fullTile); fullTile.key = 'full';
 terrain.tiles.set('compact', compactTile); compactTile.key = 'compact';
 terrain.dispose();
 
+// Jedno pobranie opisów z zimnego zapisu kosztuje w tym zegarze 1 ms.
+// Test przechodzi przez wysyłanie zarówno pierwszego kafla, jak i jego podmiany.
+{
+    let clock = 0, revision = 1;
+    const realClock = Object.getOwnPropertyDescriptor(globalThis, 'performance');
+    Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => clock } });
+    try {
+        const packets = [];
+        const entry = { busy: 0, ready: true, worker: { postMessage: packet => packets.push(packet) } };
+        const tile = { x0: 0, z0: 0, size: 32, spacing: 2, cells: 16 };
+        const staged = Object.assign(Object.create(FarTerrain.prototype), {
+            world: { chunks: new Map(), savedChunks: new Map(), getFarLayerSource() { clock++; return { revision }; } },
+            tiles: new Map([['test', tile]]), workers: [entry], requests: new Map(), nextRequest: 1
+        });
+        staged.requestSamples(tile, 0);
+        equal(clock, 0, 'Po upływie budżetu kolejny kafel nie rozpoczyna odczytu');
+        staged.requestSamples(tile, 2);
+        equal([clock, entry.busy, packets.length], [2, 0, 0], 'Odczyt zimnych danych ustępuje przed zajęciem workera');
+        revision++;
+        staged.invalidateChunk(0, 0);
+        for (let i = 0; i < 20 && !packets.length; i++) staged.requestSamples(tile, clock + 2);
+        equal([packets[0].type, clock, packets[0].sources.layers.size], ['tile', 18, 16], 'Edycja w połowie odczytu rozpoczyna aktualny zestaw na nowo');
+        equal([...packets[0].sources.layers.values()].every(source => source.revision === revision), true, 'Worker otrzymuje jedną spójną wersję');
+        staged.onWorkerMessage(entry, { type: 'tile', id: packets[0].id, mesh: null });
+        staged.buildMesh(tile, clock + 2);
+        equal([clock, entry.busy, packets.length], [20, 0, 1], 'Odbudowa siatki również przestrzega budżetu odczytu');
+        for (let i = 0; i < 20 && packets.length < 2; i++) staged.buildMesh(tile, clock + 2);
+        equal([packets[1].type, clock, packets[1].sources.layers.size], ['overlay', 34, 16], 'Wznowienie czyta każdą pozycję dokładnie raz');
+    } finally {
+        Object.defineProperty(globalThis, 'performance', realClock);
+    }
+}
+
 console.log(`OK: cache dalekiego terenu — ${checks} kontroli masek, zakresów, warstw powierzchni i identycznej geometrii.`);
 
 if (process.argv.includes('--benchmark')) {

@@ -1,7 +1,8 @@
 import {
     CHUNK_SIZE,
     CHUNK_HEIGHT,
-    TERRAIN_DIRT_DEPTH
+    TERRAIN_DIRT_DEPTH,
+    WORLD_BORDER
 } from '../../config.js';
 
 import { getBlockId, getBlockTypeById, FRUIT_BUSHES, bushStages, BLOCK_TYPES, blockExists } from '../../blocks/BlockRegistry.js';
@@ -70,6 +71,8 @@ import { PlantExcess } from './PlantExcess.js';
 // mnożymy je, żeby pola miały mniej więcej zakres -1..1.
 
 const GAINS = [0, 1.6, 2.0, 2.3, 2.5];
+const RIDGE_CHILDREN = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+const RIDGE_SAMPLES = [[0, 0], ...RIDGE_CHILDREN];
 
 
 function clamp(value, min, max) {
@@ -528,6 +531,8 @@ export class RealisticGenerator {
         // nowych obiektów dla każdej kolumny).
 
         this.sample = {};
+        this.farRidgeSample = {};
+        this.farRidgeTiles = new Map();
 
         this.farTint = new Float32Array(3);
 
@@ -1840,7 +1845,56 @@ export class RealisticGenerator {
 
     // Powierzchnia dla dalekiego terenu (spacing = odstęp próbek).
 
-    farSurface(x, z, spacing, groundOnly = false) {
+    // Decyzja o podziale kafla zapada przed uruchomieniem workera. Pięć
+    // próbek makrorzeźby wystarcza do wykrycia górskiego terenu o dużych
+    // różnicach wysokości, bez uruchamiania generatora rzek ani chunków.
+    hasFarRidge(x0, z0, size) {
+        const key = `${x0},${z0},${size}`;
+        const known = this.farRidgeTiles.get(key);
+        if (known !== undefined) return known;
+
+        const centerX = x0 + size / 2, centerZ = z0 + size / 2;
+        let lowest = Infinity, highest = -Infinity, mountainStrength = 0;
+        const quarter = size / 4;
+        for (const [dx, dz] of RIDGE_SAMPLES) {
+            const x = clamp(centerX + dx * quarter, -WORLD_BORDER, WORLD_BORDER - 1);
+            const z = clamp(centerZ + dz * quarter, -WORLD_BORDER, WORLD_BORDER - 1);
+            const sample = this.compute(x, z, DETAIL_MACRO, this.farRidgeSample);
+            lowest = Math.min(lowest, sample.height);
+            highest = Math.max(highest, sample.height);
+            mountainStrength = Math.max(mountainStrength, sample.mountains);
+        }
+        const rough = mountainStrength > 0.5 && highest - lowest > this.shape.MOUNTAIN_RIDGE / 4;
+        if (this.farRidgeTiles.size >= 512) this.farRidgeTiles.delete(this.farRidgeTiles.keys().next().value);
+        this.farRidgeTiles.set(key, rough);
+        return rough;
+    }
+
+    // W suchej części masywu drobne kratki odwzorowują tę samą turnię
+    // lub żleb co pełny chunk. W większej kratce cztery środki ćwiartek
+    // pozwalają zachować grzbiet wypadający z boku próbki centralnej.
+    farRidgeHeight(x, z, spacing, center) {
+        if (spacing > 64 || center.mountains <= 0.3 || center.ridge <= 0.3 ||
+            center.ocean || center.water || center.river || center.lake) return center.height;
+        if (spacing <= 4) {
+            const fine = this.compute(x, z, DETAIL_FULL, this.farRidgeSample, spacing);
+            return fine.water || fine.river || fine.lake ? center.height : fine.height;
+        }
+        const quarter = spacing / 4;
+        let sum = center.height, highest = center.height;
+        for (const [dx, dz] of RIDGE_CHILDREN) {
+            const childX = clamp(x + dx * quarter, -WORLD_BORDER, WORLD_BORDER - 1);
+            const childZ = clamp(z + dz * quarter, -WORLD_BORDER, WORLD_BORDER - 1);
+            const child = this.compute(childX, childZ, DETAIL_FULL, this.farRidgeSample, spacing / 2);
+            if (child.water || child.river || child.lake) return center.height;
+            sum += child.height;
+            highest = Math.max(highest, child.height);
+        }
+        const mean = sum / 5;
+        return Math.round(mean + (highest - mean) * center.ridge * center.mountains);
+    }
+
+    farSurface(x, z, spacing, groundOnly = false, refineRidges = false) {
 
         const sample = this.compute(x, z, spacing <= 8 ? DETAIL_MEDIUM : DETAIL_COARSE, this.sample, spacing);
 
@@ -1851,6 +1905,7 @@ export class RealisticGenerator {
             return { top: sample.water + 1, kind: 'water', floor: sample.height + 1 };
         }
 
+        const top = (refineRidges ? this.farRidgeHeight(x, z, spacing, sample) : sample.height) + 1;
         const kind = this.surfaceKind(x, z, sample, 0);
 
         const biome = this.biomes.classify(x, z, sample, 0, 0, spacing >= 8);
@@ -1858,13 +1913,13 @@ export class RealisticGenerator {
         // Ośnieżone szczyty - biało.
 
         if (biome === 'snowy' && (kind === 'rock' || kind === 'grass')) {
-            return { top: sample.height + 1, kind: 'snow' };
+            return { top, kind: 'snow' };
         }
 
         // Goła skała - w kolorze swojego rodzaju (granit, wapień...).
 
         if (kind === 'rock') {
-            return { top: sample.height + 1, kind: this.surfaceRock(x, z, sample, kind) };
+            return { top, kind: this.surfaceRock(x, z, sample, kind) };
         }
 
 
@@ -1883,7 +1938,7 @@ export class RealisticGenerator {
                 const bump = 0.75 + 0.5 * hash01(this.plantSeed, x, z, 9);
 
                 return {
-                    top: sample.height + 1 + Math.round(farCanopy(forest.species) * cover * bump),
+                    top: top + Math.round(farCanopy(forest.species) * cover * bump),
                     kind: `${forest.species}_leaves`
                 };
 
@@ -1894,10 +1949,10 @@ export class RealisticGenerator {
         // Trawa w kolorze klimatu (cieplejsza, chłodniejsza, górska).
 
         if (kind === 'grass') {
-            return { top: sample.height + 1, kind: this.farGrassKind() };
+            return { top, kind: this.farGrassKind() };
         }
 
-        return { top: sample.height + 1, kind };
+        return { top, kind };
 
     }
 

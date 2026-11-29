@@ -153,6 +153,21 @@ assert.deepEqual(worker.message.mesh, mesh(raw, 8));
 assert.ok(worker.transfer.includes(worker.message.materialIds.buffer));
 assert.ok(worker.transfer.includes(worker.message.mesh.surfaceAlbedo.buffer));
 assert.ok(worker.transfer.includes(worker.message.mesh.shadowIndices.buffer), 'Worker musi przekazać indeks cieni');
+// Ta sama warstwa ze starego zapisu musi dać identyczne bufory przy
+// pierwszym zleceniu, po edycji w workerze oraz bez wątku pomocniczego.
+const { meshFarSources } = await import('../src/world/FarTileOverlay.js');
+const { summarizeFarLayers } = await import('../src/world/SavedChunkSurface.js');
+const bridge = new Uint16Array(16 * 16 * 32);
+for (const y of [3, 4, 13, 14]) bridge.fill(getBlockId('stone'), y * 256, (y + 1) * 256);
+const layerSource = summarizeFarLayers(bridge);
+const snapshots = { modified: new Map(), layers: new Map([['-2,-2', layerSource]]) };
+const tileBounds = { x0:-29, z0:-31, spacing:1, cells:8 };
+const expectedOverlay = meshFarSources(raw, tileBounds, palette, albedoPalette, createMeshScratch(8), snapshots);
+for (const type of ['tile','overlay']) {
+    self.onmessage({data:{type, id:2, ...tileBounds, sources:structuredClone(snapshots), raw}});
+    assert.deepEqual(messages.at(-1).message.mesh, expectedOverlay, `Worker ${type} i główny wątek inaczej złożyły most`);
+}
+assert.notDeepEqual(expectedOverlay.positions, worker.message.mesh.positions);
 delete globalThis.self;
 
 // Palety właściwego FarTerrain: średnia atlasu bez cienia korony i dołu boku.
@@ -234,6 +249,45 @@ assert.equal(oldDisposed, 1, 'Podtrzymywana geometria musi zostać zwolniona dok
 assert.equal(newDisposed, 0);
 secondSnapshot.dispose();
 assert.equal(newDisposed, 1); assert.equal(terrain.shadowSnapshots.size, 0);
+
+// Nawet gdy ostatnie źródło zniknęło, wynik z poprzedniej generacji nie
+// może stać się pierwszą widoczną siatką. Zajęty worker nie odczytuje zapisu.
+const edits = Object.assign(Object.create(FarTerrain.prototype), {
+    workers:[], tiles:new Map(), lodSplits:new Set(), requests:new Map(), nextRequest:60,
+    world:{ chunks:new Map(), savedChunks:new Map() }, shown:new Set(), kindColors:palette,
+    surfaceAlbedoPalette:albedoPalette, scene:new THREE.Scene(), inner:0, outer:1024, shadowRevision:0
+});
+edits.setDetail(2);
+const staleTile = { ...tileBounds, size:8, raw, workerMesh:expectedOverlay, workerVersion:0 };
+edits.tiles.set('old', staleTile);
+const coarse = {...tileBounds, size:32, spacing:4};
+edits.tiles.set('coarse', coarse);
+edits.invalidateChunk(-2, -2, false);
+assert.equal(staleTile.sourceVersion, 1);
+assert.equal(coarse.sourceVersion, undefined, 'Nowo odwiedzony chunk unieważnił odległą siatkę bez warstw');
+const queue = [];
+const entry = { ready:true, busy:3, worker:{postMessage:message => queue.push(message)} };
+edits.workers = [entry];
+edits.sourcesFor = () => { throw Error('Zajęty worker przedwcześnie czyta zapis'); };
+edits.buildMesh(staleTile);
+assert.equal(queue.length, 0);
+entry.busy = 0;
+edits.sourcesFor = () => null;
+edits.buildMesh(staleTile);
+assert.equal(queue.length, 1);
+edits.invalidateChunk(-2, -2);
+edits.onWorkerMessage(entry, {type:'overlay', id:queue[0].id, mesh:expectedOverlay});
+assert.equal(staleTile.workerMesh, null, 'Spóźniony worker przywrócił geometrię sprzed edycji');
+edits.buildMesh(staleTile);
+assert.equal(queue.length, 2);
+edits.onWorkerMessage(entry, {type:'overlay', id:queue[1].id, mesh:worker.message.mesh});
+edits.buildMesh(staleTile);
+assert.deepEqual(staleTile.mesh.geometry.attributes.position.array, worker.message.mesh.positions);
+const twoBlocks = { ...tileBounds, spacing:2, size:16 };
+edits.tiles.set('quality', twoBlocks);
+edits.setDetail(1);
+assert.equal(twoBlocks.stale, true, 'Stary mesh po zmianie limitu warstw w ustawieniach');
+edits.disposeTile(staleTile);
 
 // Docelowy detal obejmuje 800 bloków, horyzont nadal sięga 8192.
 terrain.setDetail(2);

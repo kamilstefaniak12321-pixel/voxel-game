@@ -1,14 +1,16 @@
 import { TREE_SPECIES } from '../blocks/trees.js';
 import { surfaceMaterialId } from '../rendering/SurfaceMaterials.js';
-import { seededRandom, treeShapeLimits, treeVisualDimensions } from './trees/TreeShapes.js';
+import { seededRandom, treeShapeLimits, treeVisualDimensions, TREE_REACH } from './trees/TreeShapes.js';
 import { kindIndex, KINDS } from './farSamples.js';
 import { bakeFarCanopy } from './FarCanopy.js';
+import { clipFarVegetation, clipVegetationToTile, VEGETATION_STRIDE } from './FarVegetationCoverage.js';
+export { VEGETATION_STRIDE };
+export { TREE_REACH as FAR_TREE_PADDING };
 
 // Fixed world positions, not camera-facing cards. The same tree seed/species
 // becomes a trunk and a small stepped crown; each successive tile spacing
 // removes crown lobes, never the whole tree. These are visual proxies only.
 export const FAR_VEGETATION_MAX_SPACING = 8;
-export const VEGETATION_STRIDE = 12;
 const lerp = (a, b, t) => a + (b - a) * t;
 const mix = (pair, size, fallback) => pair ? lerp(pair[0], pair[1], size) : fallback;
 const hash = (x, z, salt = 0) => {
@@ -271,16 +273,27 @@ function templateSilhouette(tree, spacing, definition, random) {
 export function createFarVegetationJob(generator, x0, z0, size, spacing, heights, kinds, cells) {
     const data = [], forest = generator.forests;
     const grid = forest?.grid ?? 4;
-    let row = Math.floor(z0 / grid), phase = 0, plantRow = 0;
-    const finalRow = Math.ceil((z0 + size) / grid);
+    const x1 = x0 + size, z1 = z0 + size;
+    // A boundary tree can be rooted across the tile seam. Retain its full
+    // original crown for edit/felling checks; only its local mesh is emitted.
+    const firstColumn = Math.floor((x0 - TREE_REACH) / grid);
+    const finalColumn = Math.ceil((x1 + TREE_REACH) / grid);
+    let row = Math.floor((z0 - TREE_REACH) / grid), phase = 0, plantRow = 0;
+    const finalRow = Math.ceil((z1 + TREE_REACH) / grid);
     return {
         step(deadline = Infinity) {
             if (spacing > FAR_VEGETATION_MAX_SPACING || !forest?.descriptorAt) return { done: true, data: new Float32Array() };
             while (phase === 0 && row < finalRow) {
-                for (let gx = Math.floor(x0 / grid); gx < Math.ceil((x0 + size) / grid); gx++) {
+                for (let gx = firstColumn; gx < finalColumn; gx++) {
                     const tree = forest.descriptorAt(gx, row);
-                    if (tree && tree.x >= x0 && tree.x < x0 + size && tree.z >= z0 && tree.z < z0 + size) {
-                        data.push(...treeSilhouette(tree, spacing));
+                    if (!tree) continue;
+                    const reach = treeShapeLimits(tree.species).reach;
+                    if (tree.x + reach < x0 || tree.z + reach < z0 || tree.x - reach >= x1 || tree.z - reach >= z1) continue;
+                    const boxes = treeSilhouette(tree, spacing);
+                    for (let at = 0; at < boxes.length; at += VEGETATION_STRIDE) {
+                        if (boxes[at] >= x1 || boxes[at + 2] >= z1 || boxes[at + 3] <= x0 || boxes[at + 5] <= z0) continue;
+                        data.push(...boxes);
+                        break;
                     }
                 }
                 row++;
@@ -313,21 +326,13 @@ export function createFarVegetationJob(generator, x0, z0, size, spacing, heights
 
 // Merge into the terrain batch: no per-tree meshes/materials/draw calls. Keep
 // packed normals and face albedo consistent with farSamples and its shaders.
-export function appendFarVegetation(base, data, x0, z0, palette, albedoPalette, modified = null) {
+export function appendFarVegetation(base, data, x0, z0, palette, albedoPalette, modified = null, layers = null, tileSize = 0) {
     if (!data?.length) return base;
+    data = clipFarVegetation(data, modified, layers);
+    if (tileSize) data = clipVegetationToTile(data, x0, z0, tileSize);
     const boxes = [];
     let trees = 0, plants = 0, lastTreeX = NaN, lastTreeZ = NaN;
     for (let at = 0; at < data.length; at += VEGETATION_STRIDE) {
-        if (modified?.size) {
-            const x = data[at + 8], z = data[at + 9], r = data[at + 10];
-            let edited = false;
-            for (let cz = Math.floor((z - r) / 16); cz <= Math.floor((z + r) / 16) && !edited; cz++) {
-                for (let cx = Math.floor((x - r) / 16); cx <= Math.floor((x + r) / 16); cx++) {
-                    if (modified.has(`${cx},${cz}`)) { edited = true; break; }
-                }
-            }
-            if (edited) continue;
-        }
         if (data[at + 3] <= data[at] || data[at + 4] <= data[at + 1] || data[at + 5] <= data[at + 2]) continue;
         boxes.push(at);
         if (data[at + 10] === 0) plants++;

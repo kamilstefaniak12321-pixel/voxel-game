@@ -187,7 +187,7 @@ check(!RAIN.stopsRain(0) && !RAIN.stopsRain(getBlockId('torch')), 'Powietrze i p
     check(!/OPEN_SKY/.test(read('src/game/Campfires.js')) && !/OPEN_SKY/.test(read('src/game/TorchBurn.js')), 'Ognisko i pochodnia: bez progu jasności nieba');
     check(read('src/rendering/RainStreaks.js').includes('stopsRain(id)'), 'Krople na ekranie: ta sama reguła');
     const wildfire = read('src/game/Wildfire.js');
-    check(/if \(!this\.treeLoaded\(burn\)\) continue;/.test(wildfire) && /this\.weather\(burn\.x \+ 0\.5, burn\.z \+ 0\.5\)/.test(wildfire), 'Pożar: drzewo poza terenem czeka, pogoda przy drzewie');
+    check(/if \(!this\.treeLoaded\(burn\)\) \{/.test(wildfire) && /this\.weather\(burn\.x \+ 0\.5, burn\.z \+ 0\.5\)/.test(wildfire), 'Pożar: drzewo poza terenem czeka, pogoda przy drzewie');
 }
 
 console.log(`OK: poprawki 1.43.1 - ${checks} sprawdzeń (maliny, garnek w sieci, powitanie gościa, reguła dachu, deszcz w miejscu, podłączenie).`);

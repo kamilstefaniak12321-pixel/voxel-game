@@ -230,14 +230,19 @@ const area = (world, id, y, x0, z0, x1, z1) => { let n = 0; for (let x = x0; x <
 
 // Co płonie razem z trawą.
 check(W.burnsWithGrass(TALL) && W.burnsWithGrass(SHORT) && W.burnsWithGrass(POPPY) && W.burnsWithGrass(getBlockId('fern')), 'Płoną trawy, paprocie i kwiaty');
-check(!W.burnsWithGrass(getBlockId('oak_sapling')) && !W.burnsWithGrass(getBlockId('oak_log')) && !W.burnsWithGrass(0) && !W.burnsWithGrass(GRASS), 'Sadzonka drzewa, pień i sama ziemia - nie');
+check(!W.burnsWithGrass(getBlockId('oak_log')) && !W.burnsWithGrass(0) && !W.burnsWithGrass(GRASS) && !W.burnsWithGrass(getBlockId('oak_leaves')), 'Pień, liście drzewa i sama ziemia - nie');
+// Od 1.49.0 płonie każda roślina (decyzja Kamila): zioła z paczek,
+// sadzonki, krzaki z owocami.
 {
-    const kept = Object.entries({ grows: 'rośnie dalej (uprawa, sadzonka)', harvest: 'daje plon' });
-    for (const [field, why] of kept) {
-        const definitions = [];
-        for (let id = 1; id < 17000; id++) { const type = getBlockTypeById(id), definition = type ? getBlockDefinition(type) : null; if (definition?.[field] && isPlantId(id) && !definition.cut) definitions.push(id); }
-        check(definitions.length > 20 && definitions.every((id) => !W.burnsWithGrass(id)), `Roślina, która ${why}, zostaje (${definitions.length} bloków)`);
+    let plants = 0, herbs = 0;
+    for (let id = 1; id < 17000; id++) {
+        if (!isPlantId(id)) continue;
+        plants++;
+        if (getBlockDefinition(getBlockTypeById(id))?.harvest) herbs++;
+        check(W.burnsWithGrass(id), `Roślina ${getBlockTypeById(id)} płonie razem z trawą`);
     }
+    check(plants > 150 && herbs > 20, `Wszystkie rośliny (${plants}), w tym te z plonem (${herbs})`);
+    check(W.burnsWithGrass(getBlockId('oak_sapling')) && W.burnsWithGrass(getBlockId('lawenda_etap3')) && W.burnsWithGrass(getBlockId('strawberry_bush_full')), 'Sadzonka, lawenda i krzak truskawek też');
 }
 
 // Jeden płat: podpalenie i wypalenie. Wokół goła ziemia.
@@ -248,7 +253,7 @@ check(!W.burnsWithGrass(getBlockId('oak_sapling')) && !W.burnsWithGrass(getBlock
     world.setBlock(3, BASE, 0, 'poppy');
     world.changes = 0;
     const scan = W.scanGrass(world, 0, 0, GROUND);
-    equal([scan.cells.length, scan.plants, scan.y], [16, 9, GROUND], 'Płat: 16 pól trawy, 9 roślin (sadzonka się nie liczy)');
+    equal([scan.cells.length, scan.plants, scan.y], [16, 10, GROUND], 'Płat: 16 pól trawy, 10 roślin (z sadzonką)');
     equal(W.grassTop(world, 0, 0, GROUND), GROUND, 'Wierzch trawy');
     equal([W.grassTop(world, 0, 0, GROUND + 6), W.grassTop(world, 5, 0, GROUND)], [null, null], 'Trawa za wysoko albo goła ziemia - nie ma czego palić');
     const result = fire.igniteGrass(2, BASE, 1);
@@ -265,11 +270,11 @@ check(!W.burnsWithGrass(getBlockId('oak_sapling')) && !W.burnsWithGrass(getBlock
     run(fire, result.grass.duration / 2 + 1);
     equal([area(world, BURNT, GROUND, 0, 0, 3, 3), area(world, GRASS, GROUND, 0, 0, 3, 3)], [16, 0], 'Po pożarze: cały płat to spalona ziemia');
     equal([area(world, TALL, BASE, 0, 0, 3, 3), world.getBlockId(3, BASE, 0)], [0, 0], 'Trawa i kwiaty spłonęły');
-    equal(world.getBlock(1, BASE, 0), 'oak_sapling', 'Sadzonka została (stoi na spalonej ziemi)');
+    equal(world.getBlockId(1, BASE, 0), 0, 'Sadzonka też spłonęła (od 1.49.0 płonie każda roślina)');
     equal([fire.grass.size, fire.flames.size], [0, 0], 'Ogień zgasł');
     equal(events(game, 'grassBurnt')[0], { source: 'player', cells: 16 }, 'Zdarzenie końca');
     equal(area(world, BURNT, GROUND, -4, -4, 7, 7), 16, 'Goła ziemia dookoła: ogień nie poszedł dalej');
-    check(world.changes === 16 + 9, `Zmienione tylko bloki płatu (${world.changes})`);
+    check(world.changes === 16 + 10, `Zmienione tylko bloki płatu (${world.changes})`);
     check(!fire.igniteGrass(1, BASE, 1).ok && fire.igniteGrass(1, BASE, 1).reason.includes('nie ma trawy'), 'Spalona ziemia się nie pali');
 }
 
@@ -495,7 +500,7 @@ const census = (world, species) => { let logs = 0, leaves = 0; for (const id of 
 
     // Zapis i wczytanie.
     const saved = JSON.parse(JSON.stringify(fire.getState()));
-    equal(Object.keys(saved).sort(), ['mode', 'scars', 'seedlings'], 'Zapis: ustawienie, drzewa czekające na liście, sadzonki');
+    equal(Object.keys(saved).sort(), ['away', 'mode', 'scars', 'seedlings'], 'Zapis: ustawienie, drzewa czekające na liście, sadzonki, ogień poza terenem');
     const again = new W.Wildfire(game, saved);
     equal([again.scars, again.seedlings], [fire.scars, fire.seedlings], 'Po wczytaniu to samo');
     check(JSON.stringify(saved).length < 4000, `Wpis jednego drzewa jest mały (${JSON.stringify(saved).length} znaków)`);
@@ -635,6 +640,129 @@ const census = (world, species) => { let logs = 0, leaves = 0; for (const id of 
 }
 
 // ------------------------------------------------------------
+// 4b. Ogień bez gracza (1.49.0): poza wczytanym terenem ogień nie czeka
+// w miejscu - dopala się, gdy teren wróci.
+// ------------------------------------------------------------
+
+// Świat, w którym wczytany jest tylko pas chunków [from, to) wzdłuż x;
+// poza nim nie widać bloków (jak w grze).
+function partial(game, from, to) {
+    const { world } = game, read = world.getBlockId;
+    world.limits = [from, to];
+    world.getChunk = (cx) => (cx >= world.limits[0] && cx < world.limits[1] ? {} : null);
+    world.getBlockId = (x, y, z) => (world.getChunk(Math.floor(x / 16)) ? read(x, y, z) : 0);
+    return world;
+}
+
+// Trawa: ogień dochodzi do granicy wczytanego terenu i idzie dalej, gdy teren się wczyta.
+{
+    const game = makeGame({ climate: { humidity: -0.5, warmth: 0.6 } }), { fire } = game;
+    const world = partial(game, -1, 1);   // x od -16 do 15
+    fire.igniteGrass(0, BASE, 0, 'player', false, 10);
+    burnOut(fire);
+    world.limits = [-100, 100];
+    const inside = area(world, BURNT, GROUND, -16, -48, 15, 48), outside = area(world, BURNT, GROUND, -60, -48, 60, 48) - inside;
+    check(inside > 300 && outside === 0, `Wczytany pas wypalony (${inside} bloków), za granicą jeszcze nic`);
+    const waiting = fire.away.length;
+    check(waiting >= 4 && fire.away.every((entry) => entry.t === 'grass' && (entry.x >= 12 || entry.x <= -16) && entry.reach < 10), `Ogień przeszedł za granicę: czeka ${waiting} płatów`);
+    check(fire.settingsVersion > 0 && fire.getState().away.length === waiting, 'To jest w zapisie');
+    // Gracz stoi przy granicy: ogień wraca i płonie zwyczajnie.
+    game.player.pos.x = 20;
+    check(fire.resumeAway() > 0 && fire.grass.size > 0 && [...fire.grass.values()].every((burn) => burn.boost === 1), 'Teren wczytany przy graczu - ogień płonie zwyczajnie');
+    let guard = 0;
+    while ((fire.burning > 0 || fire.away.length > 0) && guard++ < 4000) { run(fire, 1); fire.resumeAway(); }
+    const beyond = area(world, BURNT, GROUND, -60, -48, 60, 48) - inside;
+    check(fire.burning === 0 && fire.away.length === 0 && beyond > 200, `Za dawną granicą też spłonęło (${beyond} bloków)`);
+    equal(area(world, BURNT, GROUND, -80, -80, 80, 80) - area(world, BURNT, GROUND, -40, -40, 43, 43), 0, 'Zasięg od miejsca zapłonu liczy się dalej (10 płatów)');
+}
+
+// Daleko od gracza ogień dopala się szybko - i idzie tak samo daleko.
+{
+    const game = makeGame({ climate: { humidity: -0.5, warmth: 0.6 } }), { fire, world } = game;
+    game.player.pos.x = 1000;
+    fire.away.push({ t: 'grass', x: 0, y: GROUND, z: 0, reach: 5 });
+    equal(fire.resumeAway(), 1, 'Wpis wraca do gry');
+    const burn = [...fire.grass.values()][0];
+    check(burn.duration === W.FAST_GRASS_SECONDS && burn.boost > 3 && burn.source === 'spread', 'Daleko od gracza płat dopala się w 2 sekundy');
+    const seconds = burnOut(fire);
+    const burnt = area(world, BURNT, GROUND, -40, -40, 43, 43);
+    check(burnt > 800 && seconds < 60, `Szybki ogień wypalił tyle, co zwykły (${burnt} bloków), w ${Math.round(seconds)} s`);
+    equal(area(world, BURNT, GROUND, -60, -60, 63, 63) - area(world, BURNT, GROUND, -20, -20, 23, 23), 0, 'I nie dalej niż zasięg (5 płatów)');
+    // Blisko gracza ten sam wpis płonie zwyczajnie.
+    game.player.pos.x = 200;
+    fire.away.push({ t: 'grass', x: 200, y: GROUND, z: 200, reach: 0 });
+    game.player.pos.z = 200;
+    fire.resumeAway();
+    check([...fire.grass.values()][0].boost === 1 && [...fire.grass.values()][0].duration >= F.GRASS_BURN_MIN, 'Blisko gracza - zwykły czas palenia');
+    fire.putOutAll();
+}
+
+// Deszcz, wyłączenie, limit, gaszenie.
+{
+    const game = makeGame(), { fire } = game;
+    fire.away.push({ t: 'grass', x: 0, y: GROUND, z: 0, reach: 3 }, { t: 'tree', x: 40, y: BASE, z: 0, reach: 3 });
+    game.rainNow = 0.5; game.rainAt = () => 0.5;
+    equal([fire.resumeAway(), fire.away.length, fire.burning], [0, 0, 0], 'W deszczu ogień poza terenem zgasł');
+    game.rainNow = 0; game.rainAt = () => 0;
+    fire.away.push({ t: 'tree', x: 40, y: BASE, z: 0, reach: 3 });
+    equal([fire.resumeAway(), fire.away.length], [0, 0], 'Drzewa już nie ma - wpis znika');
+    for (let k = 0; k < F.MAX_GRASS; k++) fire.igniteGrass(k * 4, BASE, 400);
+    fire.away.push({ t: 'grass', x: 0, y: GROUND, z: 0, reach: 3 });
+    equal([fire.resumeAway(), fire.away.length], [0, 1], 'Przy limicie płonących wpis czeka na swoją kolej');
+    fire.putOutAll();
+    equal([fire.away.length, fire.burning], [0, 0], 'Gaszenie wszystkiego gasi też ogień poza terenem');
+    fire.away.push({ t: 'grass', x: 0, y: GROUND, z: 0, reach: 3 });
+    fire.setMode('off');
+    equal(fire.away.length, 0, 'Wyłączenie pożarów też');
+    for (let k = 0; k < W.MAX_AWAY + 30; k++) fire.sendAway({ t: 'grass', x: k * 4, y: GROUND, z: 0, reach: 1 });
+    equal(fire.away.length, W.MAX_AWAY, 'Najwyżej tyle wpisów czeka');
+}
+
+// Drzewa: płonące drzewo, od którego gracz odszedł; sąsiad w niewczytanym terenie.
+{
+    const game = makeGame({ turf: () => 'dirt' }), { fire } = game;
+    const world = partial(game, -100, 100);
+    plant(world, 'spruce', 8, 0, 3);     // przy granicy (x < 16)
+    plant(world, 'spruce', 22, 0, 4);    // za granicą - 14 bloków... za daleko
+    plant(world, 'spruce', 17, 0, 5);    // za granicą, 9 bloków od pierwszego
+    world.limits = [-100, 1];
+    game.player.pos.x = -400;
+    const far = () => { let logs = 0; for (const [key, id] of world.blocks) { const x = Number(key.split(',')[0]); if (x >= 13 && treeKind(id)?.log) logs++; } return logs; };
+    const before = far();
+    check(fire.ignite(8, BASE + 1, 0, 'command', true).ok, 'Świerk przy granicy płonie');
+    // Korona sięga za granicę? Wtedy drzewo samo czeka; inaczej dopala się i zostawia front.
+    burnOut(fire);
+    check(fire.away.length === 1 && ['front', 'tree'].includes(fire.away[0].t), `Po pożarze przy granicy zostaje wpis (${fire.away[0]?.t})`);
+    equal(far(), before, 'Drzewa za granicą nietknięte');
+    world.limits = [-100, 100];
+    fire.random = () => 0;
+    let guard = 0;
+    while ((fire.burning > 0 || fire.away.length > 0) && guard++ < 400) { fire.resumeAway(); run(fire, 1); }
+    check(far() < before, `Gdy teren się wczytał, ogień poszedł na drzewa za granicą (kłód ${before} -> ${far()})`);
+    check(events(game, 'treeBurnt').length >= 2, 'Spłonęło więcej niż jedno drzewo');
+}
+
+// Zapis w trakcie pożaru: po wczytaniu świata ogień płonie dalej.
+{
+    const game = makeGame(), { fire, world } = game;
+    plant(world, 'birch', 40, 2);
+    fire.ignite(40, BASE + 1, 2);
+    fire.igniteGrass(0, BASE, 0, 'player', false, 7);
+    run(fire, 2);
+    const saved = JSON.parse(JSON.stringify(fire.getState()));
+    check(saved.away.some((entry) => entry.t === 'tree' && entry.x === 40) && saved.away.some((entry) => entry.t === 'grass' && entry.x === 0 && entry.reach === 7), 'W zapisie jest to, co płonie');
+    const again = new W.Wildfire(game, saved);
+    again.random = fire.random;
+    equal([again.burning, again.away.length], [0, saved.away.length], 'Po wczytaniu: ogień na liście');
+    again.update(2.5);
+    check(again.trees.size === 1 && again.grass.size >= 1 && again.away.length === 0, 'Po chwili płonie dalej');
+    // Śmieci w zapisie.
+    equal(W.restoreAway([{ t: 'grass', x: 1, y: 5, z: 2, reach: 99, extra: 1 }, { t: 'x', x: 1, y: 5, z: 2 }, { t: 'tree', x: 1.5, y: 5, z: 2 }, null, { t: 'front', x: 1, y: 5, z: 2, radius: 99, seconds: 'a' }]),
+        [{ t: 'grass', x: 1, y: 5, z: 2, reach: F.GRASS_REACH }, { t: 'front', x: 1, y: 5, z: 2, reach: 0, radius: 12, high: 17, seconds: 30 }], 'Wczytanie: tylko poprawne wpisy ognia');
+    equal(W.restoreAway(undefined), [], 'Stary zapis bez listy');
+}
+
+// ------------------------------------------------------------
 // 5. Prawdziwy teren z generatora.
 // ------------------------------------------------------------
 {
@@ -729,6 +857,7 @@ const census = (world, species) => { let logs = 0, leaves = 0; for (const id of 
     const docs = read('docs/pozar.md');
     check(docs.includes('Sucha trawa') && docs.includes('Po pożarze') && docs.includes('1.48.0') && docs.includes('/pozar odrosnij'), 'docs/pozar.md');
     check(read('docs/komendy.md').includes('odrosnij') && read('CHANGELOG.md').includes('## 1.48.0'), 'docs/komendy.md i CHANGELOG.md');
+    check(docs.includes('Ogień bez gracza (1.49.0)') && read('CHANGELOG.md').includes('## 1.49.0') && read('src/game/Wildfire.js').includes('this.resumeAway()'), 'Ogień bez gracza: opis i podpięcie');
     check(read('package.json').includes('sprawdz_pozaru_trawy.mjs'), 'Test jest w npm test');
     const wildfire = read('src/game/Wildfire.js');
     check(wildfire.includes('this.stepGrass(seconds, spreadNow, days)') && wildfire.includes('this.scar(burn)') && wildfire.includes('this.sow(burn)'), 'Podpięcie w kroku pożaru');

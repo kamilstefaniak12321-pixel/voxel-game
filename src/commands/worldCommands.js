@@ -1937,7 +1937,7 @@ export const WORLD_COMMANDS = [
         name: 'pozar',
         aliases: ['ogien', 'plomien'],
         usage: '/pozar | /pozar podpal | /pozar zgas | /pozar odrosnij | /pozar ustaw <wylaczone|gracz|pelne> | /pozar daj',
-        description: 'Pożar (1.43.0; trawa i odrastanie od 1.48.0): bez słowa - ustawienie świata, ile drzew i płatów trawy płonie, co sprzyja ogniowi (pora roku, deszcz, mokra ziemia, wiatr, suchość trawy w tym miejscu), ile drzew czeka na liście i ile sadzonek ma wzejść, i co stałoby się z drzewem albo trawą pod celownikiem; "podpal" - zapala drzewo albo trawę pod celownikiem bez czekania i bez względu na pogodę; "zgas" - gasi wszystko; "odrosnij" - od razu: liście wracają, sadzonki wschodzą, spalona ziemia w pobliżu zarasta; "ustaw" - pożary w tym świecie: wylaczone, gracz (tylko to, co podpali gracz) albo pelne; "daj" - starter ognia.',
+        description: 'Pożar (1.43.0; trawa i odrastanie od 1.48.0; ogień bez gracza od 1.49.0): bez słowa - ustawienie świata, ile drzew i płatów trawy płonie i ile ognia czeka poza wczytanym terenem, co sprzyja ogniowi (pora roku, deszcz, mokra ziemia, wiatr, suchość trawy w tym miejscu), ile drzew czeka na liście i ile sadzonek ma wzejść, i co stałoby się z drzewem albo trawą pod celownikiem; "podpal" - zapala drzewo albo trawę pod celownikiem bez czekania i bez względu na pogodę; "zgas" - gasi wszystko; "odrosnij" - od razu: liście wracają, sadzonki wschodzą, spalona ziemia w pobliżu zarasta; "ustaw" - pożary w tym świecie: wylaczone, gracz (tylko to, co podpali gracz) albo pelne; "daj" - starter ognia.',
 
         run(args, { game }) {
 
@@ -1949,9 +1949,9 @@ export const WORLD_COMMANDS = [
                 return 'Dano starter ognia. Trzymaj PPM przez 5 sekund na pniu albo liściach żywego drzewa albo na trawie.';
             }
             if (['zgas', 'stop'].includes(word)) {
-                const trees = fire.trees.size, grass = fire.grass.size;
+                const trees = fire.trees.size, grass = fire.grass.size, away = fire.away.length;
                 fire.putOutAll();
-                return trees + grass ? `Zgaszono drzew: ${trees}, płatów trawy: ${grass} (zostają takie, jakie były w tej chwili).` : 'Nic się nie pali.';
+                return trees + grass + away ? `Zgaszono drzew: ${trees}, płatów trawy: ${grass}, ognia poza wczytanym terenem: ${away} (wszystko zostaje takie, jakie było w tej chwili).` : 'Nic się nie pali.';
             }
             if (['odrosnij', 'odrost', 'regrow', 'wiosna'].includes(word)) {
                 const pos = game.player.pos;
@@ -2003,7 +2003,8 @@ export const WORLD_COMMANDS = [
                         `${problem ? `teraz się nie zajmie (${problem.toLowerCase()})` : 'teraz da się podpalić'}.`;
                 }
             }
-            return `Pożary: ${FIRE_MODES[fire.mode]}. Płonie drzew: ${fire.trees.size} z ${MAX_BURNING}, płatów trawy: ${fire.grass.size} z ${MAX_GRASS}. ` +
+            return `Pożary: ${FIRE_MODES[fire.mode]}. Płonie drzew: ${fire.trees.size} z ${MAX_BURNING}, płatów trawy: ${fire.grass.size} z ${MAX_GRASS}, ` +
+                `poza wczytanym terenem czeka ognia: ${fire.away.length} (dopali się, gdy teren się wczyta). ` +
                 `Pora roku ×${seasonFire(weather.days)}, deszcz ${weather.rain.toFixed(2)}, ` +
                 `mokra ziemia ${weather.wetness.toFixed(2)} (sprzyja ogniowi ×${dampness(weather.rain, weather.wetness).toFixed(2)}), wiatr ${wind.toFixed(1)} bl./s, ` +
                 `suchość trawy tutaj ${fire.dryness(pos.x, pos.z, weather).toFixed(2)} (od 0,2 się zajmuje; łąka latem ok. 0,8, sawanna ponad 1). ` +

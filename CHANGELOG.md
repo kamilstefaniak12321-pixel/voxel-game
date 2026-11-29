@@ -11,6 +11,39 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.51.1 - Szlify po metalu i pożarach
+
+PR #206. Poprawki i sprawdzenie od nowa wszystkiego z 1.50.0 i 1.51.0.
+
+### Dla gracza
+- **Piorun zapala trafione drzewo także w deszczu.** Płonie 25 sekund,
+  potem deszcz je gasi; ogień w deszczu się nie szerzy. Do tej pory
+  w deszczu piorun nie robił nic, a burza to prawie zawsze deszcz - pożar
+  od pioruna w praktyce się nie zdarzał (pomiar: `docs/pozar.md`).
+- **Mielerz okrywa się bez kucania**: z ziemią, piaskiem albo kamieniem
+  w ręce PPM na stosie stawia blok. W 1.51.0 trzeba było kucać, a gra
+  tego nie mówiła.
+- **Zużyta siekiera wygląda na zużytą**: ikonka wyszczerbionej nie ma
+  kilku pikseli ostrza, pęknięta ma rysę przez głowicę.
+- **Płonąca dymarka grzeje** z bliska (do +12°).
+- Dym nad mielerzem jest gęstszy.
+
+### Sprawdzone w grze (Chrome)
+- Mielerz i dymarka prawdziwą pętlą gry z myszą: odmowa bez okrycia,
+  okrycie, podpalanie starterem, węgiel, wsad, rozpalanie, kęs.
+- Olbrzym: sekwoja 4 × 4 - siekiera z granitu odmawia, z metalu ścina
+  w 7 ciosów (zwykle 15).
+- Ikony narzędzi z metalu, kęsa, dymarki i zużytych siekier.
+- Iskry z ogniska: w suszę i przy wietrze 8 m/s iskra z modrzewia leci
+  co ok. 100 s; co najmniej co czwarta coś zapala.
+- Pioruny: 160 minut burzy - 47 błyskawic, 16 w ziemię, 1 w teren
+  wczytany.
+
+### Luki
+- Zużytą siekierę widać tylko na ikonce - w dłoni i w skrzyni nie.
+- Pożar od pioruna dalej jest rzadki: mało piorunów bije blisko gracza.
+- Nie sprawdzone na telefonie ani w grze ze znajomymi.
+
 ## 1.51.0 - Metal meteorytowy
 
 PR #205. Część F projektu drewna (`docs/metal.md`, `docs/drewno.md`).

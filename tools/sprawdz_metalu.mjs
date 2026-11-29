@@ -395,4 +395,45 @@ const smelter = (items, options) => {
     check(read('package.json').includes('sprawdz_metalu.mjs'), 'Test jest w npm test');
 }
 
+// ------------------------------------------------------------
+// 7. Szlify 1.51.1: okrywanie bez kucania, ciepło dymarki, ikony zużycia.
+// ------------------------------------------------------------
+{
+    const { coverBlock } = await import('../src/game/Woodpiles.js');
+    equal(['dirt', 'sand', 'stone', 'clay', 'oak_planks', 'oak_log', 'stick', 'fire_starter', null].map(coverBlock), [true, true, true, true, false, false, false, false, false], 'Czym da się okryć mielerz');
+    const t = kiln(10, 'oak', [makeItem('dirt', 5), makeItem('stick', 1), makeItem('oak_planks', 2)]);
+    const told = t.notices.length;
+    t.inventory.selected = 0;
+    check(t.piles.interact(t.hit, 'dirt', false) === false && t.notices.length === told, 'Ziemia w ręce: PPM na stosie stawia blok (bez kucania, bez opisu)');
+    t.inventory.selected = 1;
+    check(t.piles.interact(t.hit, 'stick', false) === true && /^Stos drewna 10\/16/.test(t.notices.at(-1)), 'Patyk: opis stosu, jak dotąd');
+    t.inventory.selected = 2;
+    check(t.piles.interact(t.hit, 'oak_planks', false) === true && t.piles.interact(t.hit, 'oak_planks', true) === false, 'Deski: opis; kucając - blok obok');
+    t.piles.lightKiln(t.pile, true); t.pile.kiln.time = M.KILN_SECONDS; t.piles.finishKiln(t.pile);
+    check(t.piles.interact(t.hit, 'dirt', false) === false && t.pile.coal > 0, 'Na wypalonym stosie ziemia też staje');
+
+    const { blockHeat, BLOOMERY_HEAT } = await import('../src/game/Warmth.js');
+    equal([blockHeat(lit), blockHeat(idle), BLOOMERY_HEAT], [12, 0, 12], 'Płonąca dymarka grzeje, zimna nie');
+
+    equal([T.iconKeyOf({ type: 'axe_granite', count: 1 }), T.iconKeyOf({ type: 'axe_granite', count: 1, fresh: 0.6 }), T.iconKeyOf({ type: 'axe_granite', count: 1, fresh: 0.4 }), T.iconKeyOf({ type: 'axe', count: 1, fresh: 0.1 }),
+        T.iconKeyOf({ type: 'axe_meteoric', count: 1 }), T.iconKeyOf({ type: 'stick', count: 1, fresh: 0.1 }), T.iconKeyOf(null)],
+        ['axe_granite', 'axe_granite', 'axe_granite@chipped', 'axe@cracked', 'axe_meteoric', 'stick', null], 'Ikonka według stanu siekiery');
+    // Ikonka 16 × 16: szara głowica 6 × 5 w rogu, brązowy trzonek po skosie.
+    const source = new Uint8ClampedArray(16 * 16 * 4);
+    const put = (x, y, r, g, b) => source.set([r, g, b, 255], (y * 16 + x) * 4);
+    for (let y = 2; y < 7; y++) for (let x = 8; x < 14; x++) put(x, y, 120, 122, 128);
+    for (let k = 0; k < 8; k++) put(8 - k, 7 + k, 130, 90, 50);
+    const alpha = (pixels) => { let n = 0; for (let i = 3; i < pixels.length; i += 4) if (pixels[i]) n++; return n; };
+    const dark = (pixels) => { let n = 0; for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3] && pixels[i] < 60) n++; return n; };
+    const chipped = T.wornIconPixels(source, 16, 'chipped'), cracked = T.wornIconPixels(source, 16, 'cracked');
+    equal([alpha(source) - alpha(chipped), alpha(source) - alpha(cracked)], [3, 5], 'Wyszczerbiona traci 3 piksele ostrza, pęknięta 5');
+    check(dark(chipped) === 0 && dark(cracked) >= 3, `Pęknięta ma rysę (${dark(cracked)} ciemnych pikseli)`);
+    const handle = (pixels) => { for (let k = 0; k < 8; k++) { const i = ((7 + k) * 16 + 8 - k) * 4; if (pixels[i] !== 130 || pixels[i + 3] !== 255) return false; } return true; };
+    check(handle(chipped) && handle(cracked), 'Trzonek zostaje nietknięty');
+    equal(Array.from(T.wornIconPixels(new Uint8ClampedArray(16 * 16 * 4), 16, 'cracked')).some(Boolean), false, 'Pusta ikonka zostaje pusta');
+    const icons = read('src/ui/BlockIcons.js'), hotbar = read('src/ui/Hotbar.js'), inventory = read('src/ui/InventoryScreen.js');
+    check(icons.includes('wornIconKey(type, stage)') && hotbar.includes('this.icons.get(iconKeyOf(items[i]))') && inventory.includes('this.icons.get(iconKeyOf(item))'), 'Ikony zużycia: budowane i używane na pasku i w ekwipunku');
+    check(read('CHANGELOG.md').includes('## 1.51.1'), 'Historia zmian');
+}
+
 console.log(`OK: metal meteorytowy - ${checks} sprawdzeń (zasady, narzędzia i olbrzymy, mielerz, dymarka, przepisy, komenda, osiągnięcia, poradnik, zapis i sieć).`);

@@ -118,7 +118,7 @@ Współrzędne można podawać względem gracza: `~` (tu, gdzie stoję),
 | `/pozar zgas` | gasi wszystkie płonące drzewa i trawę, także ogień czekający poza wczytanym terenem (od 1.49.0) |
 | `/pozar odrosnij` | po pożarze wszystko od razu: drzewa odzyskują liście, sadzonki wschodzą, spalona ziemia do 48 bloków od gracza zarasta (od 1.48.0) |
 | `/pozar ustaw <wylaczone\|gracz\|pelne>` | pożary w tym świecie: wyłączone, tylko od gracza albo pełne |
-| `/pozar piorun [sila]` | piorun w miejsce pod celownikiem: zapala najwyższe drzewo w pobliżu albo trawę, zwykłymi zasadami; z `sila` - mimo deszczu (od 1.50.0) |
+| `/pozar piorun [sila]` | piorun w miejsce pod celownikiem: zapala najwyższe drzewo w pobliżu (od 1.51.1 także w deszczu - na 25 s) albo trawę zwykłymi zasadami; z `sila` - trawę mimo deszczu i bez losowania (od 1.50.0) |
 | `/pozar iskra` | z ogniska pod celownikiem leci iskra - teraz, z wiatrem (od 1.50.0) |
 | `/pozar meteor` | ogień jak po uderzeniu meteorytu w miejscu pod celownikiem, bez krateru (od 1.50.0) |
 | `/pozar daj` | starter ognia |

@@ -163,6 +163,21 @@ const full = (options) => { const game = makeGame(options); game.fire.setMode('f
     const result = wet.fire.lightning(0, 0);
     check(!result.ok && result.reason.includes('deszczu') && wet.fire.burning === 0, 'W deszczu piorun niczego nie zapali');
     check(wet.fire.lightning(0, 0, true).ok, 'Komenda z siłą - mimo deszczu');
+    // Drzewo trafione piorunem zajmuje się także w deszczu - i płonie chwilę (1.51.1).
+    const storm = full({ turf: () => 'dirt' });
+    storm.world.getGroundY = () => BASE; storm.fire.random = () => 0;
+    plant(storm.world, 'spruce', 3, 2);
+    storm.rainNow = 0.6; storm.rainAt = () => 0.6;
+    const struck = storm.fire.lightning(0.5, 0.5);
+    check(struck.ok && struck.target === 'tree' && struck.tree.grace === F.LIGHTNING_GRACE && storm.fire.trees.size === 1, 'Piorun zapala drzewo także w deszczu');
+    for (let t = 0; t < F.LIGHTNING_GRACE - 5; t += 0.25) storm.fire.step(0.25);
+    check(storm.fire.trees.size === 1 && events(storm, 'fireRainedOut').length === 0, 'Deszcz nie gasi go od razu');
+    for (let t = 0; t < 8; t += 0.25) storm.fire.step(0.25);
+    check(storm.fire.trees.size === 0 && events(storm, 'fireRainedOut').length === 1, `Po ${F.LIGHTNING_GRACE} sekundach deszcz gasi trafione drzewo`);
+    const dryStrike = full({ turf: () => 'dirt' });
+    dryStrike.world.getGroundY = () => BASE; dryStrike.fire.random = () => 0;
+    plant(dryStrike.world, 'spruce', 3, 2);
+    check(dryStrike.fire.lightning(0.5, 0.5).tree.grace === undefined, 'Bez deszczu - zwykły pożar');
     for (const [name, prepare] of [['tylko od gracza', (game) => game.fire.setMode('player')], ['wyłączone', (game) => game.fire.setMode('off')], ['gość', (game) => { game.net = { isClient: true }; }]]) {
         const game = full();
         game.world.getGroundY = () => BASE; game.fire.random = () => 0;
@@ -331,7 +346,7 @@ const campfire = (wood = 'larch', x = 0, z = 0) => ({ x, y: BASE, z, phase: 'bur
     const lightning = ACHIEVEMENTS.find((entry) => entry.id === 'lightning_fire');
     check(lightning.when({ distance: 100 }) && !lightning.when({ distance: 400 }), 'Pożar od pioruna liczy się z bliska');
     const text = GUIDE.find((entry) => entry.id === 'wildfire').lines.map((line) => typeof line === 'string' ? line : line.text).join(' ');
-    check(text.includes('od pioruna') && text.includes('Iskry z ogniska') && text.includes('kręgu z kamieni'), 'Poradnik: ogień z natury');
+    check(text.includes('Piorun zapala drzewo nawet w deszczu') && text.includes('Iskry z ogniska') && text.includes('kręgu z kamieni'), 'Poradnik: ogień z natury');
     const docs = read('docs/pozar.md');
     check(docs.includes('Ogień z natury (1.50.0)') && docs.includes('/pozar piorun') && read('CHANGELOG.md').includes('## 1.50.0') && read('docs/komendy.md').includes('/pozar piorun'), 'Opisy');
     check(read('package.json').includes('sprawdz_pozaru_natury.mjs'), 'Test jest w npm test');

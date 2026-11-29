@@ -29,6 +29,7 @@ import { coveredItem, insertIntoChest, putIntoCell, takeFromCell, visibleItem } 
 import { skyUniforms } from '../sky/skyShader.js';
 import { SETTINGS_DEFAULTS } from '../settings/Settings.js';
 import { bindings, formatKeys, mouseCode } from '../input/bindings.js';
+import { iconKeyOf } from '../items/toolWear.js';
 import { makeItem, withCount, sameBatch, blend, stackSize, freshBar } from '../items/freshness.js';
 import { freshText } from '../items/spoilage.js';
 import { fireNotes } from '../items/woodNotes.js';
@@ -1159,7 +1160,7 @@ export class InventoryScreen {
         if (item) {
 
             // Ubranie (1.27.0): ikonka w jego kolorach i wzorze.
-            image.src = (item.look ? garmentIcon(this.icons, item, () => this.isOpen && this.refresh()) : this.icons.get(item.type)) ?? '';
+            image.src = (item.look ? garmentIcon(this.icons, item, () => this.isOpen && this.refresh()) : this.icons.get(iconKeyOf(item)) ?? this.icons.get(item.type)) ?? '';
             image.hidden = false;
 
         }

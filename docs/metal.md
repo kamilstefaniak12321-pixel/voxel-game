@@ -20,7 +20,8 @@ okryty i podpalony.
    w ziemię, potem dokładaj.
 2. **Okryj go**: blok na stosie i bloki przy **trzech bokach**. Nadaje się
    każdy pełny blok, który nie jest z drewna - ziemia, piasek, glina,
-   kamień.
+   kamień. Takim blokiem w ręce PPM na stosie stawia blok (od 1.51.1 bez
+   kucania); inne rzeczy pokazują opis stosu.
 3. Przez czwarty bok **podpal** stos starterem ognia: trzymaj PPM
    **3 sekundy**. Gdy czegoś brakuje, gra mówi czego.
 4. Zasyp czwarty bok (nie trzeba, ale tak jest pewniej) i czekaj
@@ -134,10 +135,16 @@ tylko gospodarz; wkładać wsad i wyjmować kęs może każdy.
   (suche są tylko cegły w przepisie).
 - **Jeden meteoryt zostawia w kraterze 1-4 bloki**, więc jedno uderzenie
   to czasem kilka narzędzi.
-- **Trzy wyglądy siekiery** z planu (cała, wyszczerbiona, pęknięta) nadal
-  nie istnieją; metalowej to nie dotyczy, bo się nie zużywa.
 - **Ogień z mielerza i dymarki nie zapala okolicy** (iskry są tylko
-  obrazem) i nie grzeje gracza.
+  obrazem). Płonąca dymarka grzeje gracza z bliska (od 1.51.1, do +12°),
+  mielerz - nie.
+- **Dym mielerza jest w dzień słabo widoczny** (to dym ogniska; od 1.51.1
+  gęstszy).
+- **Olbrzym pada po kilku ciosach**: sekwoja ma miękkie drewno, więc pień
+  4 × 4 to 15 ciosów, a siekierą z metalu 7. Trudny jest metal, nie
+  samo ścinanie.
 - **W trybie twórczym** olbrzymy rozbiera się blok po bloku jak dotąd -
   ścinanie siekierą to tryb przygody.
-- Nie sprawdzone na telefonie ani w grze ze znajomymi.
+- Sprawdzone w grze w przeglądarce (1.51.1): mielerz i dymarka myszą od
+  początku do końca, olbrzym 4 × 4 (granit odmawia, metal ścina), ikony.
+  Nie sprawdzone na telefonie ani w grze ze znajomymi.

@@ -9,6 +9,7 @@ import {
 import { garmentIcon } from './garmentIcons.js';
 
 import { freshBar } from '../items/freshness.js';
+import { iconKeyOf } from '../items/toolWear.js';
 
 // ------------------------------------------------------------
 // PASEK BLOKÓW (na dole ekranu)
@@ -146,7 +147,7 @@ export class Hotbar {
                     fresh.style.setProperty('--fresh-color', bars[i].color);
                 }
 
-                const icon = type ? (items[i].look ? garmentIcon(this.icons, items[i], () => { this.shownSlots = null; }) : this.icons.get(type)) : null;
+                const icon = type ? (items[i].look ? garmentIcon(this.icons, items[i], () => { this.shownSlots = null; }) : this.icons.get(iconKeyOf(items[i])) ?? this.icons.get(type)) : null;
 
 
                 if (icon) {

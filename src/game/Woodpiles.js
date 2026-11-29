@@ -22,7 +22,7 @@
 
 import { WOODPILE, WOODPILE_CAPACITY, newWoodpile, restoreWoodpile, addLogs, takeLogs, topRun, woodpileDrops, pileWet, pileRoom } from './WoodpileState.js';
 import { fuelName, fuelWood } from './CampfireState.js';
-import { getBlockId, getBlockDefinition, getBlockTypeById, isLiquidId, isSolidId } from '../blocks/BlockRegistry.js';
+import { getBlockId, getBlockDefinition, getBlockTypeById, isLiquidId, isSolidId, isOpaqueId } from '../blocks/BlockRegistry.js';
 import { KILN_MIN_LOGS, KILN_SECONDS, KILN_SIDES, KILN_RUINED, LIGHT_SECONDS, coalYield } from '../items/metal.js';
 import { wetOf, isWet, wetWord } from '../items/moisture.js';
 import { WoodpileRenderer } from '../rendering/WoodpileRenderer.js';
@@ -36,9 +36,11 @@ const KILN_NOTICE_RANGE = 24;
 // Czy blok okrywa mielerz: pełny, nie z drewna i nie liście (ziemia,
 // piasek, glina, kamień).
 function covers(id) {
-    if (id === 0 || !isSolidId(id)) return false;
+    // Pełna, nieprzezroczysta bryła (do 1.51.1 liczyło się też posłanie ze
+    // słomy i liście krzaków).
+    if (id === 0 || !isSolidId(id) || !isOpaqueId(id)) return false;
     const definition = getBlockDefinition(getBlockTypeById(id));
-    return Boolean(definition) && definition.sound !== 'wood' && !definition.tree && definition.model !== 'structure';
+    return Boolean(definition) && definition.sound !== 'wood' && !definition.tree && !definition.model && !definition.flat && !definition.shrub;
 }
 
 // Czy przedmiot w ręce to blok, którym da się okryć mielerz.
@@ -51,7 +53,9 @@ export function coverBlock(type) {
 export function kilnCover(world, pile) {
     const top = covers(world.getBlockId(pile.x, pile.y + 1, pile.z));
     const sides = SIDES.filter(([dx, dz]) => covers(world.getBlockId(pile.x + dx, pile.y, pile.z + dz))).length;
-    return { top, sides, ok: top && sides >= KILN_SIDES };
+    // Bok w niewczytanym kawałku świata: nie wiadomo, czy okrywa.
+    const unknown = SIDES.some(([dx, dz]) => !world.getChunk(world.toChunkCoord(pile.x + dx), world.toChunkCoord(pile.z + dz)));
+    return { top, sides, ok: top && sides >= KILN_SIDES, ...(unknown ? { unknown: true } : {}) };
 }
 
 // Dlaczego stosu nie da się zapalić jako mielerza (słowami) albo null.
@@ -117,16 +121,32 @@ export class Woodpiles {
 
             // Mielerz (1.51.0): tlącego się stosu się nie rusza; z wypalonego
             // bierze się węgiel.
-            if (pile.kiln) { this.notice(this.description(pile)); return true; }
+            // (Blok okrycia w ręce staje jak zwykle - odkryty mielerz trzeba móc
+            // zasypać, celując w sam stos. Do 1.51.1 klik tylko pokazywał opis.)
+            if (pile.kiln) { if (coverBlock(type)) return false; this.notice(this.description(pile)); return true; }
             if (pile.coal > 0) {
                 if (type) { if ((crouching || coverBlock(type)) && type !== STARTER && !wood) return false; this.notice(this.description(pile)); return true; }
-                const want = crouching ? pile.coal : 1;
-                const taken = Math.min(want, Math.max(0, inventory.room('charcoal')));
-                if (taken === 0) { this.notice('Ekwipunek pełny'); return true; }
+                const want = Math.min(crouching ? pile.coal : 1, Math.max(0, inventory.room('charcoal')));
+                if (want === 0) { this.notice('Ekwipunek pełny'); return true; }
+                // U gościa węgiel wydaje gospodarz (1.51.2): dwóch graczy naraz
+                // nie weźmie tej samej partii.
+                if (game.net?.isClient) {
+                    if (this.waiting) return true;
+                    this.waiting = true;
+                    game.net.station({ k: 'pile', x: pile.x, y: pile.y, z: pile.z, op: 'coal', n: want }, (result) => {
+                        this.waiting = false;
+                        const got = Math.max(0, Math.min(want, Math.floor(Number(result?.items?.[0]?.count)) || 0));
+                        if (got === 0) { this.notice('Węgla już nie ma - ktoś go zabrał'); return; }
+                        const left = inventory.addItem({ type: 'charcoal', count: got });
+                        if (left > 0) game.drops?.spawn('charcoal', left, { x: game.player.pos.x, y: game.player.pos.y + 1, z: game.player.pos.z }, { x: 0, y: 1, z: 0 });
+                        game.playBlockSound('break', 'charred_log', pile);
+                        this.notice(`Węgiel drzewny zabrany: ${got}`);
+                    });
+                    return true;
+                }
+                const taken = this.takeCoal(pile, want);
                 const left = inventory.addItem({ type: 'charcoal', count: taken });
-                pile.coal -= taken - left;
-                if (!(pile.coal > 0)) delete pile.coal;
-                this.version++;
+                if (left > 0) { pile.coal = (pile.coal ?? 0) + left; this.version++; }
                 game.playBlockSound('break', 'charred_log', pile);
                 this.notice(pile.coal > 0 ? this.description(pile) : 'Węgiel zabrany - stos jest pusty');
                 return true;
@@ -189,6 +209,24 @@ export class Woodpiles {
         return true;
     }
 
+    // Zabiera do `n` kawałków węgla z wypalonego stosu; zwraca, ile.
+    takeCoal(pile, n = 1) {
+        const taken = Math.max(0, Math.min(Math.floor(n), pile.coal ?? 0));
+        if (taken === 0) return 0;
+        pile.coal -= taken;
+        if (!(pile.coal > 0)) delete pile.coal;
+        this.version++;
+        return taken;
+    }
+
+    // Prośba gościa (Game.stationRequest): węgiel wydaje gospodarz.
+    serve(position, op, n = 1) {
+        const pile = this.get(position);
+        if (!pile || op !== 'coal') return { ok: false };
+        const taken = this.takeCoal(pile, n);
+        return { ok: true, items: taken > 0 ? [{ type: 'charcoal', count: taken }] : [] };
+    }
+
     near(pile, range = KILN_NOTICE_RANGE) {
         const pos = this.game.player?.pos;
         return Boolean(pos) && Math.hypot(pos.x - pile.x - 0.5, pos.y - pile.y, pos.z - pile.z - 0.5) < range;
@@ -218,8 +256,10 @@ export class Woodpiles {
         if (this.near(pile)) {
             this.notice(coal > 0 ? `Mielerz się wypalił: ${coal} kawałków węgla drzewnego z ${logs.length} polan${open > 0.05 ? ' (stał odkryty - część spłonęła)' : ''}`
                 : 'Mielerz stał odkryty za długo - drewno spłonęło na popiół');
-            this.game.achieve?.('charcoalKiln', { coal, logs: logs.length, wood, ruined: coal === 0, open });
         }
+        // (Osiągnięcie nie zależy od tego, czy gracz stoi obok - do 1.51.1
+        // odejście na 25 bloków je odbierało.)
+        this.game.achieve?.('charcoalKiln', { coal, logs: logs.length, wood, ruined: coal === 0, open });
         return coal;
     }
 
@@ -229,7 +269,11 @@ export class Woodpiles {
         for (const pile of this.piles.values()) {
             if (!pile.kiln) continue;
             if (!world.getChunk(world.toChunkCoord(pile.x), world.toChunkCoord(pile.z))) continue;
-            const covered = kilnCover(world, pile).ok;
+            const cover = kilnCover(world, pile), covered = cover.ok;
+            // Stos na granicy wczytanego terenu: mielerz czeka, aż widać całe
+            // okrycie (do 1.51.1 niewczytany bok liczył się jak dziura
+            // i dobrze okryty mielerz spalał się na nic).
+            if (cover.unknown) continue;
             if (smoke && Math.random() < seconds * (covered ? 3.5 : 6)) {
                 game.campfires?.renderer?.emit({ x: pile.x, y: pile.y + (covered ? 1.45 : 0.4), z: pile.z }, !covered && Math.random() < 0.3, null, 0.8);
             }

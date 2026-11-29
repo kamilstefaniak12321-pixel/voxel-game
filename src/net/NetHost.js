@@ -122,6 +122,13 @@ export class NetHost extends NetSession {
                     this.broadcast({ t: MSG.STATE, sys: message.sys, key: message.key, v: message.v ?? null }, guest);
                 }
                 break;
+            case MSG.STATION: {
+                // Wkład albo odbiór ze stacji: decyduje gospodarz (1.51.2).
+                let result = { ok: false };
+                try { result = this.game.stationRequest?.(message) ?? result; } catch (error) { console.warn('Zła prośba o stację', error); }
+                guest.connection.send({ t: MSG.STATION_RESULT, id: message.id, r: result });
+                break;
+            }
             case MSG.CHAT: {
                 this.receiveChat(guest.name, message.text);
                 this.broadcast({ t: MSG.CHAT, id: guest.id, name: guest.name, text: message.text }, guest);

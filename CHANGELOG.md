@@ -11,6 +11,65 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.51.2 - Poprawki po audycie 1.51.1
+
+PR #207. Audyt Kamila z 29.11.2026 (25 ustaleń) - poprawione 23,
+jedno to opisane ograniczenie, jedno czeka (niżej).
+
+### Wspólna gra
+- **Jeden wytop to jeden kęs, jedna partia węgla to jedna partia.**
+  Wkład do dymarki, odbiór z niej i odbiór węgla z mielerza u gościa
+  załatwia gospodarz. Dwóch graczy naraz nie podwoi już metalu ani
+  węgla, a z dwóch wkładów wchodzą dwa. Protokół 4: gra 1.51.2 nie
+  połączy się ze starszą.
+- **Pożar trawy widać u wszystkich tak samo** - płomień i jego ciepło
+  znikają u gości razem z ogniem.
+- Gość widzi **postęp dymarki i mielerza** (co dziesiątą część).
+- Gość podnosi leżące jedzenie z **prawdziwą świeżością**.
+
+### Mielerz i narzędzia
+- **Dobrze okryty mielerz nie traci wsadu**, gdy część okrycia leży
+  w niewczytanym kawałku świata - czeka, aż teren wróci.
+- Mielerz okrywa tylko **pełny, nieprzezroczysty blok** - nie posłanie
+  ani liście krzaków.
+- Tlący się stos da się **zasypać, celując w niego** blokiem okrycia.
+- Osiągnięcie *Węglarz* wpada także, gdy gracz odszedł od mielerza.
+- **Siekiera z metalu rozłupuje** kłody na polana i polana na łuczywo.
+
+### Pożar i drzewa
+- **Piorun zapala każde żywe drzewo**, w które trafi - także dąb, buk,
+  klon i oliwkę (trafiał w konar i odpuszczał). To samo naprawia
+  podpalanie starterem przez liście przy konarze.
+- **Nad pniakiem nie odrasta korona**: ścięte drzewo traci zapis
+  spalonych liści.
+- **Drugi pożar nie kasuje** liści utraconych w pierwszym.
+- Drzewo trafione piorunem w deszczu płonie dalej **po zapisie
+  i wczytaniu** przez resztę swoich 25 sekund.
+- Pożar nie grzeje już 120 bloków pod drzewem.
+- **Baobab** ma jeden limit nacięć (6) na całe drzewo, nie na blok.
+
+### Jedzenie, ekwipunek, obraz
+- **Zdjęcie garnka nie odświeża jedzenia**: składniki wracają takie,
+  jakie wpadły.
+- Otwarty plecak pokazuje kompost, gdy jedzenie się zepsuje.
+- Ikonka siekiery **z piaskowca** też pokazuje zużycie; pasek szybkiego
+  dostępu zmienia ikonkę dokładnie na progu.
+- Puste pola „wkrótce" nie mają zielonych pasków.
+- **Bryzgi nad morzem nie przeskakują** co pół minuty.
+- Omdlenie w zbiorniku powyżej 255: gracz wynurza się.
+- *Puszcza* nie zalicza drogi przepłyniętej jeziorem.
+
+### Luki
+- **Częściowy odrost po przerwie** (ustalenie 15): gdy płonące drzewo
+  zostanie zapisane albo teren zniknie z pamięci, liście spalone przed
+  przerwą nie odrastają wiosną. Opisane w `docs/pozar.md`, nie zmienione.
+- **Polana w zwykłym stosie drewna** przy dwóch graczach naraz dalej
+  idą po staremu (ostatnia zmiana wygrywa) - przez gospodarza przechodzi
+  tylko dymarka i węgiel z mielerza.
+- Składniki w garnku nie psują się, dopóki w nim leżą.
+- Poprawki sprawdzone testami i w grze w przeglądarce (dwóch graczy
+  w jednej karcie); nie na telefonie i nie przez prawdziwą sieć.
+
 ## 1.51.1 - Szlify po metalu i pożarach
 
 PR #206. Poprawki i sprawdzenie od nowa wszystkiego z 1.50.0 i 1.51.0.

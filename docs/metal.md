@@ -19,8 +19,9 @@ okryty i podpalony.
 1. Ułóż stos **co najmniej 8 polan** (najwięcej 16): kucnij i PPM polanem
    w ziemię, potem dokładaj.
 2. **Okryj go**: blok na stosie i bloki przy **trzech bokach**. Nadaje się
-   każdy pełny blok, który nie jest z drewna - ziemia, piasek, glina,
-   kamień. Takim blokiem w ręce PPM na stosie stawia blok (od 1.51.1 bez
+   każdy pełny, nieprzezroczysty blok, który nie jest z drewna - ziemia,
+   piasek, glina, kamień (posłanie, liście i inne niepełne bloki nie
+   okrywają - od 1.51.2). Takim blokiem w ręce PPM na stosie stawia blok (od 1.51.1 bez
    kucania); inne rzeczy pokazują opis stosu.
 3. Przez czwarty bok **podpal** stos starterem ognia: trzymaj PPM
    **3 sekundy**. Gdy czegoś brakuje, gra mówi czego.
@@ -108,8 +109,20 @@ od razu.
 ## Gra ze znajomymi
 
 Czas tlenia mielerza i wytopu liczy gospodarz (jak schnięcie stosów);
-gość widzi dym i dostaje wynik. Podpalić mielerz i rozpalić dymarkę może
-tylko gospodarz; wkładać wsad i wyjmować kęs może każdy.
+gość widzi dym i - od 1.51.2 - postęp co dziesiątą część. Podpalić
+mielerz i rozpalić dymarkę może tylko gospodarz; wkładać wsad i wyjmować
+kęs może każdy.
+
+Od 1.51.2 **wkład do dymarki, odbiór z niej i odbiór węgla z mielerza
+u gościa załatwia gospodarz**: gość wysyła prośbę, gospodarz zmienia
+stan i odpowiada, ile weszło albo co wyjęto. Dzięki temu z jednego
+wytopu jest jeden kęs, a z dwóch wkładów dwa kawałki węgla - także gdy
+dwóch graczy klika w tej samej chwili (w 1.51.1 każdy odbierał swój kęs,
+a jeden z dwóch wkładów ginął). Protokół gry ze znajomymi 4: gra 1.51.2
+nie połączy się ze starszą.
+
+Polana w zwykłym stosie drewna (dokładanie, zdejmowanie) działają jak
+dotąd, bez pośrednictwa gospodarza - patrz *Luki*.
 
 ## Pliki
 
@@ -124,6 +137,13 @@ tylko gospodarz; wkładać wsad i wyjmować kęs może każdy.
 
 ## Luki
 
+- **Polana w stosie drewna i wsad ogniska przy dwóch graczach naraz**
+  dalej wygrywa ostatnia zmiana (jak od 1.34.0): dwóch graczy zdejmujących
+  w tej samej chwili to samo polano może je podwoić. Przez gospodarza
+  idą tylko dymarka i węgiel z mielerza.
+- **Mielerz na granicy wczytanego terenu czeka** (od 1.51.2), gdy bok
+  jego okrycia jest w niewczytanym kawałku świata - nie spala się i nie
+  wypala, aż teren wróci.
 - **Mielerz i dymarka nie mają własnego obrazu ognia**: mielerz to stos
   polan (ciemniejszy, gdy się tli) z dymem ogniska, dymarka to blok
   z dwiema teksturami (zimna i płonąca). Wypalony węgiel leży w stosie

@@ -524,7 +524,7 @@ const desert = (seed = 'lepidolit') => new WeatherField(seed, DESERT);
 
     for (let i = 0; i < 400; i++) sand.update(0.1, 1, 1, { x: 9, z: -7, speed: 11.4 }, sky);
 
-    check(sand.offset.x >= 0 && sand.offset.x < box.x * 10 && sand.offset.z >= 0 && sand.offset.z < box.z * 10, 'Przesunięcia trzymają się w zakresie');
+    check(sand.offset.x >= 0 && sand.offset.x < box.x * 100 && sand.offset.z >= 0 && sand.offset.z < box.z * 100, 'Przesunięcia trzymają się w zakresie');
 
     // Sztorm: same bryzgi.
     sand.update(0.016, 0, 1, { x: 9, z: 0, speed: 9 }, sky);

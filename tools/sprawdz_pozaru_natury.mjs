@@ -352,4 +352,119 @@ const campfire = (wood = 'larch', x = 0, z = 0) => ({ x, y: BASE, z, phase: 'bur
     check(read('package.json').includes('sprawdz_pozaru_natury.mjs'), 'Test jest w npm test');
 }
 
+// ------------------------------------------------------------
+// 7. Poprawki po audycie 1.51.1 (wersja 1.51.2).
+// ------------------------------------------------------------
+{
+    // 11. Piorun nad pniem: korona z konarami (dąb, buk, klon) też się zajmuje.
+    const tally = {};
+    for (const species of ['spruce', 'birch', 'oak', 'beech', 'maple', 'olive', 'dragon_tree', 'acacia', 'pine']) {
+        let lit = 0, tried = 0;
+        for (let seed = 1; seed <= 8; seed++) {
+            const game = full({ turf: () => 'dirt' });
+            game.world.getGroundY = () => BASE; game.fire.random = () => 0;
+            game.rainNow = 0.8; game.rainAt = () => 0.8;
+            plant(game.world, species, 0, 0, seed);
+            tried++;
+            const result = game.fire.lightning(0.5, 0.5);
+            if (result?.ok && result.target === 'tree') lit++;
+        }
+        tally[species] = `${lit}/${tried}`;
+        check(tried >= 4 && lit === tried, `Piorun nad pniem zapala każde drzewo: ${species} ${lit}/${tried}`);
+    }
+    // Kłoda konaru prowadzi do podstawy pnia.
+    const game = full({ turf: () => 'dirt' });
+    plant(game.world, 'oak', 0, 0, 7);
+    const { wholeTree, trunkFoot } = W;
+    let branch = null;
+    for (let y = BASE + 20; y > BASE + 2 && !branch; y--) for (let x = -6; x <= 6 && !branch; x++) for (let z = -6; z <= 6; z++) {
+        if ((x || z) && treeKind(game.world.getBlockId(x, y, z))?.log && !treeKind(game.world.getBlockId(x, y - 1, z))?.log) { branch = { x, y, z }; break; }
+    }
+    if (branch) {
+        const foot = trunkFoot(game.world, branch.x, branch.y, branch.z, 'oak');
+        check(foot && foot.y < branch.y && wholeTree(game.world, branch.x, branch.y, branch.z)?.species === 'oak', 'Z konaru dębu gra dochodzi do pnia');
+    }
+    // Baobab dalej nie płonie.
+    const soaked = full({ turf: () => 'dirt' });
+    soaked.world.getGroundY = () => BASE; soaked.fire.random = () => 0;
+    plant(soaked.world, 'baobab', 0, 0);
+    check(!(soaked.fire.lightning(0.5, 0.5)?.target === 'tree' && soaked.fire.trees.size > 0), 'Baobab zostaje odporny');
+}
+{
+    // 13. Drugi pożar przed wiosną nie kasuje liści z pierwszego.
+    const game = full(), fire = game.fire;
+    const burn = (lost) => ({ x: 5, y: BASE, z: 5, species: 'oak', lost });
+    const leaf = getBlockId('oak_leaves');
+    fire.scar(burn([5, BASE + 6, 5, leaf, 6, BASE + 6, 5, leaf]));
+    fire.scar(burn([6, BASE + 6, 5, leaf, 5, BASE + 7, 5, leaf, 4, BASE + 7, 5, leaf]));
+    equal([fire.scars.length, fire.scars[0].leaves.reduce((sum, [, cells]) => sum + cells.length, 0)], [1, 4], 'Dwa pożary: jedna blizna, cztery różne liście');
+    // 12. Ścięte drzewo: blizna znika - nic nie odrośnie nad pniakiem.
+    fire.scar({ x: 30, y: BASE, z: 30, species: 'oak', lost: [30, BASE + 6, 30, leaf] });
+    const version = fire.settingsVersion;
+    equal([fire.treeFelled([{ x: 5, y: BASE + 1, z: 5 }, { x: 5, y: BASE, z: 5 }]), fire.scars.length, fire.scars[0].x], [1, 1, 30], 'Ścięcie usuwa bliznę tego drzewa, innych nie');
+    check(fire.settingsVersion > version && fire.treeFelled([{ x: 99, y: BASE, z: 99 }]) === 0 && fire.treeFelled([]) === 0, 'Zapis świata wie o zmianie; obce drzewo nic nie rusza');
+    check(read('src/game/Felling.js').includes('game.wildfire?.treeFelled([...scan.cut, ...scan.stump])'), 'Ścinanie woła pożar');
+}
+{
+    // 14. Drzewo trafione piorunem w deszczu: ochrona jest w zapisie.
+    const game = full({ turf: () => 'dirt' });
+    game.world.getGroundY = () => BASE; game.fire.random = () => 0;
+    plant(game.world, 'spruce', 3, 2);
+    game.rainNow = 0.8; game.rainAt = () => 0.8;
+    check(game.fire.lightning(0.5, 0.5).tree.grace === F.LIGHTNING_GRACE, 'Trafione w deszczu');
+    for (let t = 0; t < 2; t += 0.25) game.fire.step(0.25);
+    const saved = JSON.parse(JSON.stringify(game.fire.getState()));
+    const entry = saved.away.find((item) => item.t === 'tree');
+    check(entry.grace >= F.LIGHTNING_GRACE - 3 && entry.grace <= F.LIGHTNING_GRACE, `Zapis pamięta resztę ochrony (${entry.grace} s)`);
+    equal([W.restoreAway([{ ...entry, grace: 999 }])[0].grace, W.restoreAway([{ ...entry, grace: -4 }])[0].grace, W.restoreAway([{ t: 'grass', x: 0, y: 5, z: 0, grace: 9 }])[0].grace],
+        [F.LIGHTNING_GRACE, undefined, undefined], 'Zapis: ochrona tylko dla drzewa i w granicach');
+    game.fire.putOutAll();
+    game.fire.burnt.clear();
+    game.fire.away = W.restoreAway(saved.away);
+    game.fire.resumeAway();
+    check(game.fire.trees.size === 1 && [...game.fire.trees.values()][0].grace > 0, 'Po wczytaniu drzewo płonie dalej mimo deszczu');
+    for (let t = 0; t < 10; t += 0.25) game.fire.step(0.25);
+    check(game.fire.trees.size === 1, 'Deszcz nie gasi go od razu po wczytaniu');
+    for (let t = 0; t < F.LIGHTNING_GRACE; t += 0.25) game.fire.step(0.25);
+    check(game.fire.trees.size === 0, 'Po czasie ochrony deszcz gasi');
+}
+{
+    // 16. Ciepło pożaru: nie grzeje głęboko pod drzewem.
+    const game = full();
+    game.fire.flames.set('0,120,0', { key: '0,120,0', x: 0, y: 120, z: 0, radius: 3, height: 10, left: 30 });
+    equal([game.fire.heatAt(0.5, 120, 0.5), game.fire.heatAt(0.5, 125, 0.5), game.fire.heatAt(0.5, 0, 0.5), game.fire.heatAt(0.5, 151, 0.5)], [14, 14, 0, 0], 'Grzeje przy płomieniu, nie 120 bloków niżej ani wysoko nad nim');
+    check(game.fire.heatAt(0.5, 116, 0.5) > 0 && game.fire.heatAt(0.5, 116, 0.5) < 14, 'Tuż pod płomieniem - słabiej');
+}
+{
+    // 01. Płomień trawy ma u wszystkich ten sam klucz - dociera do gości i znika.
+    const game = full({ climate: { humidity: -0.4, warmth: 0.5 } });
+    game.fire.random = () => 0;
+    check(game.fire.igniteGrass(1, GROUND, 1, 'player').ok, 'Trawa płonie');
+    const [key, flame] = [...game.fire.flames.entries()][0];
+    check(key.startsWith('g:') && flame.key === key && W.flameKey(flame) === key, `Płomień trawy niesie swój klucz (${key})`);
+    equal(W.restoreFlames(JSON.parse(JSON.stringify(flame))), flame, 'Klucz przechodzi przez sieć');
+    equal([W.restoreFlames({ x: 1, y: 2, z: 3, key: 'g:1,2' }).key, W.restoreFlames({ x: 1, y: 2, z: 3, key: 'zły klucz<script>' }).key, W.restoreFlames({ x: 1, y: 2, z: 3, key: '4,5,6' }).key],
+        ['g:1,2', '1,2,3', '4,5,6'], 'Klucz: tylko poprawny kształt');
+    const { StateSync, entryKey } = await import('../src/net/StateSync.js');
+    const side = (wildfire) => ({ chests: { chests: new Map(), changed() {} }, carpenterTables: { tables: new Map(), version: 0 }, campfires: { fires: new Map(), version: 0 },
+        drops: { drops: new Map(), changed() {} }, wildfire });
+    const guestFire = new W.Wildfire({ net: { isClient: true }, world: game.world, time: game.time });
+    const wire = [];
+    const host = new StateSync(side(game.fire), (name, k, value) => wire.push([name, k, value && JSON.parse(JSON.stringify(value))]));
+    const guest = new StateSync(side(guestFire), () => {});
+    const deliver = () => { for (const [name, k, value] of wire.splice(0)) guest.apply(name, k, value); };
+    for (let t = 0; t < 1; t += 0.1) host.update(0.1);
+    deliver();
+    equal([guestFire.flames.size, [...guestFire.flames.keys()][0]], [1, key], 'Gość obecny przy zapłonie widzi płomień trawy');
+    check(guestFire.heatAt(flame.x + 0.5, flame.y, flame.z + 0.5) > 0, 'i czuje jego ciepło');
+    // Gość dołączający w trakcie dostaje go pod tym samym kluczem.
+    const late = new W.Wildfire({ net: { isClient: true }, world: game.world, time: game.time }), lateSync = new StateSync(side(late), () => {});
+    for (const value of host.snapshot('wildfire')) lateSync.apply('wildfire', entryKey(host.systems.wildfire, value), JSON.parse(JSON.stringify(value)));
+    equal([...late.flames.keys()], [key], 'Dołączający w trakcie pożaru: ten sam klucz');
+    game.fire.putOutAll();
+    for (let t = 0; t < 3; t += 0.1) host.update(0.1);
+    for (const [name, k, value] of wire.splice(0)) { guest.apply(name, k, value); lateSync.apply(name, k, value); }
+    equal([guestFire.flames.size, late.flames.size, late.heatAt(flame.x + 0.5, flame.y, flame.z + 0.5)], [0, 0, 0], 'Po ugaszeniu płomień i ciepło znikają u obu gości');
+}
+
 console.log(`OK: pożar - ogień z natury - ${checks} sprawdzeń (piorun, iskry z ogniska, bezpieczne miejsca, meteoryt, nowy świat i menu, komenda, osiągnięcia, poradnik).`);

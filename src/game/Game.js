@@ -2946,6 +2946,17 @@ export class Game extends GameInteraction {
     }
 
 
+    // Gość prosi o wkład albo odbiór ze wspólnej stacji (net/NetHost.js,
+    // 1.51.2). Zwraca { ok, used?, items? }.
+    stationRequest(message) {
+        const { k, x, y, z, op } = message ?? {};
+        if (![x, y, z].every(Number.isSafeInteger) || typeof op !== 'string') return { ok: false };
+        const n = Math.max(1, Math.min(64, Math.floor(Number(message.n)) || 1));
+        if (k === 'bloomery') return this.bloomeries.serve({ x, y, z }, op, n);
+        if (k === 'pile') return this.woodpiles.serve({ x, y, z }, op, n);
+        return { ok: false };
+    }
+
     advanceWorld(seconds) {
 
         if (!(seconds > 0)) {

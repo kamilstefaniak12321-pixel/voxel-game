@@ -2,7 +2,7 @@
 
 > Ta strona jest generowana z kodu gry (`python tools/wiki.py`) - nie zmieniaj jej ręcznie, zmiany przepadną przy następnym generowaniu.
 
-Wersja gry **1.51.1** - 279 przepisów. Wytwarza się w ekwipunku (**E**): siatka 2 x 2 obok miejsc ekwipunku, wynik po prawej (klik - weź, Shift + klik - ile się da). Przycisk 📖 *Przepisy* otwiera księgę - klik na przepisie sam układa składniki. Przepisy *z kształtem* można przesuwać po siatce i odbijać w poziomie; przepisy *bez kształtu* - obojętne, gdzie leżą składniki. Z czatu: `/przepisy`, `/wytworz <przepis>`.
+Wersja gry **1.51.2** - 279 przepisów. Wytwarza się w ekwipunku (**E**): siatka 2 x 2 obok miejsc ekwipunku, wynik po prawej (klik - weź, Shift + klik - ile się da). Przycisk 📖 *Przepisy* otwiera księgę - klik na przepisie sam układa składniki. Przepisy *z kształtem* można przesuwać po siatce i odbijać w poziomie; przepisy *bez kształtu* - obojętne, gdzie leżą składniki. Z czatu: `/przepisy`, `/wytworz <przepis>`.
 
 
 ## Ziemia
@@ -57,195 +57,195 @@ Wersja gry **1.51.1** - 279 przepisów. Wytwarza się w ekwipunku (**E**): siatk
 
 ### Opał — dąb x4
 
-<img src="przepisy/oak_firewood.png" alt="Opał — dąb x4: 1 x pień dębu (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/oak_firewood.png" alt="Opał — dąb x4: 1 x pień dębu (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień dębu (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `oak_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień dębu (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `oak_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — brzoza x4
 
-<img src="przepisy/birch_firewood.png" alt="Opał — brzoza x4: 1 x pień brzozy (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/birch_firewood.png" alt="Opał — brzoza x4: 1 x pień brzozy (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień brzozy (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `birch_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień brzozy (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `birch_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — świerk x4
 
-<img src="przepisy/spruce_firewood.png" alt="Opał — świerk x4: 1 x pień świerka (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/spruce_firewood.png" alt="Opał — świerk x4: 1 x pień świerka (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień świerka (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `spruce_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień świerka (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `spruce_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — sosna x4
 
-<img src="przepisy/pine_firewood.png" alt="Opał — sosna x4: 1 x pień sosny (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/pine_firewood.png" alt="Opał — sosna x4: 1 x pień sosny (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień sosny (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `pine_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień sosny (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `pine_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — buk x4
 
-<img src="przepisy/beech_firewood.png" alt="Opał — buk x4: 1 x pień buka (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/beech_firewood.png" alt="Opał — buk x4: 1 x pień buka (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień buka (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `beech_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień buka (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `beech_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — lipa x4
 
-<img src="przepisy/linden_firewood.png" alt="Opał — lipa x4: 1 x pień lipy (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/linden_firewood.png" alt="Opał — lipa x4: 1 x pień lipy (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień lipy (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `linden_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień lipy (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `linden_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — olcha x4
 
-<img src="przepisy/olcha_firewood.png" alt="Opał — olcha x4: 1 x pień olchy (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/olcha_firewood.png" alt="Opał — olcha x4: 1 x pień olchy (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień olchy (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `olcha_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień olchy (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `olcha_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — wierzba x4
 
-<img src="przepisy/wierzba_firewood.png" alt="Opał — wierzba x4: 1 x pień wierzby (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/wierzba_firewood.png" alt="Opał — wierzba x4: 1 x pień wierzby (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień wierzby (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `wierzba_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień wierzby (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `wierzba_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — jabłoń x4
 
-<img src="przepisy/jablon_firewood.png" alt="Opał — jabłoń x4: 1 x pień jabłoni (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/jablon_firewood.png" alt="Opał — jabłoń x4: 1 x pień jabłoni (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień jabłoni (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `jablon_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień jabłoni (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `jablon_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — akacja x4
 
-<img src="przepisy/acacia_firewood.png" alt="Opał — akacja x4: 1 x pień akacji (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/acacia_firewood.png" alt="Opał — akacja x4: 1 x pień akacji (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień akacji (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `acacia_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień akacji (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `acacia_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — cypryśnik x4
 
-<img src="przepisy/bald_cypress_firewood.png" alt="Opał — cypryśnik x4: 1 x pień cypryśnika (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/bald_cypress_firewood.png" alt="Opał — cypryśnik x4: 1 x pień cypryśnika (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień cypryśnika (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `bald_cypress_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień cypryśnika (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `bald_cypress_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — wiśnia x4
 
-<img src="przepisy/cherry_firewood.png" alt="Opał — wiśnia x4: 1 x pień wiśni (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/cherry_firewood.png" alt="Opał — wiśnia x4: 1 x pień wiśni (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień wiśni (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `cherry_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień wiśni (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `cherry_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — klon x4
 
-<img src="przepisy/maple_firewood.png" alt="Opał — klon x4: 1 x pień klonu (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/maple_firewood.png" alt="Opał — klon x4: 1 x pień klonu (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień klonu (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `maple_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień klonu (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `maple_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — kosodrzewina x4
 
-<img src="przepisy/mugo_firewood.png" alt="Opał — kosodrzewina x4: 1 x pień kosodrzewiny (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/mugo_firewood.png" alt="Opał — kosodrzewina x4: 1 x pień kosodrzewiny (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień kosodrzewiny (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `mugo_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień kosodrzewiny (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `mugo_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — oliwka x4
 
-<img src="przepisy/olive_firewood.png" alt="Opał — oliwka x4: 1 x pień oliwki (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/olive_firewood.png" alt="Opał — oliwka x4: 1 x pień oliwki (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień oliwki (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `olive_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień oliwki (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `olive_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — eukaliptus x4
 
-<img src="przepisy/rainbow_eucalyptus_firewood.png" alt="Opał — eukaliptus x4: 1 x pień eukaliptusa (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/rainbow_eucalyptus_firewood.png" alt="Opał — eukaliptus x4: 1 x pień eukaliptusa (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień eukaliptusa (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `rainbow_eucalyptus_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień eukaliptusa (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `rainbow_eucalyptus_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — sekwoja x4
 
-<img src="przepisy/sequoia_firewood.png" alt="Opał — sekwoja x4: 1 x pień sekwoi (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/sequoia_firewood.png" alt="Opał — sekwoja x4: 1 x pień sekwoi (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień sekwoi (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `sequoia_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień sekwoi (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `sequoia_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — miłorząb x4
 
-<img src="przepisy/ginkgo_firewood.png" alt="Opał — miłorząb x4: 1 x pień miłorzębu (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/ginkgo_firewood.png" alt="Opał — miłorząb x4: 1 x pień miłorzębu (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień miłorzębu (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `ginkgo_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień miłorzębu (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `ginkgo_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — jakaranda x4
 
-<img src="przepisy/jacaranda_firewood.png" alt="Opał — jakaranda x4: 1 x pień jakarandy (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/jacaranda_firewood.png" alt="Opał — jakaranda x4: 1 x pień jakarandy (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień jakarandy (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `jacaranda_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień jakarandy (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `jacaranda_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — jodła x4
 
-<img src="przepisy/fir_firewood.png" alt="Opał — jodła x4: 1 x pień jodły (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/fir_firewood.png" alt="Opał — jodła x4: 1 x pień jodły (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień jodły (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `fir_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień jodły (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `fir_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — baobab x4
 
-<img src="przepisy/baobab_firewood.png" alt="Opał — baobab x4: 1 x pień baobabu (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/baobab_firewood.png" alt="Opał — baobab x4: 1 x pień baobabu (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień baobabu (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `baobab_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień baobabu (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `baobab_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — palma kokosowa x4
 
-<img src="przepisy/coconut_palm_firewood.png" alt="Opał — palma kokosowa x4: 1 x pień palmy kokosowej (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/coconut_palm_firewood.png" alt="Opał — palma kokosowa x4: 1 x pień palmy kokosowej (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień palmy kokosowej (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `coconut_palm_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień palmy kokosowej (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `coconut_palm_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — modrzew x4
 
-<img src="przepisy/larch_firewood.png" alt="Opał — modrzew x4: 1 x pień modrzewia (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/larch_firewood.png" alt="Opał — modrzew x4: 1 x pień modrzewia (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień modrzewia (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `larch_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień modrzewia (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `larch_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — namorzyn x4
 
-<img src="przepisy/mangrove_firewood.png" alt="Opał — namorzyn x4: 1 x pień namorzynu (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/mangrove_firewood.png" alt="Opał — namorzyn x4: 1 x pień namorzynu (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień namorzynu (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `mangrove_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień namorzynu (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `mangrove_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — puchowiec x4
 
-<img src="przepisy/kapok_firewood.png" alt="Opał — puchowiec x4: 1 x pień puchowca (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/kapok_firewood.png" alt="Opał — puchowiec x4: 1 x pień puchowca (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień puchowca (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `kapok_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień puchowca (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `kapok_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — jukka x4
 
-<img src="przepisy/joshua_tree_firewood.png" alt="Opał — jukka x4: 1 x pień jukki (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/joshua_tree_firewood.png" alt="Opał — jukka x4: 1 x pień jukki (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień jukki (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `joshua_tree_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień jukki (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `joshua_tree_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — osika x4
 
-<img src="przepisy/aspen_firewood.png" alt="Opał — osika x4: 1 x pień osiki (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/aspen_firewood.png" alt="Opał — osika x4: 1 x pień osiki (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień osiki (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `aspen_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień osiki (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `aspen_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — araukaria x4
 
-<img src="przepisy/araucaria_firewood.png" alt="Opał — araukaria x4: 1 x pień araukarii (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/araucaria_firewood.png" alt="Opał — araukaria x4: 1 x pień araukarii (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień araukarii (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `araucaria_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień araukarii (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `araucaria_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — figowiec x4
 
-<img src="przepisy/banyan_firewood.png" alt="Opał — figowiec x4: 1 x pień figowca (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/banyan_firewood.png" alt="Opał — figowiec x4: 1 x pień figowca (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień figowca (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `banyan_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień figowca (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `banyan_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — dracena x4
 
-<img src="przepisy/dragon_tree_firewood.png" alt="Opał — dracena x4: 1 x pień draceny (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/dragon_tree_firewood.png" alt="Opał — dracena x4: 1 x pień draceny (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień draceny (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `dragon_tree_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień draceny (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `dragon_tree_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — cedr x4
 
-<img src="przepisy/cedar_firewood.png" alt="Opał — cedr x4: 1 x pień cedru (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/cedar_firewood.png" alt="Opał — cedr x4: 1 x pień cedru (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień cedru (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `cedar_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień cedru (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `cedar_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Opał — sosna oścista x4
 
-<img src="przepisy/bristlecone_firewood.png" alt="Opał — sosna oścista x4: 1 x pień sosny ościstej (też okorowany) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/bristlecone_firewood.png" alt="Opał — sosna oścista x4: 1 x pień sosny ościstej (też okorowany) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x pień sosny ościstej (też okorowany) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `bristlecone_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
+1 x pień sosny ościstej (też okorowany) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `bristlecone_firewood`. Siekiera zostaje. Opał: PPM na ziemię, potem dokładaj do 6 polan.
 
 ### Deski świerkowe x4
 
@@ -609,9 +609,9 @@ Wersja gry **1.51.1** - 279 przepisów. Wytwarza się w ekwipunku (**E**): siatk
 
 ### Łuczywo x4
 
-<img src="przepisy/luczywo.png" alt="Łuczywo x4: 1 x żywiczne polano (sosna, kosodrzewina, świerk, modrzew, sosna oścista) + 1 x siekiera (dowolny kamień) (zostaje) (obojętne gdzie)">
+<img src="przepisy/luczywo.png" alt="Łuczywo x4: 1 x żywiczne polano (sosna, kosodrzewina, świerk, modrzew, sosna oścista) + 1 x siekiera (dowolna) (zostaje) (obojętne gdzie)">
 
-1 x żywiczne polano (sosna, kosodrzewina, świerk, modrzew, sosna oścista) + 1 x siekiera (dowolny kamień) (bez kształtu). Nazwa przepisu: `luczywo`. Siekiera zostaje. Najlepsza podpałka (350°), a postawione świeci jak pochodnia - ale tylko kilka minut.
+1 x żywiczne polano (sosna, kosodrzewina, świerk, modrzew, sosna oścista) + 1 x siekiera (dowolna) (bez kształtu). Nazwa przepisu: `luczywo`. Siekiera zostaje. Najlepsza podpałka (350°), a postawione świeci jak pochodnia - ale tylko kilka minut.
 
 ### Pochodnia biała
 
@@ -1365,9 +1365,9 @@ Wersja gry **1.51.1** - 279 przepisów. Wytwarza się w ekwipunku (**E**): siatk
 
 ### Siekiera
 
-<img src="przepisy/axe_repair.png" alt="Siekiera: 1 x siekiera (dowolny kamień) + 1 x Smoła klejąca (obojętne gdzie)">
+<img src="przepisy/axe_repair.png" alt="Siekiera: 1 x siekiera (dowolna) + 1 x Smoła klejąca (obojętne gdzie)">
 
-1 x siekiera (dowolny kamień) + 1 x Smoła klejąca (bez kształtu). Nazwa przepisu: `axe_repair`. Naprawa: zużyta siekiera odzyskuje część stanu (najwyżej do czterech piątych - klejona nie jest jak nowa). Wynik to ta sama siekiera.
+1 x siekiera (dowolna) + 1 x Smoła klejąca (bez kształtu). Nazwa przepisu: `axe_repair`. Naprawa: zużyta siekiera odzyskuje część stanu (najwyżej do czterech piątych - klejona nie jest jak nowa). Wynik to ta sama siekiera.
 
 ### Barwnik czerwony x2
 
@@ -1710,7 +1710,7 @@ Wersja gry **1.51.1** - 279 przepisów. Wytwarza się w ekwipunku (**E**): siatk
 
 Składnik z grupy to dowolna rzecz z listy (np. patyki z desek różnych drzew).
 
-- **siekiera (dowolny kamień)**: Siekiera, Siekiera granitowa, Siekiera wapienna, Siekiera piaskowcowa, Siekiera łupkowa, Siekiera bazaltowa
+- **siekiera (dowolna)**: Siekiera, Siekiera granitowa, Siekiera wapienna, Siekiera piaskowcowa, Siekiera łupkowa, Siekiera bazaltowa, Siekiera meteorytowa
 - **żywiczne polano (sosna, kosodrzewina, świerk, modrzew, sosna oścista)**: Opał — sosna, Opał — kosodrzewina, Opał — świerk, Opał — modrzew, Opał — sosna oścista
 - **pochodnia (dowolny kolor)**: Pochodnia, Pochodnia biała, Pochodnia pomarańczowa, Pochodnia purpurowa, Pochodnia jasnoniebieska, Pochodnia żółta, Pochodnia limonkowa, Pochodnia różowa, Pochodnia szara, Pochodnia jasnoszara, Pochodnia turkusowa, Pochodnia fioletowa, Pochodnia niebieska, Pochodnia brązowa, Pochodnia zielona, Pochodnia czerwona, Pochodnia czarna
 - **deski (dowolne)**: Deski świerkowe, Deski sosnowe, Deski bukowe, Deski lipowe, Deski dębowe, Deski brzozowe, Deski jabłoniowe, Deski olchowe, Deski wierzbowe, Deski akacji, Deski cypryśnika, Deski wiśni, Deski klonowe, Deski z kosodrzewiny, Deski oliwkowe, Deski eukaliptusowe, Deski sekwojowe, Deski miłorzębowe, Deski jakarandowe, Deski jodłowe, Deski baobabowe, Deski palmowe, Deski modrzewiowe, Deski namorzynowe, Deski z puchowca, Deski z jukki, Deski osikowe, Deski araukariowe, Deski figowcowe, Deski z draceny, Deski cedrowe, Deski z sosny ościstej

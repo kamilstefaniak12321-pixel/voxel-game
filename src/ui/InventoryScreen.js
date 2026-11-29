@@ -717,7 +717,11 @@ export class InventoryScreen {
         slot.dataset.index = index;
 
         // Pasek świeżości (1.29.0) - tylko na stosach, które się psują.
-        slot.append(el('img'), el('span', 'inv-count'), el('span', 'inv-fresh'));
+        // (Ukryty, dopóki slot nie pokaże rzeczy z paskiem - pola „wkrótce"
+        // nigdy nic nie pokazują i do 1.51.1 miały pełny zielony pasek.)
+        const fresh = el('span', 'inv-fresh');
+        fresh.hidden = true;
+        slot.append(el('img'), el('span', 'inv-count'), fresh);
 
         return slot;
 
@@ -2333,6 +2337,14 @@ export class InventoryScreen {
     // na małym płótnie. Głowa patrzy w stronę myszki.
 
     update() {
+
+        // Jedzenie zepsuło się albo zmieniło pasek, gdy okno jest otwarte.
+        const spoiled = this.game?.spoilage?.packVersion ?? 0;
+        if (spoiled !== this.seenSpoilVersion) {
+            const first = this.seenSpoilVersion === undefined;
+            this.seenSpoilVersion = spoiled;
+            if (!first && this.isOpen) this.refresh();
+        }
 
         if (!this.isOpen || this.tab !== 'inventory' || !this.previewCanvas?.isConnected) {
             return;

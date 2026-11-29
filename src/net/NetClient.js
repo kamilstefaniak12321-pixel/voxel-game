@@ -44,6 +44,9 @@ export class NetClient extends NetSession {
         this.hostName = '';
         this.queue = [];
         this.chunkWaiters = new Map();
+        // Prośby do gospodarza o wkład / odbiór ze stacji (1.51.2): numer -> co zrobić z odpowiedzią.
+        this.stationSeq = 0;
+        this.stationWaiters = new Map();
     }
 
     // Łączy się i czeka na powitanie. Rzuca błąd z opisem dla gracza.
@@ -204,6 +207,12 @@ export class NetClient extends NetSession {
                 break;
             }
             case MSG.STATE: this.state.apply(message.sys, message.key, message.v ?? null); break;
+            case MSG.STATION_RESULT: {
+                const done = this.stationWaiters.get(message.id);
+                this.stationWaiters.delete(message.id);
+                done?.(message.r && typeof message.r === 'object' ? message.r : { ok: false });
+                break;
+            }
             case MSG.TIME:
                 if (Number.isFinite(message.days)) {
                     // Zegar biegnie u nas sam - poprawiamy tylko rozjazd.
@@ -325,6 +334,15 @@ export class NetClient extends NetSession {
         return false;
     }
 
+    // Prośba do gospodarza o wkład albo odbiór ze stacji (dymarka, węgiel
+    // z mielerza). done(wynik) - gdy gospodarz odpowie; { ok: false }, gdy
+    // nie da się wysłać.
+    station(request, done) {
+        const id = ++this.stationSeq;
+        this.stationWaiters.set(id, done);
+        if (!this.connection?.send({ t: MSG.STATION, id, ...request })) { this.stationWaiters.delete(id); done({ ok: false }); }
+    }
+
     sendPlayer(s) { this.connection.send({ t: MSG.PLAYER, s }); }
     sendState(sys, key, v) { this.connection.send({ t: MSG.STATE, sys, key, v }); }
     sendChat(text) { this.connection.send({ t: MSG.CHAT, text }); }
@@ -380,6 +398,8 @@ export class NetClient extends NetSession {
         if (this.closed) return;
         this.closed = true;
         this.pendingSave?.finish(false);
+        for (const done of this.stationWaiters.values()) done({ ok: false });
+        this.stationWaiters.clear();
         this.connection?.close();
         this.onDisconnect?.(reason);
     }

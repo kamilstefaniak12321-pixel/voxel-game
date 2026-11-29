@@ -107,7 +107,7 @@ export class Hotbar {
         // (Ubranie: też jego wygląd - ikonka w kolorach, 1.27.0; jedzenie -
         // świeżość z dokładnością do setnej, 1.29.0.)
         const bars = items.map((item) => freshBar(item, spoiling));
-        const slotsKey = items.map((item, i) => (item ? `${item.type}:${item.count}${item.look ? `:${item.look.pattern}.${item.look.main}.${item.look.accent}` : ''}${bars[i] ? `~${bars[i].fresh.toFixed(2)}` : ''}` : '')).join(',');
+        const slotsKey = items.map((item, i) => (item ? `${item.type}:${item.count}${item.look ? `:${item.look.pattern}.${item.look.main}.${item.look.accent}` : ''}${bars[i] ? `~${bars[i].fresh.toFixed(2)}` : ''}${iconKeyOf(item) !== item.type ? `@${iconKeyOf(item)}` : ''}` : '')).join(',');
 
         const slotsChanged = slotsKey !== this.shownSlots;
         const selectionChanged = selected !== this.shownSelected;

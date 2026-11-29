@@ -15,11 +15,12 @@
 import { restoreChest, chestState } from '../game/ChestState.js';
 import { restoreCampfire } from '../game/CampfireState.js';
 import { isSeasonable, wetOf } from '../items/moisture.js';
+import { isPerishable } from '../items/spoilage.js';
 import { restoreWoodpile, pileSign } from '../game/WoodpileState.js';
 import { restoreBloomery, bloomerySign } from '../game/BloomeryState.js';
 import { restoreTorch, torchSign } from '../game/TorchBurn.js';
 import { restoreTap, tapSign } from '../game/TreeTaps.js';
-import { restoreFlames, flamesSign } from '../game/Wildfire.js';
+import { restoreFlames, flameKey, flamesSign } from '../game/Wildfire.js';
 import { restoreTable } from '../game/CarpenterTables.js';
 import { restoreSewingTable, sewingTableState } from '../game/SewingTables.js';
 import { restoreDrop, dropState } from '../game/Drops.js';
@@ -112,6 +113,7 @@ export function stateSystems(game) {
         // Pożar (1.43.0): gdzie widać płomienie (bloki zmienia gospodarz).
         wildfire: {
             map: () => game.wildfire?.flames ?? NONE,
+            key: flameKey,
             save: (flame) => ({ ...flame }),
             restore: restoreFlames,
             sign: flamesSign,
@@ -126,7 +128,9 @@ export function stateSystems(game) {
             restore: restoreDrop,
             // (Typ zmienia się też, gdy mokra glina wyschnie; polana -
             // z wilgotnością co ćwierć, żeby gość podniósł to, co wyschło.)
-            sign: (drop) => `${drop.type}:${drop.count}${isSeasonable(drop.type) ? `:${Math.round(wetOf(drop) * 4)}` : ''}`,
+            // (Od 1.51.2 także świeżość jedzenia co 5% - gość podnosił leżący
+            // owoc ze świeżością sprzed doby.)
+            sign: (drop) => `${drop.type}:${drop.count}${isSeasonable(drop.type) ? `:${Math.round(wetOf(drop) * 4)}` : ''}${Number.isFinite(drop.fresh) && isPerishable(drop.type) ? `:f${Math.round(drop.fresh * 20)}` : ''}`,
             changed: () => game.drops.changed()
         }
     };

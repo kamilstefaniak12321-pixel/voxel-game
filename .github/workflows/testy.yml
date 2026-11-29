@@ -53,6 +53,9 @@ jobs:
       - name: Gra wieloosobowa — gospodarz i gość w dwóch kartach
         timeout-minutes: 4
         run: node tools/sprawdz_multiplayer_webgl.mjs
+      - name: Wspólne stacje i pożar trawy w dwóch kartach (1.51.2)
+        timeout-minutes: 4
+        run: node tools/sprawdz_stacje_webgl.mjs
       - name: Atlasy tekstur — zgodność pikseli, modeli i ikon w grze
         timeout-minutes: 3
         run: node tools/sprawdz_atlasy_webgl.mjs

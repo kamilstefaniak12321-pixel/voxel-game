@@ -40,6 +40,9 @@ const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const WHITE = new THREE.Color(1, 1, 1);
 
 
+// Po tylu pudełkach przesunięcie piasku i bryzgów się zawija.
+export const SAND_WRAP_BOXES = 100;
+
 export class SandStorm {
 
     // scene - scena świata, rain - krople deszczu (RainStreaks): wspólne
@@ -311,10 +314,12 @@ export class SandStorm {
 
         }
 
-        // (Prędkości ziaren są wielokrotnościami 0,1 - po 10 pudełkach
-        // zawinięcie ich nie przesuwa.)
-        this.offset.x = mod(this.offset.x + this.velocity.x * step, box.x * 10);
-        this.offset.z = mod(this.offset.z + this.velocity.z * step, box.z * 10);
+        // (Prędkości ziaren są wielokrotnościami 0,01: nad lądem 0,8-1,2,
+        // a bryzgi nad wodą lecą 1,3 raza szybciej - 1,04-1,56. Po 100
+        // pudełkach zawinięcie nie przesuwa żadnego. Do 1.51.1 było 10
+        // pudełek: bryzgi przeskakiwały o kilkanaście bloków co ok. pół minuty.)
+        this.offset.x = mod(this.offset.x + this.velocity.x * step, box.x * SAND_WRAP_BOXES);
+        this.offset.z = mod(this.offset.z + this.velocity.z * step, box.z * SAND_WRAP_BOXES);
 
         const flight = Math.hypot(this.velocity.x, this.velocity.z);
 

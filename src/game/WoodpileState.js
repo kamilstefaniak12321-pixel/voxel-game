@@ -18,6 +18,7 @@
 
 import { CHUNK_HEIGHT, WORLD_BORDER } from '../config.js';
 import { isFuelWood, fuelType } from './CampfireState.js';
+import { KILN_SECONDS } from '../items/metal.js';
 
 export const WOODPILE = 'woodpile';
 export const WOODPILE_ROW = 4;
@@ -104,5 +105,5 @@ export function pileWet(pile) {
 
 // Podpis zawartości (obraz, gra ze znajomymi): gatunki i wilgotność co ćwierć.
 export function pileSign(pile) {
-    return `${pile.axis}:${pile.logs.map((log) => `${log.wood}${Math.round((log.wet ?? 0) * 4)}`).join(',')}${pile.kiln ? ':kiln' : ''}${pile.coal > 0 ? `:coal${pile.coal}` : ''}`;
+    return `${pile.axis}:${pile.logs.map((log) => `${log.wood}${Math.round((log.wet ?? 0) * 4)}`).join(',')}${pile.kiln ? `:kiln${Math.floor(Math.min(0.99, pile.kiln.time / KILN_SECONDS) * 10)}` : ''}${pile.coal > 0 ? `:coal${pile.coal}` : ''}`;
 }

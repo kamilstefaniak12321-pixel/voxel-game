@@ -484,7 +484,7 @@ const events = (game, name) => game.events.filter(([event]) => event === name).m
     const flame = [...game.fire.flames.values()][0];
     equal(W.restoreFlames(JSON.parse(JSON.stringify(flame))), flame, 'Płomienie przechodzą przez sieć');
     equal([W.restoreFlames(null), W.restoreFlames({ x: 1.5, y: 2, z: 3 }), W.restoreFlames({ x: 1, y: -2, z: 3 })], [null, null, null], 'Śmieci odpadają');
-    equal(W.restoreFlames({ x: 1, y: 2, z: 3, radius: 999, height: NaN, left: -5 }), { x: 1, y: 2, z: 3, radius: 12, height: 1, left: 0 }, 'Wartości przycięte');
+    equal(W.restoreFlames({ x: 1, y: 2, z: 3, radius: 999, height: NaN, left: -5 }), { key: '1,2,3', x: 1, y: 2, z: 3, radius: 12, height: 1, left: 0 }, 'Wartości przycięte (klucz z pozycji, gdy go brak)');
     const version = game.fire.version; systems.wildfire.changed();
     equal(game.fire.version, version + 1, 'Zmiana z sieci podbija wersję');
 }

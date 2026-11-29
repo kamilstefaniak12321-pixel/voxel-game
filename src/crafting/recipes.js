@@ -67,9 +67,11 @@ const TREE_LITTER = TREE_DEFINITIONS
 export const GROUPS = {
 
     axes: {
-        label: 'siekiera (dowolny kamień)',
+        // (Od 1.51.2 także siekiera z metalu meteorytowego - do 1.51.1 nie
+        // dało się nią rozłupać kłody na polana ani polana na łuczywo.)
+        label: 'siekiera (dowolna)',
         icon: 'axe',
-        types: STONE_TOOL_MATERIALS.map(material => stoneToolType('axe', material.stone))
+        types: [...STONE_TOOL_MATERIALS.map(material => stoneToolType('axe', material.stone)), metalToolType('axe')]
     },
 
     // Żywiczne polana - na łuczywo (1.35.0).

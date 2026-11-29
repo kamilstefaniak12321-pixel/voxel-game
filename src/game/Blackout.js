@@ -17,7 +17,7 @@
 // ------------------------------------------------------------
 
 import { isLiquidId, isSolidId } from '../blocks/BlockRegistry.js';
-import { DAY_LENGTH_MINUTES } from '../config.js';
+import { DAY_LENGTH_MINUTES, CHUNK_HEIGHT } from '../config.js';
 
 export const FADE_SECONDS = 1.6;
 // Ciemność po uderzeniu drzewa (bez ściemniania).
@@ -134,7 +134,7 @@ export class Blackout {
         } else {
             // Nie ma lądu w pobliżu (otwarte morze): wynurzenie na powierzchnię.
             let y = Math.floor(player.pos.y);
-            while (y < 255 && isLiquidId(game.world.getBlockId(Math.floor(player.pos.x), y, Math.floor(player.pos.z)))) y++;
+            while (y < CHUNK_HEIGHT - 1 && isLiquidId(game.world.getBlockId(Math.floor(player.pos.x), y, Math.floor(player.pos.z)))) y++;
             player.pos.y = Math.max(player.pos.y, y - 0.4);
         }
         player.vel.set(0, 0, 0);

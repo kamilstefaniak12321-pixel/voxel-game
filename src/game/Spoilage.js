@@ -62,6 +62,14 @@ export class Spoilage {
     }
 
     // Przespany czas (Game.advanceWorld).
+    // Rzecz w plecaku zmieniła się na oczach gracza (inny przedmiot albo
+    // pasek świeżości o setną): otwarty ekwipunek ma się odświeżyć (1.51.2 -
+    // do 1.51.1 zepsuta malina wisiała w otwartym plecaku jako malina).
+    noteChange(before, after) {
+        const shown = (item) => (item ? `${item.type}:${item.count}:${Math.round((item.fresh ?? 1) * 100)}` : '');
+        if (shown(before) !== shown(after)) this.packVersion = (this.packVersion ?? 0) + 1;
+    }
+
     advance(seconds) {
         if (!this.active || !(seconds > 0)) return;
         this.step(seconds * this.speed / DAY_SECONDS);
@@ -106,11 +114,11 @@ export class Spoilage {
             for (const list of [inventory.slots, inventory.craft]) {
                 for (let index = 0; index < list.length; index++) {
                     const item = list[index];
-                    if (item && isPerishable(item.type)) list[index] = this.age(item, freshLoss(item.type, days, here, 'pack'), lost);
+                    if (item && isPerishable(item.type)) { list[index] = this.age(item, freshLoss(item.type, days, here, 'pack'), lost); this.noteChange(item, list[index]); }
                 }
             }
             const held = inventory.cursor;
-            if (held && isPerishable(held.type)) inventory.cursor = this.age(held, freshLoss(held.type, days, here, 'pack'), lost);
+            if (held && isPerishable(held.type)) { inventory.cursor = this.age(held, freshLoss(held.type, days, here, 'pack'), lost); this.noteChange(held, inventory.cursor); }
         }
 
         if (lost.size > 0) {

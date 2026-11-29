@@ -175,7 +175,19 @@ export function forestWalk(game) {
     }
 
     if (!FOREST_BIOMES.has(key)) {
+        // W wodzie: pamiętamy, gdzie gracz do niej wszedł - droga przez
+        // rzekę albo jezioro nie liczy się do puszczy (1.51.2; do 1.51.1
+        // przepłynięcie długiego jeziora zaliczało osiągnięcie).
+        const walk = game.achievementForest;
+        if (walk && !walk.water) walk.water = { x: player.pos.x, z: player.pos.z };
         return 0;
+    }
+
+    if (game.achievementForest?.water) {
+        const walk = game.achievementForest;
+        walk.x += player.pos.x - walk.water.x;
+        walk.z += player.pos.z - walk.water.z;
+        delete walk.water;
     }
 
     if (!game.achievementForest) {

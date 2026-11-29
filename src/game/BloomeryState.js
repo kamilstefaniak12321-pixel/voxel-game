@@ -50,7 +50,8 @@ export function bloomeryDrops(bloomery) {
     return drops;
 }
 
-// Podpis (gra ze znajomymi): bez postępu wytopu - liczy go gospodarz.
+// Podpis (gra ze znajomymi): wsad, etap i postęp wytopu (liczy go gospodarz).
 export function bloomerySign(bloomery) {
-    return `${bloomery.coal}:${bloomery.ore ? 1 : 0}:${bloomery.phase}`;
+    // (Od 1.51.2 z postępem co dziesiątą część - gość widział 0% do końca.)
+    return `${bloomery.coal}:${bloomery.ore ? 1 : 0}:${bloomery.phase}${bloomery.phase === 'burning' ? Math.floor(Math.min(0.99, bloomery.time / BLOOM_SECONDS) * 10) : ''}`;
 }

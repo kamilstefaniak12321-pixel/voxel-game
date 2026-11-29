@@ -30,7 +30,7 @@ import { TREE_CATALOG } from '../blocks/treeCatalog.js';
 import { GIFTS, DAY_SECONDS, giftOf, giftKey, flowPerSecond, seasonFlow, flowSeasonsText, tapsAllowed } from '../blocks/treeGifts.js';
 import { CUPS } from '../items/clay.js';
 import { getTool } from '../items/ItemRegistry.js';
-import { scanTree } from './TreeScan.js';
+import { scanTree, treeKind } from './TreeScan.js';
 
 export const TAP_STEP_SECONDS = 1;
 // Dłuższy krok liczy się bez pory doby (przespana noc, nadrabianie czasu).
@@ -84,6 +84,28 @@ export const readyCount = (tap) => (giftOf(tap.species)?.vessel ? (tap.cup && ta
 // Podpis do gry ze znajomymi: ilość co ćwierć, kubek, zabliźnienie.
 export const tapSign = (tap) => `${tap.face}:${Math.round(tap.amount * 4)}:${tap.cup ?? ''}:${isHealed(tap) ? 1 : 0}`;
 
+// Pień wokół (x, y, z): kłody gatunku `species` stykające się bokami,
+// w pasie kilku bloków w górę i w dół. Zwraca narożnik (najmniejsze x,
+// potem z - ten sam, z którejkolwiek strony pnia się zacznie) i grubość.
+const BODY_LIMIT = 3000, BODY_BAND = 6;
+export function trunkBody(world, x, y, z, species) {
+    const cells = [{ x, y, z }], seen = new Set([`${x},${y},${z}`]);
+    let corner = { x, z }, layer = 0;
+    for (let head = 0; head < cells.length && cells.length < BODY_LIMIT; head++) {
+        const cell = cells[head];
+        if (cell.x < corner.x || (cell.x === corner.x && cell.z < corner.z)) corner = { x: cell.x, z: cell.z };
+        if (cell.y === y) layer++;
+        for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]]) {
+            const nx = cell.x + dx, ny = cell.y + dy, nz = cell.z + dz, key = `${nx},${ny},${nz}`;
+            if (seen.has(key) || Math.abs(ny - y) > BODY_BAND) continue;
+            const kind = treeKind(world.getBlockId(nx, ny, nz));
+            if (!kind?.log || kind.tree !== species) continue;
+            seen.add(key); cells.push({ x: nx, y: ny, z: nz });
+        }
+    }
+    return { corner, width: Math.max(1, Math.round(Math.sqrt(layer))), cells: cells.length };
+}
+
 export class TreeTaps {
 
     constructor(game, saved = []) {
@@ -124,9 +146,13 @@ export class TreeTaps {
         if (!scan?.living || scan.prop || !(scan.blocked || scan.trunk)) {
             return { ok: false, reason: 'To nie pień żywego drzewa - z takiego nic nie pocieknie' };
         }
-        const width = scan.blocked ? 1 : scan.width;
+        // Przekrój pnia. Drzewa, których się nie ścina (baobab), nie mają go
+        // w wyniku przeszukania - liczymy sami (do 1.51.1 każdy blok baobabu
+        // był osobnym "drzewem": limit nacięć nie działał).
+        const body = scan.cut.length ? null : trunkBody(world, x, y, z, species);
+        const width = body ? body.width : scan.blocked ? 1 : scan.width;
         // Nazwa drzewa: narożnik przekroju pnia (ten sam na każdej wysokości).
-        const first = scan.cut.length ? scan.cut.reduce((best, cell) => (cell.x < best.x || (cell.x === best.x && cell.z < best.z) ? cell : best), scan.cut[0]) : { x, z };
+        const first = body ? body.corner : scan.cut.reduce((best, cell) => (cell.x < best.x || (cell.x === best.x && cell.z < best.z) ? cell : best), scan.cut[0]);
         const tree = `${first.x},${first.z}`;
         if (this.countOn(tree) >= tapsAllowed(width)) return { ok: false, reason: 'To drzewo ma już dość nacięć - więcej soku z niego nie będzie' };
         return { ok: true, species, tree, width };

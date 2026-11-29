@@ -181,7 +181,8 @@ export class Campfires {
         }
         if (isIngredient(type)) {
             if (canAddIngredient(pot, type)) {
-                addIngredient(pot, type); this.consume();
+                const held = inventory.selectedItem;
+                addIngredient(pot, type, held?.type === type && Number.isFinite(held.fresh) ? held.fresh : null); this.consume();
                 game.sounds?.play('pot_drop');
                 say(potDescription(pot, fire.phase === 'burning', getItemLabel));
             } else say(pot.dish ? 'Potrawa jest gotowa - nabierz ją glinianą miską.' : pot.empty ? 'Garnek jest pusty - zdejmij go i nabierz wody.' : 'Garnek jest pełny.');
@@ -192,7 +193,7 @@ export class Campfires {
             if (pot.dish) { say(`W garnku jest jeszcze ${DISHES[pot.dish].label.toLowerCase()} - nabierz glinianą miską.`); return true; }
             const drops = potDrops(pot);
             if (!inventory.canAddAll(drops)) { say('Ekwipunek pełny'); return true; }
-            for (const drop of drops) inventory.add(drop.type, drop.count);
+            for (const drop of drops) inventory.addItem({ ...drop });
             fire.pot = null; this.version++;
             game.playBlockSound('break', 'clay', fire);
             say('Garnek zdjęty z ogniska');

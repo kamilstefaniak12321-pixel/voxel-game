@@ -22,11 +22,22 @@ export function newPot() {
 export function restorePot(value) {
     if (!value || typeof value !== 'object') return null;
     const pot = newPot();
-    pot.items = (Array.isArray(value.items) ? value.items : []).filter(isIngredient).slice(0, POT_CAPACITY);
+    const items = Array.isArray(value.items) ? value.items : [], fresh = Array.isArray(value.fresh) ? value.fresh : [];
+    pot.items = [];
+    // Świeżość wrzuconych składników (1.51.2): wracają z garnka takie,
+    // jakie wpadły (do 1.51.1 zdjęcie garnka odświeżało jedzenie do 100%).
+    const kept = [];
+    items.forEach((type, index) => {
+        if (!isIngredient(type) || pot.items.length >= POT_CAPACITY) return;
+        pot.items.push(type);
+        kept.push(Number.isFinite(fresh[index]) ? Math.max(0, Math.min(1, fresh[index])) : null);
+    });
+    if (kept.some((value) => value !== null)) pot.fresh = kept;
     if (Object.hasOwn(DISHES, value.dish ?? '') && Number.isInteger(value.portions) && value.portions >= 1) {
         pot.dish = value.dish;
         pot.portions = Math.min(POT_CAPACITY, value.portions);
         pot.items = [];
+        delete pot.fresh;
         pot.progress = 1;
     } else {
         pot.progress = pot.items.length >= POT_MINIMUM ? Math.max(0, Math.min(1, Number(value.progress) || 0)) : 0;
@@ -41,9 +52,14 @@ export function canAddIngredient(pot, type) {
 }
 
 // Wrzuca składnik; gotowanie zaczyna się od nowa.
-export function addIngredient(pot, type) {
+// fresh - świeżość wrzucanej rzeczy (0-1) albo nic (świeża / nie psuje się).
+export function addIngredient(pot, type, fresh = null) {
     if (!canAddIngredient(pot, type)) return false;
     pot.items.push(type);
+    if (Number.isFinite(fresh) || pot.fresh) {
+        pot.fresh ??= pot.items.slice(0, -1).map(() => null);
+        pot.fresh[pot.items.length - 1] = Number.isFinite(fresh) ? Math.max(0, Math.min(1, fresh)) : null;
+    }
     pot.progress = 0;
     return true;
 }
@@ -62,6 +78,7 @@ export function cookPot(pot, dt) {
     pot.dish = dishFor(pot.items);
     pot.portions = pot.items.length;
     pot.items = [];
+    delete pot.fresh;
     return pot.dish;
 }
 
@@ -83,9 +100,15 @@ export function takePortion(pot) {
 // dlatego Campfires nie pozwala zdjąć garnka z porcjami.
 export function potDrops(pot) {
     if (!pot) return [];
-    const counts = new Map([[pot.empty || pot.dish ? POT : POT_WATER, 1]]);
-    for (const type of pot.items) counts.set(type, (counts.get(type) ?? 0) + 1);
-    return [...counts].map(([type, count]) => ({ type, count }));
+    const drops = [{ type: pot.empty || pot.dish ? POT : POT_WATER, count: 1 }];
+    // Składniki tego samego rodzaju i tej samej świeżości - jeden stos.
+    pot.items.forEach((type, index) => {
+        const fresh = pot.fresh?.[index] ?? null;
+        const same = drops.find((drop, at) => at > 0 && drop.type === type && (drop.fresh ?? null) === fresh);
+        if (same) same.count++;
+        else drops.push(fresh === null ? { type, count: 1 } : { type, count: 1, fresh });
+    });
+    return drops;
 }
 
 // Opis słowami (podpowiedź nad ogniskiem).

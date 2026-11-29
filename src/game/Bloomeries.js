@@ -15,7 +15,7 @@
 
 import { newBloomery, restoreBloomery, bloomeryProblem, bloomeryDrops } from './BloomeryState.js';
 import { BLOOMERY, BLOOMERY_LIT, BLOOM_COAL, BLOOM_SECONDS, BLOOM_HEAT, LIGHT_SECONDS, COAL, ORE, INGOT } from '../items/metal.js';
-import { getBlockId } from '../blocks/BlockRegistry.js';
+import { getBlockId, getBlockTypeById } from '../blocks/BlockRegistry.js';
 import { fuelWood } from './CampfireState.js';
 
 const keyOf = ({ x, y, z }) => `${x},${y},${z}`;
@@ -62,6 +62,98 @@ export class Bloomeries {
             (ready ? ' - rozpal starterem ognia (trzymaj PPM)' : '');
     }
 
+    // ---- Rdzeń: zmiany stanu, te same dla gracza u siebie i dla prośby gościa ----
+
+    // Dokłada do `n` kawałków węgla; zwraca, ile weszło.
+    addCoal(bloomery, n = 1) {
+        if (bloomery.phase !== 'idle') return 0;
+        const added = Math.max(0, Math.min(Math.floor(n), BLOOM_COAL - bloomery.coal));
+        if (added > 0) { bloomery.coal += added; this.version++; }
+        return added;
+    }
+    // Wkłada meteoryt; zwraca 1 albo 0.
+    addOre(bloomery) {
+        if (bloomery.phase !== 'idle' || bloomery.ore) return 0;
+        bloomery.ore = true; this.version++;
+        return 1;
+    }
+    // Wyjmuje to, co da się wyjąć: kęs, potem meteoryt, potem węgiel.
+    // Zwraca stos { type, count } albo null.
+    takeOut(bloomery) {
+        if (bloomery.phase === 'burning') return null;
+        let stack = null;
+        if (bloomery.phase === 'done') { bloomery.phase = 'idle'; bloomery.time = 0; stack = { type: INGOT, count: 1 }; }
+        else if (bloomery.ore) { bloomery.ore = false; stack = { type: ORE, count: 1 }; }
+        else if (bloomery.coal > 0) { stack = { type: COAL, count: bloomery.coal }; bloomery.coal = 0; }
+        if (stack) this.version++;
+        return stack;
+    }
+    // Wkłada z powrotem to, co nie zmieściło się w ekwipunku.
+    putBack(bloomery, stack) {
+        if (stack.type === INGOT) bloomery.phase = 'done';
+        else if (stack.type === ORE) bloomery.ore = true;
+        else bloomery.coal = Math.min(BLOOM_COAL, bloomery.coal + stack.count);
+        this.version++;
+    }
+
+    // Prośba gościa (Game.stationRequest): gospodarz zmienia stan i mówi,
+    // ile weszło albo co wyjęto. Dwóch graczy naraz nie dostanie tego samego.
+    serve(position, op, n = 1) {
+        const world = this.game.world;
+        if (!isBloomery(getBlockTypeById(world.getBlockId(position.x, position.y, position.z)))) return { ok: false };
+        const bloomery = this.at(position);
+        if (op === 'coal') return { ok: true, used: this.addCoal(bloomery, n) };
+        if (op === 'ore') return { ok: true, used: this.addOre(bloomery) };
+        if (op === 'take') { const stack = this.takeOut(bloomery); return { ok: true, items: stack ? [stack] : [] }; }
+        return { ok: false };
+    }
+
+    // Gracz dostał kęs / wsad z dymarki.
+    tookOut(stack) {
+        if (stack.type !== INGOT) return;
+        this.notice('Kęs metalu meteorytowego - starczy na jedno narzędzie: siekierę, kilof, łopatę albo nóż');
+        this.game.achieve?.('ingotTaken', {});
+    }
+
+    // U gościa: wkład i odbiór załatwia gospodarz (bez tego dwóch graczy
+    // odbierało ten sam kęs, a z dwóch wkładów zostawał jeden).
+    interactRemote(bloomery, type, crouching) {
+        const game = this.game, inventory = game.inventory, adventure = game.mode === 'adventure';
+        if (this.waiting) return true;
+        const ask = (op, n, done) => {
+            this.waiting = true;
+            game.net.station({ k: 'bloomery', x: bloomery.x, y: bloomery.y, z: bloomery.z, op, n }, (result) => { this.waiting = false; done(result ?? { ok: false }); });
+        };
+        if (type === COAL || type === ORE) {
+            const have = adventure ? inventory.count(type) : BLOOM_COAL;
+            const n = type === ORE ? 1 : Math.max(1, Math.min(BLOOM_COAL, crouching ? have : 1));
+            ask(type === ORE ? 'ore' : 'coal', n, (result) => {
+                const used = Math.max(0, Math.min(n, Math.floor(Number(result.used)) || 0));
+                if (used === 0) { this.notice(type === ORE ? 'Meteoryt nie wszedł - w dymarce już jest albo właśnie płonie' : 'Węgiel nie wszedł - dymarka jest pełna albo właśnie płonie'); return; }
+                if (adventure) inventory.remove(type, used);
+                game.playBlockSound?.('place', type === ORE ? 'stone' : 'gravel', bloomery);
+                this.notice(type === ORE ? 'Meteoryt włożony do dymarki' : `Węgiel dołożony do dymarki: ${used}`);
+            });
+            return true;
+        }
+        if (!type) {
+            ask('take', 1, (result) => {
+                const items = Array.isArray(result.items) ? result.items : [];
+                if (items.length === 0) { this.notice(this.description(bloomery)); return; }
+                for (const stack of items) {
+                    if (![INGOT, ORE, COAL].includes(stack?.type) || !(stack.count >= 1)) continue;
+                    const left = inventory.addItem({ type: stack.type, count: Math.min(BLOOM_COAL, Math.floor(stack.count)) });
+                    // Nie zmieściło się: leży u stóp.
+                    if (left > 0) game.drops?.spawn(stack.type, left, { x: game.player.pos.x, y: game.player.pos.y + 1, z: game.player.pos.z }, { x: 0, y: 1, z: 0 });
+                    game.playBlockSound?.('break', 'stone', bloomery);
+                    this.tookOut(stack);
+                }
+            });
+            return true;
+        }
+        return null;
+    }
+
     interact(hit, type, crouching = false) {
         const game = this.game;
         if (!hit?.hit || !isBloomery(hit.block.type)) return false;
@@ -70,45 +162,35 @@ export class Bloomeries {
 
         if (bloomery.phase === 'burning') { this.notice(this.description(bloomery)); return true; }
         if (type === STARTER) return true;
-        if (type === COAL && bloomery.phase === 'idle') {
+        if (game.net?.isClient) {
+            const handled = this.interactRemote(bloomery, type, crouching);
+            if (handled !== null) return handled;
+        }
+        else if (type === COAL && bloomery.phase === 'idle') {
             const room = BLOOM_COAL - bloomery.coal;
             if (room <= 0) { this.notice(`Węgla jest dość (${BLOOM_COAL}). ${bloomeryProblem(bloomery) ?? 'Rozpal starterem ognia (trzymaj PPM)'}`); return true; }
             const have = adventure ? inventory.selectedItem?.count ?? 0 : room;
-            const added = Math.max(0, Math.min(room, crouching ? have : 1));
+            const added = this.addCoal(bloomery, crouching ? have : 1);
             if (added === 0) return true;
             if (adventure) inventory.take(inventory.selected, added);
-            bloomery.coal += added;
-            this.version++;
             game.playBlockSound?.('place', 'gravel', bloomery);
             this.notice(this.description(bloomery));
             return true;
         }
-        if (type === ORE && bloomery.phase === 'idle') {
-            if (bloomery.ore) { this.notice('W dymarce już leży meteoryt - na jeden wytop idzie jeden'); return true; }
+        else if (type === ORE && bloomery.phase === 'idle') {
+            if (!this.addOre(bloomery)) { this.notice('W dymarce już leży meteoryt - na jeden wytop idzie jeden'); return true; }
             if (adventure) inventory.take(inventory.selected, 1);
-            bloomery.ore = true;
-            this.version++;
             game.playBlockSound?.('place', 'stone', bloomery);
             this.notice(this.description(bloomery));
             return true;
         }
-        if (!type) {
-            const give = (stack) => {
-                if (inventory.addItem({ ...stack }) > 0) { this.notice('Ekwipunek pełny'); return false; }
-                return true;
-            };
-            if (bloomery.phase === 'done') {
-                if (!give({ type: INGOT, count: 1 })) return true;
-                bloomery.phase = 'idle'; bloomery.time = 0;
-                this.version++;
-                game.playBlockSound?.('break', 'stone', bloomery);
-                this.notice('Kęs metalu meteorytowego - starczy na jedno narzędzie: siekierę, kilof, łopatę albo nóż');
-                game.achieve?.('ingotTaken', {});
-            }
-            // Pusta ręka: wyjmuje to, co włożono (najpierw meteoryt).
-            else if (bloomery.ore) { if (give({ type: ORE, count: 1 })) { bloomery.ore = false; this.version++; this.notice(this.description(bloomery)); } }
-            else if (bloomery.coal > 0) { if (give({ type: COAL, count: bloomery.coal })) { bloomery.coal = 0; this.version++; this.notice(this.description(bloomery)); } }
-            else this.notice('Pusta dymarka: włóż meteoryt i 8 kawałków węgla drzewnego, rozpal starterem ognia');
+        else if (!type) {
+            const stack = this.takeOut(bloomery);
+            if (!stack) { this.notice('Pusta dymarka: włóż meteoryt i 8 kawałków węgla drzewnego, rozpal starterem ognia'); return true; }
+            if (inventory.addItem({ ...stack }) > 0) { this.putBack(bloomery, stack); this.notice('Ekwipunek pełny'); return true; }
+            game.playBlockSound?.('break', 'stone', bloomery);
+            if (stack.type === INGOT) this.tookOut(stack);
+            else this.notice(this.description(bloomery));
             return true;
         }
         // Z kucnięciem i blokiem w ręce - blok staje obok (jak przy skrzyni).

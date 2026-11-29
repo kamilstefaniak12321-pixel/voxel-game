@@ -326,9 +326,19 @@ check(read('src/menu/menuScene.js').includes("terrain: 'realistic'"), 'Tło menu
 
     check(!walk(-20) && game.achievementForest == null, 'Na łące: bez liczenia');
     check(!walk(4) && game.achievementForest.x === 4, 'Wejście do lasu zapamiętane');
-    check(!walk(204) && game.achievementForest.x === 4, 'Rzeka w lesie nie przerywa');
-    check(!walk(4 + DEEP_FOREST - 1), 'Tuż przed celem - jeszcze nie');
-    check(walk(4 + DEEP_FOREST), `${DEEP_FOREST} bloków w głąb lasu - Puszcza`);
+    check(!walk(199) && !walk(200) && !walk(204) && game.achievementForest.x === 4 && game.achievementForest.water.x === 200, 'Rzeka w lesie nie przerywa - pamięta, gdzie gracz wszedł do wody');
+    // Droga w wodzie się nie liczy (1.51.2): 8 bloków rzeki trzeba dołożyć.
+    check(!walk(207) && !walk(208) && game.achievementForest.x === 12 && !game.achievementForest.water, 'Po wyjściu z rzeki początek przesuwa się o jej szerokość');
+    check(!walk(4 + DEEP_FOREST) && !walk(12 + DEEP_FOREST - 1), 'Tuż przed celem - jeszcze nie (rzeka się nie liczy)');
+    check(walk(12 + DEEP_FOREST), `${DEEP_FOREST} bloków w głąb lasu - Puszcza`);
+    {
+        // Długie jezioro: 410 bloków wody między dwoma brzegami lasu nie zalicza.
+        const lakeAt = (x) => x < 0 ? 'meadow' : x >= 1 && x < 411 ? 'lake' : 'deciduous';
+        const lake = { world: { generator: { biomeAt: () => 'x' }, biomeAt: lakeAt }, player: { pos: { x: 0, y: 80, z: 0 }, flying: false } };
+        let done = false;
+        for (let x = 0; x <= 412; x++) { lake.player.pos.x = x; lake.achievementBiome = null; done ||= puszcza.check(lake) === true; }
+        check(!done && lake.achievementForest.x > 400, 'Przepłynięcie jeziora nie zalicza Puszczy');
+    }
     check(!walk(-5) && game.achievementForest === null, 'Wyjście na łąkę zeruje');
     check(!walk(10) && !walk(10, 399) && walk(10, DEEP_FOREST + 1), 'Liczy się odległość w linii prostej, w każdą stronę');
     walk(-5);
@@ -354,7 +364,7 @@ check(read('src/menu/menuScene.js').includes("terrain: 'realistic'"), 'Tło menu
 // inne biomy niż gospodarz, więc protokół się zmienia.
 {
     const { PROTOCOL_VERSION } = await import('../src/net/protocol.js');
-    equal(PROTOCOL_VERSION, 3, 'Protokół 3: gra 1.46 i 1.47 nie zagrają razem (inny teren 346)');
+    equal(PROTOCOL_VERSION, 4, 'Protokół 4 (1.51.2: wspólne stacje); 3 było od 1.47.0 (inny teren 346)');
 }
 
 

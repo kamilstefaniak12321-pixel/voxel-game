@@ -121,12 +121,16 @@ export function iconKeyOf(item) {
 // kilka pikseli ostrza, pęknięta ma jeszcze ciemną rysę przez głowicę.
 // Głowica to szare piksele, których nie ma trzonek (jak w
 // rendering/StoneToolTextures.js) - dla metalu też chłodne.
-export function wornIconPixels(source, size, stage) {
+// mask - piksele ikonki ZWYKŁEJ kamiennej siekiery (ta sama sylwetka,
+// szara głowica): po niej widać, gdzie jest głowica, także gdy skała jest
+// ciepła w barwie (piaskowiec - do 1.51.1 jego ikonki się nie różniły).
+export function wornIconPixels(source, size, stage, mask = source) {
     const result = new Uint8ClampedArray(source);
-    const head = [];
+    const head = [], strict = mask !== source;
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-        const i = (y * size + x) * 4, r = source[i], g = source[i + 1], b = source[i + 2];
-        if (!source[i + 3] || r > g + 12 || g > b + 12) continue;
+        const i = (y * size + x) * 4, r = mask[i], g = mask[i + 1], b = mask[i + 2];
+        if (!mask[i + 3] || !source[i + 3]) continue;
+        if (strict ? (r > g + 3 || g > b + 3 || Math.max(r, g, b) - Math.min(r, g, b) > 18) : (r > g + 12 || g > b + 12)) continue;
         head.push([x, y]);
     }
     if (head.length < 6) return result;

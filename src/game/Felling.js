@@ -238,6 +238,8 @@ export class Felling {
 
         // Nacięcia w pniaku (1.41.0): ścięte drzewo niczego już nie daje.
         if (scan.trunk) game.treeTaps?.felled([...scan.cut, ...scan.stump]);
+        // Po pożarze (1.51.2): ściętemu drzewu liście już nie odrosną.
+        if (scan.trunk) game.wildfire?.treeFelled([...scan.cut, ...scan.stump]);
 
         if (scan.trunk) {
             // Plan ułożenia liczymy PRZED usunięciem bloków: korona własnego

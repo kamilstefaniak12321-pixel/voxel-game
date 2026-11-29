@@ -520,9 +520,17 @@ async function drawBlockIcons() {
         const pen = small.getContext('2d', { willReadFrequently: true });
         pen.drawImage(atlas, tile.x * T, tile.y * T, T, T, 0, 0, T, T);
         const source = pen.getImageData(0, 0, T, T);
+        // Sylwetka głowicy: z ikonki zwykłej kamiennej siekiery.
+        const plain = ATLAS_TILES[item.tool];
+        let mask = source;
+        if (plain && plain !== tile) {
+            pen.clearRect(0, 0, T, T);
+            pen.drawImage(atlas, plain.x * T, plain.y * T, T, T, 0, 0, T, T);
+            mask = pen.getImageData(0, 0, T, T);
+        }
         for (const stage of WORN_STAGES) {
             const worn = pen.createImageData(T, T);
-            worn.data.set(wornIconPixels(source.data, T, stage));
+            worn.data.set(wornIconPixels(source.data, T, stage, mask.data));
             pen.putImageData(worn, 0, 0);
             const canvas = document.createElement('canvas');
             canvas.width = canvas.height = ICON_SIZE;

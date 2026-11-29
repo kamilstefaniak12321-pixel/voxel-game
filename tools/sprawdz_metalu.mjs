@@ -177,7 +177,7 @@ const kiln = (logs = 16, wood = 'oak', items = [makeItem('fire_starter', 1)], op
     check(!t.pile.kiln && /Podpalanie mielerza: \d+%/.test(t.notices.at(-1)), 'Trzymanie: postęp');
     t.hold(1);
     check(t.pile.kiln && t.pile.kiln.time < 1 && /Mielerz się tli - za 4 minuty/.test(t.notices.at(-1)) && t.events('kilnLit')[0].logs === 16, 'Po 3 sekundach mielerz się tli');
-    check(pileSign(t.pile).endsWith(':kiln'), 'Podpis stosu mówi o tleniu (obraz, sieć)');
+    check(pileSign(t.pile).endsWith(':kiln0'), 'Podpis stosu mówi o tleniu i postępie (obraz, sieć)');
     // Tlącego się nie rusza.
     t.inventory.selected = 1;
     check(t.piles.interact(t.hit, null) === true && t.pile.logs.length === 16 && /Mielerz tli się: 0%, jeszcze ok. 4 min - nie odkrywaj/.test(t.notices.at(-1)), `Pusta ręka: opis, polana zostają (${t.notices.at(-1)})`);
@@ -434,6 +434,155 @@ const smelter = (items, options) => {
     const icons = read('src/ui/BlockIcons.js'), hotbar = read('src/ui/Hotbar.js'), inventory = read('src/ui/InventoryScreen.js');
     check(icons.includes('wornIconKey(type, stage)') && hotbar.includes('this.icons.get(iconKeyOf(items[i]))') && inventory.includes('this.icons.get(iconKeyOf(item))'), 'Ikony zużycia: budowane i używane na pasku i w ekwipunku');
     check(read('CHANGELOG.md').includes('## 1.51.1'), 'Historia zmian');
+}
+
+// ------------------------------------------------------------
+// 8. Poprawki po audycie 1.51.1 (wersja 1.51.2).
+// ------------------------------------------------------------
+{
+    // 06. Bok okrycia w niewczytanym kawałku świata: mielerz czeka, nie płonie.
+    const t = kiln(); cover(t.blocks);
+    check(t.piles.lightKiln(t.pile) === null, 'Zapalony');
+    t.wait(30);
+    const loaded = t.world.getChunk;
+    t.world.getChunk = (cx, cz) => (cx === -1 ? null : loaded(cx, cz));
+    t.world.getBlockId = ((real) => (x, y, z) => (x < 0 ? 0 : real(x, y, z)))(t.world.getBlockId);
+    check(kilnCover(t.world, t.pile).unknown === true, 'Okrycie: bok w niewczytanym kawałku świata - nie wiadomo');
+    const before = { ...t.pile.kiln };
+    t.wait(121);
+    equal([t.pile.kiln?.time, t.pile.kiln?.open, t.pile.logs.length], [before.time, 0, 16], 'Przez 121 s bez boku w pamięci mielerz czeka - nic nie ginie');
+    t.piles.advance(600);
+    check(t.pile.kiln && t.pile.logs.length === 16, 'Także sen go nie spala');
+    t.world.getChunk = loaded;
+    t.blocks.set('-1,60,0', dirt);
+    t.world.getBlockId = (x, y, z) => t.blocks.get(`${x},${y},${z}`) ?? (y < 60 ? grass : 0);
+    t.wait(215);
+    check(!t.pile.kiln && t.pile.coal === 11, `Po powrocie terenu dopala się i daje pełny uzysk (${t.pile.coal})`);
+}
+{
+    // 08. Okrywa tylko pełna, nieprzezroczysta bryła.
+    const { BLOCK_TYPES, isOpaqueId } = await import('../src/blocks/BlockRegistry.js');
+    const soft = Object.keys(BLOCK_TYPES).filter((type) => { const id = getBlockId(type), d = getBlockDefinition(type); return id && isSolidId(id) && (!isOpaqueId(id) || d.model || d.flat); });
+    check(soft.length > 20, `Jest co sprawdzać (${soft.length} bloków, które nie są pełną bryłą)`);
+    const { coverBlock } = await import('../src/game/Woodpiles.js');
+    const leaky = soft.filter((type) => coverBlock(type));
+    equal(leaky.slice(0, 5), [], 'Żaden niepełny albo przezroczysty blok nie okrywa mielerza');
+    const t = kiln();
+    t.blocks.set('0,61,0', dirt); t.blocks.set('1,60,0', dirt); t.blocks.set('-1,60,0', dirt);
+    for (const type of soft.filter((name) => /leaves|mat|bed/.test(name)).slice(0, 6)) {
+        t.blocks.set('0,60,-1', getBlockId(type));
+        check(!kilnCover(t.world, t.pile).ok, `Trzeci bok z ${type} nie okrywa`);
+    }
+    t.blocks.set('0,60,-1', dirt);
+    check(kilnCover(t.world, t.pile).ok, 'Ziemia okrywa');
+}
+{
+    // 09. Osiągnięcie także wtedy, gdy gracz odszedł.
+    const t = kiln(); cover(t.blocks);
+    t.piles.lightKiln(t.pile);
+    t.game.player.pos = { x: 25.5, y: 60, z: 0.5 };
+    const told = t.notices.length;
+    t.wait(245);
+    check(t.pile.coal === 11 && t.notices.length === told && t.events('charcoalKiln').length === 1 && t.events('charcoalKiln')[0].coal === 11, 'Wypał 25 bloków od gracza: bez napisu, ale z osiągnięciem');
+    // 10. Tlący się stos: blok okrycia w ręce staje, inne rzeczy pokazują opis.
+    const b = kiln(16, 'oak', [makeItem('dirt', 4), makeItem('stick', 1)]); cover(b.blocks);
+    b.piles.lightKiln(b.pile);
+    b.blocks.delete('1,60,0');
+    b.inventory.selected = 0;
+    const seen = b.notices.length;
+    check(b.piles.interact(b.hit, 'dirt', false) === false && b.piles.interact(b.hit, 'dirt', true) === false && b.notices.length === seen, 'Ziemią w tlący się stos: klik idzie do stawiania bloku');
+    b.inventory.selected = 1;
+    check(b.piles.interact(b.hit, 'stick', false) === true && /ODKRYTY/.test(b.notices.at(-1)), 'Patykiem: opis z ostrzeżeniem');
+    // 04. Postęp w podpisie - gość widzi, ile zostało.
+    const p = kiln(); cover(p.blocks); p.piles.lightKiln(p.pile);
+    const signs = new Set([pileSign(p.pile)]);
+    for (let k = 0; k < 8; k++) { p.wait(30, 1); if (p.pile.kiln) signs.add(pileSign(p.pile)); }
+    check(signs.size >= 8 && [...signs].every((sign) => /:kiln\d$/.test(sign)), `Podpis mielerza zmienia się z postępem (${signs.size} razy)`);
+    equal([B.bloomerySign({ coal: 8, ore: true, phase: 'burning', time: 0 }), B.bloomerySign({ coal: 8, ore: true, phase: 'burning', time: 120 }), B.bloomerySign({ coal: 8, ore: true, phase: 'burning', time: 9999 })],
+        ['8:1:burning0', '8:1:burning6', '8:1:burning9'], 'Podpis dymarki niesie postęp wytopu');
+    const copy = B.restoreBloomery(JSON.parse(JSON.stringify({ x: 0, y: 60, z: 0, coal: 8, ore: true, phase: 'burning', time: 120 })));
+    const guestView = smelter([]); guestView.bloomeries.bloomeries.set('0,60,0', copy);
+    check(/wytop 66%, jeszcze ok\. 1 min/.test(guestView.bloomeries.description(copy)), `Gość po 2 minutach widzi 66% (${guestView.bloomeries.description(copy)})`);
+}
+{
+    // 02 i 03. Wspólna dymarka: wkład i odbiór załatwia gospodarz.
+    const host = smelter([]);
+    const station = (request, done) => done(request.k === 'bloomery' ? host.bloomeries.serve(request, request.op, request.n) : { ok: false });
+    const guest = (items) => {
+        const g = smelter(items);
+        g.game.net = { isClient: true, station };
+        g.mirror = () => { const real = host.bloomery(); g.bloomeries.bloomeries.set('0,60,0', B.restoreBloomery(JSON.parse(JSON.stringify(real)))); };
+        return g;
+    };
+    host.bloomeries.at({ x: 0, y: 60, z: 0 });
+    const ola = guest([makeItem('charcoal', 1)]), jan = guest([makeItem('charcoal', 1)]);
+    ola.mirror(); jan.mirror();
+    // Obaj dokładają po jednym węglu, zanim przyjdzie następna synchronizacja.
+    check(ola.click(0) && jan.click(0), 'Dwóch gości dokłada węgiel naraz');
+    equal([host.bloomery().coal, ola.inventory.count('charcoal'), jan.inventory.count('charcoal')], [2, 0, 0], 'Dymarka ma dwa kawałki, każdy wydał po jednym');
+    // Prawie pełna: z dwóch wkładów wchodzi jeden, drugi gracz nic nie traci.
+    host.bloomery().coal = 7;
+    const a = guest([makeItem('charcoal', 3)]), b = guest([makeItem('charcoal', 3)]);
+    a.mirror(); b.mirror();
+    a.click(0, true); b.click(0, true);
+    equal([host.bloomery().coal, a.inventory.count('charcoal') + b.inventory.count('charcoal')], [8, 5], 'Niemal pełna dymarka: przyjęty jeden kawałek, tylko on ubył');
+    check(/nie wszedł/.test(b.notices.at(-1)), 'Drugi gracz dostaje napis, że węgiel nie wszedł');
+    // Jeden wytop - jeden kęs, choć obaj sięgają naraz.
+    host.bloomeries.light(host.bloomery(), true); host.bloomeries.finish(host.bloomery());
+    const c = guest([]), d = guest([]);
+    c.mirror(); d.mirror();
+    check(c.bloomery().phase === 'done' && d.bloomery().phase === 'done', 'Obaj widzą gotowy kęs');
+    c.click(3); d.click(3);
+    equal([c.inventory.count('meteoric_iron') + d.inventory.count('meteoric_iron'), host.bloomery().phase], [1, 'idle'], 'Dwóch gości sięga naraz: jeden kęs łącznie');
+    equal([c.events('ingotTaken').length, d.events('ingotTaken').length], [1, 0], 'Osiągnięcie dostaje ten, kto dostał kęs');
+    // Gospodarz i gość naraz.
+    host.bloomeries.light(host.bloomery(), true); host.bloomeries.finish(host.bloomery());
+    const e = guest([]); e.mirror();
+    host.inventory.selected = 5;
+    host.bloomeries.interact(host.hit(), null);
+    e.click(3);
+    equal([host.inventory.count('meteoric_iron'), e.inventory.count('meteoric_iron')], [1, 0], 'Gospodarz wziął pierwszy - gość nie dostaje drugiego');
+    // Złe prośby.
+    equal([host.bloomeries.serve({ x: 9, y: 60, z: 9 }, 'take', 1), host.bloomeries.serve({ x: 0, y: 60, z: 0 }, 'bzdura', 1)], [{ ok: false }, { ok: false }], 'Prośba o nieistniejącą stację albo nieznana - odmowa');
+    host.bloomeries.light(host.bloomery(), true);
+    equal([host.bloomeries.serve({ x: 0, y: 60, z: 0 }, 'take', 1), host.bloomeries.serve({ x: 0, y: 60, z: 0 }, 'coal', 3)], [{ ok: true, items: [] }, { ok: true, used: 0 }], 'Z płonącej nic się nie wyjmie i nic do niej nie wejdzie');
+    // Rozłączenie w trakcie: nic nie ginie.
+    const lone = smelter([makeItem('charcoal', 2)]);
+    lone.game.net = { isClient: true, station: (request, done) => done({ ok: false }) };
+    lone.click(0);
+    check(lone.inventory.count('charcoal') === 2, 'Bez odpowiedzi gospodarza węgiel zostaje w ręce');
+}
+{
+    // 02. Węgiel z mielerza: partia 11 to łącznie 11, choć dwóch gości bierze naraz.
+    const host = kiln(); cover(host.blocks);
+    host.piles.lightKiln(host.pile); host.piles.advance(M.KILN_SECONDS);
+    check(host.pile.coal === 11, 'Wypalone 11');
+    const guest = () => {
+        const g = kiln(0, 'oak', []);
+        g.pile.coal = host.pile.coal;
+        g.game.net = { isClient: true, station: (request, done) => done(host.piles.serve(request, request.op, request.n)) };
+        return g;
+    };
+    const ola = guest(), jan = guest();
+    ola.inventory.selected = 4; jan.inventory.selected = 4;
+    check(ola.piles.interact(ola.hit, null, true) && jan.piles.interact(jan.hit, null, true), 'Obaj kucają i biorą wszystko');
+    equal([ola.inventory.count('charcoal'), jan.inventory.count('charcoal'), host.pile.coal], [11, 0, undefined], 'Łącznie 11 kawałków, nie 22');
+    check(/ktoś go zabrał/.test(jan.notices.at(-1)), 'Drugi gracz dowiaduje się, że węgla już nie ma');
+    equal([host.piles.serve({ x: 5, y: 60, z: 5 }, 'coal', 3), host.piles.serve({ x: 0, y: 60, z: 0 }, 'logs', 3)], [{ ok: false }, { ok: false }], 'Złe prośby - odmowa');
+    const P = await import('../src/net/protocol.js');
+    equal([P.PROTOCOL_VERSION, P.MSG.STATION, P.MSG.STATION_RESULT], [4, 'st', 'str'], 'Protokół 4: prośby o stację');
+    const hostCode = read('src/net/NetHost.js'), clientCode = read('src/net/NetClient.js'), gameCode = read('src/game/Game.js');
+    check(hostCode.includes('case MSG.STATION:') && hostCode.includes('this.game.stationRequest?.(message)') && hostCode.includes('t: MSG.STATION_RESULT, id: message.id'), 'Gospodarz obsługuje prośby');
+    check(clientCode.includes('case MSG.STATION_RESULT:') && clientCode.includes('station(request, done)') && clientCode.includes('for (const done of this.stationWaiters.values()) done({ ok: false })'), 'Gość wysyła prośby; rozłączenie je zamyka');
+    check(gameCode.includes("if (k === 'bloomery') return this.bloomeries.serve({ x, y, z }, op, n);") && gameCode.includes("if (k === 'pile') return this.woodpiles.serve({ x, y, z }, op, n);"), 'Gra kieruje prośby do stacji');
+}
+{
+    // 07. Siekiera z metalu rozłupuje kłody i polana w przepisach.
+    const grid = (...cells) => cells.map((type) => (type ? { type, count: 1 } : null));
+    const made = (...cells) => { const recipe = findRecipe(grid(...cells)); return recipe ? recipe.result : null; };
+    equal([made('axe_granite', 'oak_log', null, null), made('axe_meteoric', 'oak_log', null, null)], [['oak_firewood', 4], ['oak_firewood', 4]], 'Kłoda dębu i siekiera: 4 polana - granitowa i meteorytowa');
+    equal([made('axe_granite', 'pine_firewood', null, null), made('axe_meteoric', 'pine_firewood', null, null)], [['luczywo', 4], ['luczywo', 4]], 'Polano sosny i siekiera: 4 łuczywa');
+    check(T.repairedCondition({ type: 'axe_meteoric', count: 1 }) === null, 'Siekiery z metalu nie klei się smołą (nie zużywa się)');
 }
 
 console.log(`OK: metal meteorytowy - ${checks} sprawdzeń (zasady, narzędzia i olbrzymy, mielerz, dymarka, przepisy, komenda, osiągnięcia, poradnik, zapis i sieć).`);

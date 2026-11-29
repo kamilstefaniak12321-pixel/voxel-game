@@ -2,7 +2,7 @@
 
 > Ta strona jest generowana z kodu gry (`python tools/wiki.py`) - nie zmieniaj jej ręcznie, zmiany przepadną przy następnym generowaniu.
 
-Wersja gry **1.51.1** - 275 przedmiotów. Przedmiotu nie da się postawić jak bloku; owoce i nasiona posadzone na ziemi (PPM) wyrastają w krzak albo drzewo, narzędzia przyspieszają kopanie.
+Wersja gry **1.51.2** - 275 przedmiotów. Przedmiotu nie da się postawić jak bloku; owoce i nasiona posadzone na ziemi (PPM) wyrastają w krzak albo drzewo, narzędzia przyspieszają kopanie.
 
 
 ## Drewno
@@ -212,7 +212,7 @@ Wersja gry **1.51.1** - 275 przedmiotów. Przedmiotu nie da się postawić jak b
 | <img src="ikony/knife_slate.png" width="32" height="32" alt=""> | **Nóż łupkowy** | `knife_slate` | **Narzędzie:** kopie 3 razy szybciej: <br>**Przepis:** Nóż łupkowy |
 | <img src="ikony/knife_basalt.png" width="32" height="32" alt=""> | **Nóż bazaltowy** | `knife_basalt` | **Narzędzie:** kopie 3 razy szybciej: <br>**Przepis:** Nóż bazaltowy |
 | <img src="ikony/meteoric_iron.png" width="32" height="32" alt=""> | **Kęs metalu meteorytowego** | `meteoric_iron` | **Przydaje się do:** Siekiera meteorytowa, Kilof meteorytowy, Łopata meteorytowa, Nóż meteorytowy |
-| <img src="ikony/axe_meteoric.png" width="32" height="32" alt=""> | **Siekiera meteorytowa** | `axe_meteoric` | **Narzędzie:** kopie 3 razy szybciej: drewno<br>**Przepis:** Siekiera meteorytowa |
+| <img src="ikony/axe_meteoric.png" width="32" height="32" alt=""> | **Siekiera meteorytowa** | `axe_meteoric` | **Narzędzie:** kopie 3 razy szybciej: drewno<br>**Przepis:** Siekiera meteorytowa<br>**Przydaje się do:** Opał — dąb, Opał — brzoza, Opał — świerk, Opał — sosna, Opał — buk, Opał — lipa, Opał — olcha, Opał — wierzba, Opał — jabłoń, Opał — akacja, Opał — cypryśnik, Opał — wiśnia, Opał — klon, Opał — kosodrzewina, Opał — oliwka, Opał — eukaliptus, Opał — sekwoja, Opał — miłorząb, Opał — jakaranda, Opał — jodła, Opał — baobab, Opał — palma kokosowa, Opał — modrzew, Opał — namorzyn, Opał — puchowiec, Opał — jukka, Opał — osika, Opał — araukaria, Opał — figowiec, Opał — dracena, Opał — cedr, Opał — sosna oścista, Łuczywo, Siekiera |
 | <img src="ikony/pickaxe_meteoric.png" width="32" height="32" alt=""> | **Kilof meteorytowy** | `pickaxe_meteoric` | **Narzędzie:** kopie 3 razy szybciej: kamień<br>**Przepis:** Kilof meteorytowy |
 | <img src="ikony/shovel_meteoric.png" width="32" height="32" alt=""> | **Łopata meteorytowa** | `shovel_meteoric` | **Narzędzie:** kopie 3 razy szybciej: trawa, ziemia, piasek, żwir, błoto, snow<br>**Przepis:** Łopata meteorytowa |
 | <img src="ikony/knife_meteoric.png" width="32" height="32" alt=""> | **Nóż meteorytowy** | `knife_meteoric` | **Narzędzie:** kopie 3 razy szybciej: <br>**Przepis:** Nóż meteorytowy |

@@ -170,15 +170,52 @@ export function nearestLog(world, x, y, z, species, reach = 5) {
     return best;
 }
 
+// Najniższa kłoda drzewa, do którego należy kłoda (x, y, z) - po kłodach
+// tego samego gatunku stykających się bokiem, rogiem albo krawędzią.
+const FOOT_LIMIT = 1500;
+export function trunkFeet(world, x, y, z, species, limit = 16) {
+    const seen = new Set([keyOf(x, y, z)]), queue = [{ x, y, z }];
+    for (let head = 0; head < queue.length && seen.size < FOOT_LIMIT; head++) {
+        const cell = queue[head];
+        // (Także w górę: zwisający konar łączy się z pniem wyżej niż jego koniec.)
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
+            if (!dx && !dy && !dz) continue;
+            const nx = cell.x + dx, ny = cell.y + dy, nz = cell.z + dz, key = keyOf(nx, ny, nz);
+            if (seen.has(key)) continue;
+            const kind = treeKind(world.getBlockId(nx, ny, nz));
+            if (!kind?.log || kind.tree !== species) continue;
+            seen.add(key); queue.push({ x: nx, y: ny, z: nz });
+        }
+    }
+    // Najniższe kłody (dwie warstwy), od najniższej.
+    const low = queue.reduce((min, cell) => Math.min(min, cell.y), Infinity);
+    return queue.filter((cell) => cell.y <= low + 1 && (cell.x !== x || cell.y !== y || cell.z !== z)).sort((a, b) => a.y - b.y).slice(0, limit);
+}
+export function trunkFoot(world, x, y, z, species) {
+    return trunkFeet(world, x, y, z, species)[0] ?? null;
+}
+
 // Całe drzewo, do którego należy kłoda (x, y, z): { species, logs,
 // leaves, width, base } albo null (to nie żywe drzewo).
-export function wholeTree(world, x, y, z) {
+// seek - od kłody konaru dojść do pnia (zapłon od gracza, pioruna, iskry,
+// meteorytu; ogień, który sam się szerzy, bierze tylko pnie - jak dotąd).
+export function wholeTree(world, x, y, z, seek = true) {
     const species = treeKind(world.getBlockId(x, y, z))?.log ? treeKind(world.getBlockId(x, y, z)).tree : null;
     if (!species) return null;
     // Do najniższej kłody tego pnia.
     let by = y;
     while (by > 1 && treeKind(world.getBlockId(x, by - 1, z))?.log && treeKind(world.getBlockId(x, by - 1, z)).tree === species) by--;
-    const scan = scanTree(world, x, by, z);
+    let scan = scanTree(world, x, by, z);
+    // Kłoda konaru (piorun albo starter trafił w koronę): szukamy pnia, do
+    // którego konar należy (1.51.2 - dąb, buk i klon odrzucały taki zapłon).
+    if (seek && scan?.living && !scan.prop && !scan.blocked && !scan.trunk) {
+        // (Przy samej ziemi leżą też korzenie i przypory - bierzemy tę
+        // z najniższych kłód, która jest pniem.)
+        for (const foot of trunkFeet(world, x, by, z, species)) {
+            const found = scanTree(world, foot.x, foot.y, foot.z);
+            if (found?.living && found.trunk && !found.prop) { x = foot.x; by = foot.y; z = foot.z; scan = found; break; }
+        }
+    }
     if (!scan?.living || scan.prop) return null;
     if (scan.blocked) {
         // Krzew, którego się nie ścina: własne, małe przeszukanie.
@@ -206,6 +243,9 @@ export function wholeTree(world, x, y, z) {
     const base = scan.cut.reduce((best, cell) => (cell.x < best.x || (cell.x === best.x && cell.z < best.z) ? cell : best), scan.cut[0] ?? { x, y: by, z });
     return { species, logs, leaves, width: scan.width, base: { x: base.x, y: by, z: base.z } };
 }
+
+// Jak daleko od trafionego liścia piorun szuka kłody tego drzewa.
+const LIGHTNING_LOG_REACH = 12;
 
 export class Wildfire {
 
@@ -246,7 +286,7 @@ export class Wildfire {
             // To, co płonie teraz, po wczytaniu świata płonie dalej.
             away: [
                 ...this.away.map((entry) => ({ ...entry })),
-                ...[...this.trees.values()].filter((burn) => !burn.ending).map((burn) => ({ t: 'tree', x: burn.x, y: burn.y, z: burn.z, reach: burn.reach })),
+                ...[...this.trees.values()].filter((burn) => !burn.ending).map((burn) => ({ t: 'tree', x: burn.x, y: burn.y, z: burn.z, reach: burn.reach, ...(burn.grace > 0 ? { grace: Math.ceil(burn.grace) } : {}) })),
                 ...[...this.grass.values()].map((burn) => ({ t: 'grass', x: burn.px * GRASS_PATCH, y: burn.y - 1, z: burn.pz * GRASS_PATCH, reach: burn.reach }))
             ].slice(-MAX_AWAY)
         };
@@ -341,7 +381,7 @@ export class Wildfire {
         }
         else if (traits.ease <= 0) return { ok: false, reason: 'To drzewo jest nasiąknięte wodą - nie zapali się' };
         if (this.trees.size >= MAX_BURNING) return { ok: false, reason: 'Płonie już tyle drzew, ile ogień udźwignie' };
-        const tree = wholeTree(world, log.x, log.y, log.z);
+        const tree = wholeTree(world, log.x, log.y, log.z, source !== 'spread');
         if (!tree) return { ok: false, reason: 'To nie żywe drzewo - nie zajmie się' };
         const key = keyOf(tree.base.x, tree.base.y, tree.base.z);
         if (this.trees.has(key)) return { ok: false, reason: 'To drzewo już płonie' };
@@ -374,7 +414,7 @@ export class Wildfire {
     }
 
     showFlames(burn) {
-        this.flames.set(burn.key, { x: burn.x, y: burn.y, z: burn.z, radius: burn.radius, height: Math.max(2, burn.high - burn.y + 1),
+        this.flames.set(burn.key, { key: burn.key, x: burn.x, y: burn.y, z: burn.z, radius: burn.radius, height: Math.max(2, burn.high - burn.y + 1),
             left: Math.max(0, Math.round(burn.duration - burn.time)) });
     }
 
@@ -416,7 +456,8 @@ export class Wildfire {
             const drop = () => { const index = this.away.indexOf(entry); if (index >= 0) this.away.splice(index, 1); this.settingsVersion++; };
             const weather = this.weather(entry.x + 0.5, entry.z + 0.5);
             // W deszczu ogień zgasł, zanim ktokolwiek wrócił.
-            if (weather.rain >= RAIN_STOPS || this.mode === 'off') { drop(); continue; }
+            // (Drzewo trafione piorunem płonie w deszczu jeszcze chwilę - grace.)
+            if ((weather.rain >= RAIN_STOPS && !(entry.grace > 0)) || this.mode === 'off') { drop(); continue; }
             const fast = !this.nearPlayer(entry.x, entry.z);
             if (entry.t === 'front') {
                 drop(); done++;
@@ -435,6 +476,7 @@ export class Wildfire {
             // Limit płonących naraz: wpis czeka na swoją kolej.
             if (!result.ok && /udźwignie/.test(result.reason ?? '')) continue;
             drop();
+            if (result.ok && entry.grace > 0 && result.tree) result.tree.grace = entry.grace;
             if (result.ok) done++;
         }
         return done;
@@ -505,7 +547,7 @@ export class Wildfire {
     }
 
     showGrassFlames(burn) {
-        this.flames.set(burn.key, { x: burn.x, y: burn.y, z: burn.z, radius: 2.4, height: 1.6, left: Math.max(0, Math.round(burn.duration - burn.time)) });
+        this.flames.set(burn.key, { key: burn.key, x: burn.x, y: burn.y, z: burn.z, radius: 2.4, height: 1.6, left: Math.max(0, Math.round(burn.duration - burn.time)) });
     }
 
     // Co wokół płonącego płatu może się zająć (raz): sąsiednie płaty
@@ -630,7 +672,13 @@ export class Wildfire {
         if (!this.loaded(x - R, z - R, x + R, z + R)) return null;
         if (!force && !(this.random() < LIGHTNING_IGNITES)) return null;
         const ground = world.getGroundY(x, z);
-        const tree = this.tallestTree(x, z, ground);
+        let tree = this.tallestTree(x, z, ground);
+        // Czubek korony bywa daleko od najbliższej kłody (klon, oliwka):
+        // szukamy kłody tego drzewa szerzej niż przy celowaniu starterem.
+        if (tree) {
+            const kind = treeKind(world.getBlockId(tree.x, tree.y, tree.z));
+            if (kind && !kind.log) tree = nearestLog(world, tree.x, tree.y, tree.z, kind.tree, LIGHTNING_LOG_REACH) ?? tree;
+        }
         // Piorun zapala drzewo bez względu na deszcz i wilgoć (baobabu nie).
         let result = tree ? this.ignite(tree.x, tree.y, tree.z, 'lightning', true) : null, target = 'tree';
         if (result?.ok && this.weather(x + 0.5, z + 0.5).rain >= RAIN_STOPS) result.tree.grace = LIGHTNING_GRACE;
@@ -735,10 +783,33 @@ export class Wildfire {
             groups.get(id).push(packLeaf(dx, dy, dz));
         }
         if (groups.size === 0) return;
+        // Drugi pożar przed wiosną: liście z pierwszego dalej czekają (do
+        // 1.51.1 nowy wpis kasował stary).
+        for (const old of this.scars) {
+            if (old.x !== burn.x || old.y !== burn.y || old.z !== burn.z) continue;
+            for (const [id, cells] of old.leaves) {
+                const merged = groups.get(id) ?? [];
+                const have = new Set(merged);
+                for (const cell of cells) if (!have.has(cell)) { have.add(cell); merged.push(cell); }
+                groups.set(id, merged);
+            }
+        }
         this.scars = this.scars.filter((scar) => !(scar.x === burn.x && scar.y === burn.y && scar.z === burn.z));
         this.scars.push({ x: burn.x, y: burn.y, z: burn.z, species: burn.species, day: this.game.time?.days ?? 0, leaves: [...groups.entries()] });
         if (this.scars.length > MAX_SCARS) this.scars.splice(0, this.scars.length - MAX_SCARS);
         this.settingsVersion++;
+    }
+
+    // Drzewo ścięto (Felling.js): cells - przekrój i pniak. Liście, które
+    // miały mu odrosnąć po pożarze, już nie wrócą (do 1.51.1 wiosną
+    // wyrastała korona w powietrzu nad pniakiem).
+    treeFelled(cells) {
+        if (this.scars.length === 0 || !cells?.length) return 0;
+        const columns = new Set(cells.map((cell) => `${cell.x},${cell.z}`));
+        const before = this.scars.length;
+        this.scars = this.scars.filter((scar) => !columns.has(`${scar.x},${scar.z}`));
+        if (this.scars.length !== before) this.settingsVersion++;
+        return before - this.scars.length;
     }
 
     // Po sośnie, sekwoi i eukaliptusie wzejdą sadzonki.
@@ -876,7 +947,7 @@ export class Wildfire {
             // gdy teren wróci (do 1.48.0 czekało w miejscu).
             if (!this.treeLoaded(burn)) {
                 this.trees.delete(burn.key); this.flames.delete(burn.key); this.version++;
-                if (!burn.ending) this.sendAway({ t: 'tree', x: burn.x, y: burn.y, z: burn.z, reach: burn.reach });
+                if (!burn.ending) this.sendAway({ t: 'tree', x: burn.x, y: burn.y, z: burn.z, reach: burn.reach, ...(burn.grace > 0 ? { grace: Math.ceil(burn.grace) } : {}) });
                 continue;
             }
             const weather = this.weather(burn.x + 0.5, burn.z + 0.5);
@@ -1067,7 +1138,7 @@ export class Wildfire {
     heatAt(x, y, z) {
         let heat = 0;
         for (const flame of this.flames.values()) {
-            const distance = Math.hypot(flame.x + 0.5 - x, Math.max(0, y - (flame.y + flame.height)), flame.z + 0.5 - z) - flame.radius;
+            const distance = Math.hypot(flame.x + 0.5 - x, Math.max(0, y - (flame.y + flame.height), flame.y - y), flame.z + 0.5 - z) - flame.radius;
             if (distance < 10) heat += 14 * (1 - Math.max(0, distance) / 10);
         }
         return Math.min(25, heat);
@@ -1083,7 +1154,11 @@ export class Wildfire {
 export function restoreFlames(value) {
     if (!value || ![value.x, value.y, value.z].every(Number.isSafeInteger) || value.y < 0 || value.y >= CHUNK_HEIGHT) return null;
     const number = (v, min, max) => Math.max(min, Math.min(max, Number.isFinite(v) ? v : min));
-    return { x: value.x, y: value.y, z: value.z, radius: number(value.radius, 1, 12), height: number(value.height, 1, 64), left: number(value.left, 0, 120) };
+    // Klucz wpisu (1.51.2): drzewo - podstawa pnia, trawa - "g:płat". Do
+    // 1.51.1 płomień trawy szedł do gości pod innym kluczem niż u gospodarza
+    // - gość go nie widział albo nie mógł się go pozbyć.
+    const key = typeof value.key === 'string' && /^(g:)?-?\d+,-?\d+(,-?\d+)?$/.test(value.key) ? value.key : `${value.x},${value.y},${value.z}`;
+    return { key, x: value.x, y: value.y, z: value.z, radius: number(value.radius, 1, 12), height: number(value.height, 1, 64), left: number(value.left, 0, 120) };
 }
 
 // Zapis: drzewa czekające na liście - tylko poprawne wpisy.
@@ -1111,6 +1186,7 @@ export function restoreAway(saved) {
         if (![entry.x, entry.y, entry.z].every(Number.isSafeInteger) || entry.y < 0 || entry.y >= CHUNK_HEIGHT) continue;
         const number = (value, min, max, fallback) => Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
         const clean = { t: entry.t, x: entry.x, y: entry.y, z: entry.z, reach: Math.round(number(entry.reach, 0, GRASS_REACH, 0)) };
+        if (entry.t === 'tree' && entry.grace > 0) clean.grace = Math.round(number(entry.grace, 1, LIGHTNING_GRACE, 1));
         if (entry.t === 'front') Object.assign(clean, { radius: number(entry.radius, 1, 12, 3), high: Math.round(number(entry.high, entry.y, CHUNK_HEIGHT - 1, entry.y + 12)), seconds: Math.round(number(entry.seconds, 1, 60, 30)) });
         result.push(clean);
     }
@@ -1127,4 +1203,5 @@ export function restoreSeedlings(saved) {
     }
     return result;
 }
+export const flameKey = (flame) => flame.key ?? `${flame.x},${flame.y},${flame.z}`;
 export const flamesSign = (flame) => `${flame.radius}:${flame.height}:${Math.ceil(flame.left / 10)}`;

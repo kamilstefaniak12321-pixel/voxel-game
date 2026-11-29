@@ -19,7 +19,10 @@ import { BLOCK_TYPES } from '../blocks/BlockRegistry.js';
 // 3 (1.47.0): teren 346 ma trzy razy większe biomy i inne pasma gór.
 // Gość buduje teren u siebie z ziarna - w starszej grze widziałby inny
 // świat niż gospodarz, więc gra 1.46 i 1.47 nie zagrają razem.
-export const PROTOCOL_VERSION = 3;
+// 4 (1.51.2): wspólne stacje (dymarka, węgiel z mielerza) - gość prosi
+// gospodarza o wkład i odbiór (STATION), zamiast zmieniać stan u siebie.
+// Starsza gra robiła to po swojemu: dwóch graczy odbierało ten sam kęs.
+export const PROTOCOL_VERSION = 4;
 
 export const MAX_GUESTS = 7;
 export const NAME_MAX = 16;
@@ -44,6 +47,8 @@ export const MSG = {
     METEOR: 'm',             // gospodarz -> goście: { x, y, z, fx, fz }
     SAVE: 'sv',              // gość -> gospodarz: stan do zapisu; request tylko przy wyjściu
     SAVE_RESULT: 'svr',      // gospodarz -> gość: { request, saved } po transakcji
+    STATION: 'st',           // gość -> gospodarz: { id, k, x, y, z, op, n } - wkład albo odbiór ze stacji
+    STATION_RESULT: 'str',   // gospodarz -> gość: { id, r: { ok, used?, items? } }
     BYE: 'bye'               // zamknięcie (świadome) - { reason }
 };
 

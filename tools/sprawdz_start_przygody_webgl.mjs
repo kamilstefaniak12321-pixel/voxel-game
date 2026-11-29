@@ -34,8 +34,13 @@ async function drive(call, origin) {
     }
     async function input(x, y, touch, button = 'left') {
         if (touch) {
-            await call('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x,y}]});
-            await call('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+            // Oba zdarzenia trafiają kolejno do tej samej kolejki CDP. Czas palca
+            // nie obejmuje oczekiwania na potwierdzenie klatki ze SwiftShaderem.
+            const down = Date.now() / 1000;
+            await Promise.all([
+                call('Input.dispatchTouchEvent', {type:'touchStart', timestamp:down, touchPoints:[{x,y}]}),
+                call('Input.dispatchTouchEvent', {type:'touchEnd', timestamp:down + 0.03, touchPoints:[]})
+            ]);
         } else {
             await call('Input.dispatchMouseEvent', {type:'mousePressed',x,y,button,clickCount:1});
             await call('Input.dispatchMouseEvent', {type:'mouseReleased',x,y,button,clickCount:1});
@@ -109,7 +114,8 @@ async function drive(call, origin) {
         check(withStick.trunk?.includes('log') && !withStick.axes, 'pień nadal rośnie po uderzeniu');
         for (let i=0;i<3;i++) {
             await settlePointer();
-            await evaluate(`adventure.aimStone(${i})`);
+            const target = await evaluate(`adventure.aimStone(${i})`);
+            await until(`adventure.onTarget(${JSON.stringify(target)})`, 'Klatka gry z kamieniem pod celownikiem');
             if (!i) {
                 await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
                 report.shots[profile + '-kamien'] = (await call('Page.captureScreenshot',{format:'png'})).data;

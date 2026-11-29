@@ -8,6 +8,16 @@ const ROCKS = STONE_TOOL_MATERIALS.map(m => m.stone);
 
 export function adventureProbe(getGame, start, state) {
     let spawn, tree, stones = [];
+    // W razie przerwania próby log CI pokazuje czas i rzeczywisty cel
+    // zdarzeń nadanych przez przeglądarkę, także po przekroczeniu progu tapnięcia.
+    const recentTouch = [];
+    for (const name of ['pointerdown','pointerup','pointercancel']) {
+        document.addEventListener(name, event => {
+            if (event.pointerType !== 'touch') return;
+            recentTouch.push([name, Math.round(event.timeStamp), event.target.className]);
+            if (recentTouch.length > 6) recentTouch.shift();
+        }, {capture:true});
+    }
     function aim(block, low = false) {
         const { player, world, camera, raycast } = getGame();
         // Punkt obserwacji i kierunek dobieramy do terenu. Sam cel zawsze
@@ -77,6 +87,10 @@ export function adventureProbe(getGame, start, state) {
             if (!aim(b, true)) throw Error('Nie można wycelować w ' + JSON.stringify(b));
             return b;
         },
+        onTarget(target) {
+            const b = getGame().currentHit?.block;
+            return b?.x === target.x && b.y === target.y && b.z === target.z && b.type === target.type;
+        },
         stoneGone(i) { const {x,y,z,type} = stones[i]; return getGame().world.getBlock(x,y,z) !== type; },
         approachDrop() {
             const { drops, player } = getGame();
@@ -93,7 +107,7 @@ export function adventureProbe(getGame, start, state) {
                 rocks:ROCKS.reduce((sum,t) => sum + inv.count(t), 0),
                 axes:inv.slots.reduce((sum,item) => sum + (item && getTool(item.type) === 'axe' ? item.count : 0), 0),
                 items:inv.slots.filter(Boolean), selected: inv.selectedItem?.type ?? null,
-                starter:game.starterLog.stonesPending, worldStone:stones.length,
+                starter:game.starterLog.stonesPending, worldStone:stones.length, recentTouch,
                 stickDrop:[...game.drops.drops.values()].some(d => d.type === 'stick'),
                 shake:game.treeShaking?.getState?.(), cooldown:game.treeShaking?.cooldown, hit:game.currentHit?.block, ray:game.raycast.castFromCamera(game.camera)?.block, pos:game.player.pos.toArray(), yaw:game.player.yaw,pitch:game.player.pitch,
                 trunk:tree && game.world.getBlock(tree.x,tree.y,tree.z)};

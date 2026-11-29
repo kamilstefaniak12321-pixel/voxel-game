@@ -28,7 +28,8 @@ dołu do góry), potem zostaje po nim jedno z trzech.
   na nim; od 1.48.0). Gdy się nie da (deszcz, mokro, baobab, za mało
   trawy), gra mówi to od razu.
 - Komenda `/pozar podpal` (drzewo albo trawa pod celownikiem).
-- Piorun, iskry z ogniska, meteoryt - następna wersja.
+- **Natura** (od 1.50.0, tylko przy pożarach „pełnych"): piorun, iskry
+  z ogniska, meteoryt - rozdział *Ogień z natury* niżej.
 
 ## Jak się szerzy
 
@@ -112,6 +113,55 @@ wróci. Teraz pali się dalej - w uproszczony sposób:
 - `/pozar` pokazuje, ile ognia czeka poza terenem; `/pozar zgas` gasi
   także ten.
 
+## Ogień z natury (1.50.0)
+
+Działa tylko przy ustawieniu **pełne** - a to jest ustawienie nowych
+światów (do wyboru przy tworzeniu świata). Światy założone przed 1.50.0
+zostają przy „tylko od gracza", dopóki gracz sam tego nie zmieni
+(`/pozar ustaw pelne`). U gościa w grze ze znajomymi ognia z natury nie
+liczy się wcale - robi to gospodarz.
+
+### Piorun
+
+- Liczy się piorun, który uderza w ziemię (te same błyskawice, które
+  widać i słychać - `game/Thunderstorm`).
+- **6 na 10** takich piorunów próbuje coś zapalić: najwyższe drzewo
+  w promieniu **5 bloków** od uderzenia (jego czubek), a gdy drzewa nie
+  ma - trawę w miejscu uderzenia.
+- Dalej zwykłe zasady: **w deszczu nic się nie zajmie**, mokre drzewo
+  i mokra trawa opierają się, baobab nie płonie. Burza i deszcz chodzą
+  w grze razem, więc pożar od pioruna zdarza się na skraju burzy
+  i w „suchej burzy" - rzadko, i tak ma być.
+- Piorun w teren niewczytany niczego nie zapala.
+
+### Iskry z ogniska
+
+- Iskrami sypie polano, które właśnie się pali, jeśli jego drewno
+  strzela iskrami (`sparks` w `woodTraits`: modrzew 3, świerk
+  i eukaliptus mniej, liściaste 0).
+- Potrzeba **suszy** (suchość trawy przy ognisku co najmniej 0,45)
+  i **wiatru** (co najmniej 2 m/s). W deszczu - nigdy.
+- Szansa na sekundę: `0,004 × iskry × wiatr/8 × suchość` (wiatr liczony
+  najwyżej do 8 m/s, suchość do 1,3). Modrzew w pełną suszę przy wietrze
+  8 m/s: iskra średnio co ok. 80 s; sosna - trzy razy rzadziej.
+- Iskra leci **z wiatrem 2-6 bloków** i spada na drzewo (liście albo
+  pień w tej kolumnie) albo w trawę. Czy coś się zajmie, rozstrzygają
+  zwykłe zasady zapłonu.
+- **Bezpieczne ognisko**: stoi nie na ziemi (kamień, piasek, żwir...)
+  albo ma wokół siebie **krąg z kamieni** - co najmniej 6 z 8 sąsiednich
+  pól zajętych pełnym blokiem o dźwięku kamienia (kamień, granit,
+  bruk...). Z takiego ogniska iskry nie lecą wcale.
+- Gdy ognisko jest groźne, a gracz stoi obok, gra ostrzega - raz na
+  ognisko. Gdy iskra coś zapali, a gracz jest bliżej niż 24 bloki - mówi
+  to.
+
+### Meteoryt
+
+- Po uderzeniu: każde drzewo w promieniu **12 bloków** od krateru zajmuje
+  się z szansą 6 na 10, a trawa - w 10 losowych miejscach wokół krateru
+  (6-12 bloków od środka). Zwykłe zasady: w deszczu i na mokrym nic.
+- Meteoryt przywołany komendą `/meteor` zapala tak samo.
+
 ## Bezpieczniki
 
 - **Budowle nie płoną.** Ogień bierze tylko żywe drzewa (pień z koroną,
@@ -119,8 +169,10 @@ wróci. Teraz pali się dalej - w uproszczony sposób:
   z tym, co na niej rośnie. Ściana z pni, deski, płoty, leżące pnie,
   skrzynie, pola i uprawy na polach - nic z tego.
 - **Ustawienie świata**: `/pozar ustaw wylaczone | gracz | pelne`.
-  Nowy świat ma „tylko od gracza". „Pełne" doda pożary z natury, gdy te
-  wejdą do gry - na razie działa tak samo.
+  **Nowy świat ma „pełne"** (od 1.50.0; wybór przy tworzeniu świata -
+  przycisk *Pożary*). Świat założony wcześniej zostaje przy „tylko od
+  gracza". „Pełne" to ogień także z natury: pioruna, iskier z ogniska
+  i meteorytu.
 - **Najwyżej 40 płonących drzew i 48 płatów trawy naraz.**
 - **Zasięg ognia w trawie: 64 bloki** od miejsca zapłonu.
 - Spalone drzewo i wypalony płat nie zajmą się ponownie przez 3 doby
@@ -176,7 +228,9 @@ wróci. Teraz pali się dalej - w uproszczony sposób:
 Czarne złoto (węgiel ze zwęglonego pnia), Z popiołów (popiół na polu),
 Niebo posprzątało (deszcz gasi drzewo) i dwa sekretne. Od 1.48.0:
 Zielone znowu (drzewo odzyskało liście), Las po lesie (sadzonka na
-pogorzelisku) i dwa sekretne za trawę.
+pogorzelisku) i dwa sekretne za trawę. Od 1.50.0: Jak grom z jasnego
+nieba (pożar od pioruna do 150 bloków od gracza), Gwiazda, która parzy
+(pożar od meteorytu) i sekretne za iskrę z ogniska.
 
 ## Komenda
 
@@ -184,7 +238,13 @@ pogorzelisku) i dwa sekretne za trawę.
 ogniowi, suchość trawy tam, gdzie stoisz, ile drzew czeka na liście
 i ile sadzonek ma wzejść, co stałoby się z drzewem albo trawą pod
 celownikiem; `/pozar podpal`, `/pozar zgas`, `/pozar odrosnij`,
-`/pozar ustaw ...`, `/pozar daj`.
+`/pozar ustaw ...`, `/pozar daj`. Od 1.50.0: `/pozar piorun [sila]`
+(piorun w miejsce pod celownikiem - zwykłe zasady, z `sila` zapala
+mimo deszczu), `/pozar iskra` (iskra z ogniska pod celownikiem - teraz),
+`/pozar meteor` (ogień jak po meteorycie, bez krateru); `/pozar`
+z ogniskiem pod celownikiem mówi, czy stoi bezpiecznie i jak często
+leci z niego iskra. Trzy ostatnie działają przy każdym ustawieniu poza
+„wyłączone".
 
 ## Pliki
 
@@ -195,12 +255,27 @@ celownikiem; `/pozar podpal`, `/pozar zgas`, `/pozar odrosnij`,
 - `src/game/PlantGrowth.js` - zarastanie spalonej ziemi (`grows.seasons`,
   `grows.sprout`),
 - `tools/pozar_tekstury.py` - tekstury,
-- `tools/sprawdz_pozaru.mjs`, `tools/sprawdz_pozaru_trawy.mjs` - testy.
+- `tools/sprawdz_pozaru.mjs`, `tools/sprawdz_pozaru_trawy.mjs`,
+  `tools/sprawdz_pozaru_natury.mjs` - testy.
 
 ## Luki
 
-- **Źródła ognia z natury** (piorun, iskry z ogniska, meteoryt) -
-  jeszcze nie ma. Ogień bierze się tylko od gracza.
+- **Pożar od pioruna jest rzadki**: burza i deszcz chodzą razem, więc
+  piorun zapala tylko na skraju burzy albo gdy deszcz jeszcze nie doszedł.
+  Jak często wychodzi to w długiej grze - nie zmierzone.
+- **Pioruny biją tylko wokół gracza** (tam, gdzie widać błyskawice) -
+  daleka burza niczego nie zapali.
+- **Krąg z kamieni liczy się zgrubnie**: 6 z 8 pól wokół ogniska, pełne
+  bloki o dźwięku kamienia. Leżące kamyki, schody i półbloki się nie
+  liczą; każdy inny pełny blok z kamienia - tak.
+- **Iskra to losowanie, nie lot**: nie widać jej drogi (ognisko sypie
+  iskrami jak dawniej), ściana między ogniskiem a trawą jej nie zatrzyma.
+- **Ogniska w terenie niewczytanym nie sypią iskrami** (nie są liczone).
+- **Stare światy nie dostają pożarów pełnych same** - trzeba
+  `/pozar ustaw pelne`. W ustawieniach świata (poza tworzeniem) przycisku
+  nie ma.
+- Ogień z natury sprawdzony w testach i w grze w przeglądarce komendami;
+  nie w długiej rozgrywce, nie na telefonie, nie w grze ze znajomymi.
 - **Gęsta trawa latem płonie zawsze do końca zasięgu.** Ogień albo gaśnie
   po kilku płatach (rzadka trawa, zima, po deszczu), albo rozlewa się po
   całej gęstej trawie w promieniu 64 bloków - pośrednich pożarów jest

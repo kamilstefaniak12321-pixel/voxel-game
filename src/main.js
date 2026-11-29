@@ -534,9 +534,9 @@ async function openWorldList() {
 }
 
 
-async function createWorld(name, seedText, terrain, gameMode) {
+async function createWorld(name, seedText, terrain, gameMode, fireMode) {
 
-    const worldInfo = createWorldInfo(name, seedFromText(seedText), terrain, gameMode);
+    const worldInfo = createWorldInfo(name, seedFromText(seedText), terrain, gameMode, fireMode);
 
     if (storage) {
         await storage.saveWorld(worldInfo);

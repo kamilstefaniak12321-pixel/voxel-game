@@ -171,7 +171,9 @@ export const GUIDE = [
             'Budowle nie płoną - ogień bierze żywe drzewa i trawę ze wszystkim, co na niej rośnie: zioła, sadzonki, krzaki. Uprawy na polu są bezpieczne. Ogień pali się też z dala od gracza.',
             'Zwęglony pień jest kruchy: wyłamany daje węgiel drzewny (czarny barwnik). Popiół z ziemi nawozi jak kompost.',
             'Spalona ziemia po kilku dniach zarasta trawą (wiosną szybciej, zimą wcale) i jest żyzna jak czarnoziem.',
-            'Drzewo, które przeżyło pożar, wiosną odzyskuje liście. Przy spalonej sośnie, sekwoi i eukaliptusie wschodzą sadzonki.'
+            'Drzewo, które przeżyło pożar, wiosną odzyskuje liście. Przy spalonej sośnie, sekwoi i eukaliptusie wschodzą sadzonki.',
+            'Przy pełnych pożarach ogień bierze się też z natury: od pioruna na skraju burzy (w deszczu nic się nie zajmie) i od meteorytu.',
+            'Iskry z ogniska: żywiczne drewno (modrzew, świerk, sosna) w suszę i na wietrze potrafi zapalić okolicę. Bezpieczne jest ognisko na kamieniu, piasku albo w kręgu z kamieni.'
         ]
     },
     {

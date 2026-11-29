@@ -13,6 +13,7 @@
 //            i tak powstaje z seeda zawsze tak samo.
 // ------------------------------------------------------------
 
+import { FIRE_MODES, NEW_WORLD_FIRE_MODE } from '../blocks/fireTraits.js';
 import { DEFAULT_TERRAIN, DEFAULT_GAME_MODE } from '../config.js';
 import { StorageWorker } from './StorageWorker.js';
 import { SavedChunkStore } from './SavedChunkStore.js';
@@ -61,7 +62,7 @@ function transactionToPromise(transaction) {
 // Dane nowego świata (jeszcze niezapisane w bazie).
 // ------------------------------------------------------------
 
-export function createWorldInfo(name, seed, terrain = DEFAULT_TERRAIN, gameMode = DEFAULT_GAME_MODE) {
+export function createWorldInfo(name, seed, terrain = DEFAULT_TERRAIN, gameMode = DEFAULT_GAME_MODE, fireMode = NEW_WORLD_FIRE_MODE) {
 
     const now = Date.now();
 
@@ -90,6 +91,10 @@ export function createWorldInfo(name, seed, terrain = DEFAULT_TERRAIN, gameMode 
 
         // Ekwipunek z paskiem bloków (game/Inventory.js) - powstaje w grze.
         inventory: null,
+
+        // Pożary (game/Wildfire.js): 'off', 'player' albo 'full'. Nowy świat
+        // ma pełne (od 1.50.0); światy bez tego pola - tylko od gracza.
+        wildfire: { mode: Object.hasOwn(FIRE_MODES, fireMode ?? '') ? fireMode : NEW_WORLD_FIRE_MODE },
 
         formatVersion: WORLD_FORMAT_VERSION
 

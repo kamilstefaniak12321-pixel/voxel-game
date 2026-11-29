@@ -254,6 +254,8 @@ export class Campfires {
                     game.achieve('fireDoused', { wood: topLog(fire)?.wood ?? null });
                 }
             }
+            // Iskry (1.50.0): w suszę i na wietrze ognisko może zapalić okolicę.
+            if (chunk && fire.phase === 'burning') game.wildfire?.campfireSparks(fire, dt);
             if (cooked) this.cooked(fire, cooked);
             else if (chunk && fire.phase === 'burning' && isCooking(fire.pot)) this.bubble(fire, dt);
             // Mokre polano w ogniu syczy (1.33.0).

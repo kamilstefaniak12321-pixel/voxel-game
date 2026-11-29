@@ -59,6 +59,8 @@ Iglaste zajmują się łatwo, palą krótko i strzelają iskrami. Liściaste tru
 
 Dymi i strzela polano, które właśnie się pali. Modrzew sypie iskrami, świerk i eukaliptus mniej, liściaste wcale. Olcha i baobab kopcą, sosna i kosodrzewina dają ciemny dym, buk i osika palą się prawie bez dymu.
 
+Od 1.50.0, w świecie z pożarami pełnymi, iskry w suszę i przy wietrze mogą zapalić trawę albo drzewo 2-6 bloków z wiatrem. Bezpieczne jest ognisko na kamieniu, piasku albo żwirze, albo w kręgu z kamieni (6 z 8 pól wokół). Gra ostrzega, gdy ognisko jest groźne. Zasady: [pozar.md](pozar.md).
+
 ### Do sprawdzania
 
 `/drewno` (tabela), `/drewno dąb` (jeden gatunek), `/drewno ognisko dąb`, `/drewno ognisko dąb zimne`, `/drewno ognisko dąb zar`, `/drewno rzad` (dziesięć ognisk obok siebie), `/drewno zestaw` ([komendy.md](komendy.md)). Test: `tools/sprawdz_drewna.mjs`.

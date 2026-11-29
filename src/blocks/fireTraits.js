@@ -273,3 +273,49 @@ export const MAX_SEEDLINGS = 120;
 export function canRegrow(days, burntDay) {
     return seasonAt(days).index === 0 && days - burntDay >= REGROW_WAIT_DAYS;
 }
+
+// ------------------------------------------------------------
+// OGIEŃ Z NATURY (1.50.0, docs/pozar.md) - tylko przy ustawieniu
+// świata 'full' ("pełne"):
+//
+//   - PIORUN, który bije w ziemię we wczytanym terenie, trafia w najwyższe
+//     drzewo w pobliżu (albo w trawę) i może je zapalić. W deszczu nic
+//     się nie zajmie, więc pożary od pioruna zdarzają się na skraju burzy.
+//   - ISKRY Z OGNISKA: gdy w ognisku pali się drewno strzelające iskrami,
+//     jest sucho i wieje, iskra potrafi polecieć z wiatrem kilka bloków
+//     i zapalić trawę albo drzewo. Bezpieczne jest ognisko na kamieniu,
+//     piasku czy żwirze (na czymkolwiek, co nie jest ziemią) albo
+//     w kręgu z kamieni.
+//   - METEORYT zapala drzewa i trawę wokół krateru.
+// ------------------------------------------------------------
+
+// Ustawienie pożarów nowego świata (przy tworzeniu da się zmienić).
+// Światy sprzed 1.50.0 zostają przy swoim (bez zapisu: DEFAULT_FIRE_MODE).
+export const NEW_WORLD_FIRE_MODE = 'full';
+
+// Piorun: szansa, że trafione drzewo albo trawa się zajmie (potem i tak
+// decyduje pogoda), i jak daleko od miejsca uderzenia szuka drzewa.
+export const LIGHTNING_IGNITES = 0.6;
+export const LIGHTNING_RADIUS = 5;
+
+// Iskry z ogniska. sparks - iskry drewna 0-3 (blocks/woodTraits.js),
+// wind - wiatr (bloki/s), dryness - suchość trawy w tym miejscu.
+// Szansa na sekundę, że iskra poleci: modrzew przy mocnym wietrze
+// w suszę - raz na ok. półtorej minuty, sosna - raz na ok. 5 minut.
+export const SPARK_BASE = 0.004;
+export const SPARK_MIN_WIND = 2;
+export const SPARK_MIN_DRYNESS = 0.45;
+// Iskra leci z wiatrem tyle bloków [najbliżej, najdalej].
+export const SPARK_REACH = [2, 6];
+export function sparkChance({ sparks = 0, wind = 0, dryness = 0, rain = 0 } = {}) {
+    if (!(sparks > 0) || !(wind >= SPARK_MIN_WIND) || !(dryness >= SPARK_MIN_DRYNESS) || rain > 0.02) return 0;
+    return SPARK_BASE * sparks * Math.min(1, wind / FULL_WIND) * Math.min(1.3, dryness);
+}
+// Krąg z kamieni: tyle z ośmiu pól wokół ogniska musi być kamieniem.
+export const STONE_RING = 6;
+
+// Meteoryt: w tym promieniu od krateru zapala drzewa (z taką szansą)
+// i tyle razy próbuje zapalić trawę.
+export const METEOR_FIRE_RADIUS = 12;
+export const METEOR_TREE = 0.6;
+export const METEOR_GRASS_TRIES = 10;

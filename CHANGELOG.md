@@ -11,6 +11,24 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.53.0 - Pierwszy patyk i kamień
+
+PR #209. Zmiany względem 1.52.0.
+
+- W trybie przygody uderzenie pustą ręką w żywe drzewo wprawia pień i koronę
+  w krótki ruch. Z korony może spaść patyk lub rosnący na niej dojrzały owoc.
+  Zebrane luźne gałązki wyczerpują się, także po zapisaniu świata.
+- Na ziemi można znaleźć luźne kamienie sześciu rodzajów. Przy starcie nowego
+  świata leżą materiały na pierwszą siekierę. Sucha gałąź przy powalonym
+  pniu nadal jest drugim sposobem zdobycia patyków.
+- Patyk i kamień odblokowują przy pasku przycisk **Zrób narzędzie**.
+  Na komputerze panel otwiera też klawisz **N**. Na nóż lub łopatę potrzeba
+  jednego kamienia, na kilof dwóch, a na siekierę trzech. Każde ma jeden
+  trzonek. Szybki wybór i siatka w ekwipunku korzystają z tych samych receptur.
+- Samouczek prowadzi od pustej ręki do siekiery. We wspólnej grze o zebraniu
+  kamienia, potrząśnięciu drzewem i podniesieniu strąconego przedmiotu
+  rozstrzyga gospodarz. Do wspólnej gry potrzebna jest zgodna wersja protokołu 5.
+
 ## 1.52.0 - Warstwowy horyzont
 
 PR #208. Zmiany względem 1.51.2.

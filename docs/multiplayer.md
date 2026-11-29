@@ -99,6 +99,7 @@ Gra łączy komputery bezpośrednio (WebRTC) przez bibliotekę
   gry (te same numery bloków). Inaczej gospodarz nie wpuści gościa
   i pokaże powód. Protokół 2 (1.44.0): świat ma 346 bloków wysokości,
   więc gra 1.44 nie połączy się z 1.43, nawet gdy bloki są te same.
+  Protokół 5 (1.53.0) dodaje luźne kamienie i potrząsanie drzewem. O zerwaniu owocu, strąceniu patyka i odbiorze tego łupu decyduje gospodarz.
   Protokół 4 (1.51.2): wkład i odbiór ze wspólnych stacji (dymarka, węgiel
   z mielerza) idzie przez gospodarza - starsza gra robiła to po swojemu.
   Protokół 3 (1.47.0): teren nowych światów ma inne biomy i pasma gór,

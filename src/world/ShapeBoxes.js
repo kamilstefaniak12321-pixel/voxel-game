@@ -82,6 +82,9 @@ const TABLE_PART = {
     a: [px(13, 0, 1, 15, 13, 3), px(13, 0, 13, 15, 13, 15), px(9, 9, 0, 13, 13, 1)], // nogi i imadło
     b: [px(1, 0, 1, 3, 13, 3), px(1, 0, 13, 3, 13, 15)]
 };
+// Niski otoczak ze ściętymi krawędziami. Obrys ma niewielki zapas dla dotyku.
+const PEBBLE = [px(4, 0, 5, 12, 2, 11), px(3, 1, 6, 13, 3, 10), px(5, 2, 5, 11, 4, 10)];
+const PEBBLE_OUTLINE = [px(2, 0, 3, 14, 5, 13)];
 const FULL = [[0, 0, 0, 1, 1, 1]];
 
 // Kozioł (1.38.0): belka wzdłuż X, nogi rozstawione w Z (dół szerzej).
@@ -305,6 +308,9 @@ export function shapeBoxes(id, purpose = 'render', mask = 0) {
                 : info.bedding ? [...BED_FRAME[info.part], ...BED_BEDDING[info.part]] : BED_FRAME[info.part];
             return boxes.map((box) => rotateBox(box, info.facing));
         }
+        case 'pebble':
+            if (purpose === 'collision') return [];
+            return purpose === 'outline' ? PEBBLE_OUTLINE : PEBBLE;
         case 'gourd':
             return GOURD;
         case 'mat':

@@ -32,6 +32,7 @@
 
 import { BLOCK_TYPES } from '../blocks/BlockRegistry.js';
 import { getTool } from '../items/ItemRegistry.js';
+import { STONE_TOOL_MATERIALS } from '../items/stoneTools.js';
 import { SLOT_COUNT } from './Inventory.js';
 import { isNight } from './Wellbeing.js';
 import { formatKeys } from '../input/bindings.js';
@@ -48,6 +49,8 @@ export const TUTORIAL_WALK_BLOCKS = 8;
 const isLog = (type) => ['log', 'stripped'].includes(BLOCK_TYPES[type]?.part);
 const isPlanks = (type) => BLOCK_TYPES[type]?.part === 'planks' || type === 'dark_planks';
 const isAxe = (type) => getTool(type) === 'axe';
+const isRock = (type) => STONE_TOOL_MATERIALS.some((material) => material.stone === type);
+const isStarterTool = (type) => ['axe', 'pickaxe', 'knife', 'shovel'].includes(getTool(type));
 const isBark = (type) => typeof type === 'string' && type.endsWith('_bark');
 const isRotten = (type) => type === 'rotten_wood' || type === 'prochno';
 // Pełna godzina w świecie gry: 'Jest po 14:00 - ' (bez zegara - nic).
@@ -64,26 +67,27 @@ export const TUTORIAL_STEPS = [
     },
     {
         id: 'fallen',
-        title: 'Znajdź powalone drzewo',
-        text: 'Gołą ręką żywego drzewa nie zetniesz. Niedaleko leży stary, powalony pień - podejdź do niego. Obok sterczą suche gałęzie: wyceluj w jedną i przytrzymaj {break}, aż się złamie. Dostaniesz patyki.',
-        touch: 'Gołą ręką żywego drzewa nie zetniesz. Niedaleko leży stary, powalony pień - podejdź do niego. Obok sterczą suche gałęzie: wyceluj w jedną i przytrzymaj na niej palec, aż się złamie. Dostaniesz patyki.',
-        hint: 'Takie pnie leżą w lasach co jakiś czas. To z nich bierze się pierwsze drewno.',
-        done: (t) => t.saw('branch') || t.has((type) => type === 'stick') || t.has(isAxe)
+        title: 'Zdobądź patyk',
+        text: 'Wybierz puste miejsce na pasku i uderz pień żywego drzewa ({break}). Patrz pod koronę i podejdź do patyka, gdy spadnie. Możesz też wyłamać suchą gałąź przy powalonym pniu.',
+        touch: 'Wybierz puste miejsce na pasku. Stuknij pień żywego drzewa. Gdy patyk spadnie, podejdź do niego. Suche gałęzie przy powalonych pniach też dają patyki.',
+        hint: 'Jeśli patyk nie spadł za pierwszym razem, spróbuj ponownie. Po strąceniu luźnych gałązek poszukaj kolejnego drzewa.',
+        done: (t) => t.saw('branch') || t.has((type) => type === 'stick') || t.has(isStarterTool)
     },
     {
         id: 'rotten',
-        title: 'Zedrzyj korę, wyłam próchno',
-        text: 'Wyceluj w leżący pień i kliknij pustą ręką ([use]) - zedrzesz z niego korę, czyli podpałkę. Ciemne, dziurawe kawałki pnia są spróchniałe: przytrzymaj na nich {break}, a wyłamiesz spróchniałe drewno.',
-        touch: 'Wyceluj w leżący pień i stuknij go pustą ręką - zedrzesz z niego korę, czyli podpałkę. Ciemne, dziurawe kawałki pnia są spróchniałe: przytrzymaj na nich palec, a wyłamiesz spróchniałe drewno.',
-        hint: 'Spróchniałe drewno zajmuje się od byle czego - przyda się do pierwszego ogniska. Zdrowej części pnia ręką nie ruszysz.',
-        done: (t) => (t.saw('stripped') || t.has(isBark)) && (t.saw('rotten') || t.has(isRotten))
+        title: 'Podnieś luźny kamień',
+        text: 'Poszukaj kamienia wystającego z ziemi. Wyceluj w niego i użyj [use], żeby go podnieść. Rozglądaj się przy miejscu startu, na brzegach i przy odsłoniętej skale.',
+        touch: 'Poszukaj kamienia wystającego z ziemi i stuknij go, żeby go podnieść. Rozglądaj się przy miejscu startu, na brzegach i przy odsłoniętej skale.',
+        hint: 'Przy powalonym pniu możesz też zebrać podpałkę na wieczór. Zedrzyj korę i wyłam ciemny, spróchniały kawałek.',
+        done: (t) => t.has(isRock) || t.has(isStarterTool) ||
+            ((t.saw('stripped') || t.has(isBark)) && (t.saw('rotten') || t.has(isRotten)))
     },
     {
         id: 'axe',
         title: 'Zrób siekierę',
-        text: 'Potrzebujesz trzech skał i patyka. Skałę wykopiesz spod ziemi albo znajdziesz na zboczach i brzegach. Otwórz ekwipunek ([inventory]) i w siatce wytwarzania ułóż: u góry dwie skały, pod nimi skała i patyk.',
-        touch: 'Potrzebujesz trzech skał i patyka. Skałę wykopiesz spod ziemi albo znajdziesz na zboczach i brzegach. Otwórz ekwipunek (skrzynka u góry ekranu) i w siatce wytwarzania ułóż: u góry dwie skały, pod nimi skała i patyk.',
-        hint: 'Skała ma znaczenie: siekiera z piaskowca albo wapienia bierze tylko miękkie drewno (świerk, sosna, lipa), z kamienia - prawie każde. Kilof to 2 skały i patyk, łopata - skała nad patykiem.',
+        text: 'Patyk i pierwszy kamień odblokowują „Zrób narzędzie” obok paska. Otwórz wybór klawiszem [quicktools]. Na siekierę zbierz trzy kamienie i jeden patyk, potem wybierz jej ikonę.',
+        touch: 'Patyk i pierwszy kamień odblokowują „Zrób narzędzie” obok paska. Na siekierę zbierz trzy kamienie i jeden patyk. Stuknij przycisk, potem ikonę siekiery.',
+        hint: 'Nóż i łopata potrzebują po jednym kamieniu, kilof dwóch. Siekiera z piaskowca wystarczy do ścięcia świerka lub sosny.',
         done: (t) => t.saw('crafted:axe') || t.has(isAxe)
     },
     {

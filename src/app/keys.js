@@ -28,6 +28,7 @@ import { bindings } from '../input/bindings.js';
 // Klawisz -> akcja (nazwa z actions). stop: to wciśnięcie nie idzie
 // dalej; prevent: bez domyślnego działania przeglądarki.
 const KEYS = {
+    KeyN: { action: 'quicktools', prevent: true, stop: true },
     KeyE: { action: 'inventory', prevent: true, stop: true },
     KeyL: { action: 'achievements', prevent: true },
     KeyC: { action: 'status' },

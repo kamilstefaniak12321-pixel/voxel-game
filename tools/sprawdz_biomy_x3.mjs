@@ -364,7 +364,7 @@ check(read('src/menu/menuScene.js').includes("terrain: 'realistic'"), 'Tło menu
 // inne biomy niż gospodarz, więc protokół się zmienia.
 {
     const { PROTOCOL_VERSION } = await import('../src/net/protocol.js');
-    equal(PROTOCOL_VERSION, 4, 'Protokół 4 (1.51.2: wspólne stacje); 3 było od 1.47.0 (inny teren 346)');
+    equal(PROTOCOL_VERSION, 5, 'Protokół 5: nowe elementy terenu i zbiór u gospodarza');
 }
 
 

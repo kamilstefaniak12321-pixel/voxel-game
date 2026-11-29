@@ -10,16 +10,21 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const mime = {
+    '.html': 'text/html', '.css': 'text/css', '.woff2': 'font/woff2', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg',
     '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png',
     '.webp': 'image/webp', '.jpg': 'image/jpeg'
 };
 
-function serveFixture(fixture) {
+function serveFixture(fixture, mainProbe) {
     return createServer(async (req, res) => {
         try {
             const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
             if (pathname === '/') {
                 res.setHeader('Content-Type', 'text/html');
+                if (mainProbe) {
+                    res.end(await readFile(resolve(root, 'index.html')));
+                    return;
+                }
                 res.end(`<!doctype html><meta charset="utf-8"><body style="margin:0">
                     <script type="importmap">{"imports":{"three":"/lib/three/three.module.js"}}</script>
                     <script type="module">import {run} from '/tools/fixtures/${fixture}.js';
@@ -32,7 +37,9 @@ function serveFixture(fixture) {
                 return;
             }
             res.setHeader('Content-Type', mime[extname(path)] ?? 'application/octet-stream');
-            res.end(await readFile(path));
+            if (mainProbe && pathname === '/src/main.js') {
+                res.end((await readFile(path, 'utf8')) + '\n' + mainProbe);
+            } else res.end(await readFile(path));
         } catch {
             res.writeHead(404).end();
         }
@@ -40,12 +47,12 @@ function serveFixture(fixture) {
 }
 
 // Chromium/WebGL2 w odizolowanym profilu. Scena zwraca wyniki oraz opcjonalne PNG.
-export async function runWebglFixture(fixture, defaultOutput) {
+export async function runWebglFixture(fixture, defaultOutput, { mainProbe, drive } = {}) {
     const output = resolve(process.env.VOXEL_TEST_OUTPUT ?? defaultOutput);
     const profilePrefix = 'voxel-' + fixture + '-';
     const profile = await mkdtemp(resolve(tmpdir(), profilePrefix));
     await mkdir(output, {recursive: true});
-    const server = serveFixture(fixture);
+    const server = serveFixture(fixture, mainProbe);
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const defaultChrome = process.platform === 'win32'
         ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : 'google-chrome';
@@ -97,13 +104,18 @@ export async function runWebglFixture(fixture, defaultOutput) {
         await call('Runtime.enable');
         await call('Page.enable');
         const query = process.env.VOXEL_TEST_DEBUG ? '?debug' : '';
-        await call('Page.navigate', {url: `http://127.0.0.1:${server.address().port}/${query}`});
-        const until = Date.now() + 420000;
+        const origin = `http://127.0.0.1:${server.address().port}`;
         let result;
-        while (!result && Date.now() < until) {
-            const response = await call('Runtime.evaluate', {expression: 'window.result', returnByValue: true});
-            result = response.result?.value;
-            if (!result) await wait(100);
+        if (drive) {
+            result = await drive(call, origin);
+        } else {
+            await call('Page.navigate', {url: origin + '/' + query});
+            const until = Date.now() + 420000;
+            while (!result && Date.now() < until) {
+                const response = await call('Runtime.evaluate', {expression: 'window.result', returnByValue: true});
+                result = response.result?.value;
+                if (!result) await wait(100);
+            }
         }
         assert.ok(result, 'Browser test completed');
         assert.ok(!result.error, result.error);

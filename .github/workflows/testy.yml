@@ -146,3 +146,24 @@ jobs:
             test-results/torches/
             test-results/multiplayer/
           retention-days: 7
+
+  start-przygody:
+    if: >-
+      github.event_name != 'pull_request'
+      || (contains(github.event.pull_request.labels.*.name, 'kompilacja')
+          && (github.event.action != 'labeled' || github.event.label.name == 'kompilacja'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Od pustego ekwipunku do pierwszej siekiery na komputerze i ekranie dotykowym
+        run: node tools/sprawdz_start_przygody_webgl.mjs
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: start-przygody-webgl
+          path: test-results/start-przygody/
+          retention-days: 7

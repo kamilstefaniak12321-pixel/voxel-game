@@ -19,11 +19,12 @@ aktualnej wersji. Tę stronę i historię zmian pisze się ręcznie.
 
 1. **Nowy świat** na ekranie tytułowym: nazwa, seed (puste = losowy),
    *Teren: Realistyczny* i *Tryb gry: Przygoda*.
-2. Rozejrzyj się i wykop kilka bloków ziemi - **trzymaj LPM**, blok
-   pęka i po chwili wpada do ekwipunku.
-3. Znajdź drzewo i zetnij pień. W ekwipunku (**E**) połóż pień w siatce
-   wytwarzania - powstaną **deski**, z desek **patyki**, a z patyków
-   i kamieni **kilof**, **łopata** i **siekiera**.
+2. Wybierz pustą rękę i uderz w pień żywego drzewa. Podejdź do patyka,
+   gdy spadnie z korony. Suche gałęzie przy powalonych pniach także dają patyki.
+3. Podnieś luźny kamień z ziemi (PPM lub stuknięcie). Przycisk **Zrób narzędzie**
+   przy pasku otwiera cztery receptury. Do jednego patyka dołóż jeden kamień
+   na nóż lub łopatę, dwa na kilof albo trzy na siekierę. Siekierą zdobędziesz
+   zdrowe drewno i zrobisz z niego deski w ekwipunku.
 4. Nocą robi się ciemno - lampę zrobisz z **lepidolitu** (fioletowe
    żyły w granicie), **żywicy** z sosny i **kory brzozowej**.
 

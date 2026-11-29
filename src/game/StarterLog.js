@@ -12,6 +12,7 @@
 // ------------------------------------------------------------
 
 import { placeFallenInWorld, fallenSpecies, FALLEN_DIRECTIONS } from '../world/trees/FallenTrees.js';
+import { placeStarterStones } from './LooseStones.js';
 import { logSpecies } from './TreeScan.js';
 
 // Długość pnia i odległość od gracza (bloki).
@@ -70,13 +71,16 @@ export class StarterLog {
         const info = game.worldInfo;
         // Tylko gospodarz / gra dla jednego gracza, tylko raz.
         this.pending = Boolean(fresh) && info && info.starterLog === undefined && !(game.net && game.net.isHost === false);
+        this.stonesPending = Boolean(info) && !game.net?.isClient && game.net?.isHost !== false &&
+            (info.starterStones === 'pending' || (this.pending && info.starterStones === undefined));
+        if (this.stonesPending) info.starterStones = 'pending';
         this.wait = 1;
         this.tries = 0;
         this.placed = null;
     }
 
     update(dt) {
-        if (!this.pending) return;
+        if (!this.pending && !this.stonesPending) return;
         this.wait -= dt;
         if (this.wait > 0) return;
         this.wait = 1;
@@ -86,10 +90,22 @@ export class StarterLog {
         for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) if (!world.getChunk(cx + dx, cz + dz)) return;
         const yaw = player.yaw ?? 0;
         const forward = { x: -Math.sin(yaw), z: -Math.cos(yaw) };
-        this.placed = placeStarterLog(world, player.pos.x, player.pos.z, forward);
-        if (this.placed || ++this.tries >= MAX_TRIES) {
-            this.pending = false;
-            game.worldInfo.starterLog = Boolean(this.placed);
+        if (this.pending) {
+            this.placed = placeStarterLog(world, player.pos.x, player.pos.z, forward);
+            if (this.placed || ++this.tries >= MAX_TRIES) {
+                this.pending = false;
+                game.worldInfo.starterLog = Boolean(this.placed);
+            }
+        }
+        if (this.stonesPending) {
+            const placed = placeStarterStones(world, player.pos, forward);
+            // Awaryjnie przy spawnie w wodzie lub na lodowym urwisku. Okruchy
+            // są zwykłymi przedmiotami świata i podlegają temu samemu zapisowi.
+            if (placed < 3) game.drops?.spawnForaged('stone', 3 - placed, {
+                x: player.pos.x, y: player.pos.y + 0.5, z: player.pos.z
+            });
+            game.worldInfo.starterStones = true;
+            this.stonesPending = false;
         }
     }
 

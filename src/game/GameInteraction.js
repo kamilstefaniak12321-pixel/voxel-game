@@ -82,6 +82,8 @@ import {
 } from '../config.js';
 
 
+import { collectLooseStone } from './LooseStones.js';
+
 export class GameInteraction {
 
     // Co klatkę (z Game.update): cel pod celownikiem i kliknięcia.
@@ -106,6 +108,12 @@ export class GameInteraction {
         // Jeżyk pod celownikiem (1.18.0): LPM - zwija się, PPM z jagodami - je.
         if (!raftInteraction && this.hedgehogs?.interact({ breakPressed, placePressed, terrainHit: this.currentHit })) {
             breakPressed = false; placePressed = false; this.mining = null;
+        }
+
+        if (placePressed && !breakPressed && this.mode === 'adventure' && this.currentHit?.hit &&
+            getBlockDefinition(this.currentHit.block.type)?.looseRock) {
+            collectLooseStone(this, this.currentHit.block);
+            placePressed = false;
         }
 
         // Kompost (1.23.0, pole od 1.24.0): PPM na rozgrzebanej ziemi - pole z kompostem,
@@ -246,6 +254,11 @@ export class GameInteraction {
             this.currentHit =
                 this.raycast.castFromCamera(this.camera);
 
+        }
+
+        else if (placing && placePressed && !breakHeld && this.touchMode && this.treeShaking?.interact(this.currentHit)) {
+            // Dotknięcie żywego pnia. Zbiór, nacięcia w pniu i pozostałe
+            // działania związane z użyciem mają pierwszeństwo.
         }
 
         else if (placing && placePressed) {
@@ -431,6 +444,11 @@ export class GameInteraction {
 
             return false;
 
+        }
+
+        if ((pressed || held) && this.treeShaking?.interact(hit)) {
+            this.stopMining();
+            return false;
         }
 
         // Bez siekiery (1.37.0): żywego drzewa i zdrowego leżącego pnia
@@ -865,6 +883,17 @@ export class GameInteraction {
 
         if (!hit || !hit.hit) {
             return false;
+        }
+
+        if (this.mode === 'adventure') {
+            if (getBlockDefinition(hit.block.type)?.looseRock) return collectLooseStone(this, hit.block);
+            if (this.net?.isClient) {
+                // Zbierz też otoczak na kopanej podporze u gospodarza, zanim
+                // zwykłe kopanie mogłoby przyznać go dwóm graczom jednocześnie.
+                const { x, y, z } = hit.block;
+                const above = this.world.getBlock(x, y + 1, z);
+                if (getBlockDefinition(above)?.looseRock) return collectLooseStone(this, { x, y: y + 1, z, type: above });
+            }
         }
 
         // Skrzynia z czymś w środku - najpierw trzeba ją opróżnić.
@@ -1391,6 +1420,17 @@ export class GameInteraction {
 
             return false;
 
+        }
+
+        if (this.net?.isClient && getBlockDefinition(type)?.part === 'leaves') {
+            this.net.gather({ k: 'fruit', x, y, z, type, room: this.inventory.room(harvest.item) }, result => {
+                if (!result.ok || result.item !== harvest.item) return;
+                const left = this.inventory.add(result.item, result.count);
+                if (left) this.drops.throwFromPlayer(result.item, left);
+                this.sounds?.play('harvest', { position: new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5) });
+                this.achieve('harvested', { type, item: harvest.item });
+            });
+            return true;
         }
 
         if (!this.world.setBlock(x, y, z, harvest.becomes)) {

@@ -88,6 +88,7 @@ Gracz → Klawisze* ([opis](docs/klawisze.md)).
 | 1-9 / kółko myszy | wybór miejsca na pasku bloków |
 | Środkowy przycisk myszy | weź blok, na który patrzysz, na pasek |
 | E | ekwipunek (w trybie kreatywnym też wszystkie bloki gry i owoce) |
+| N | szybki wybór narzędzia po zebraniu patyka i kamienia |
 | F | zjedz to, co trzymasz (owoce, orzechy - tryb przygody; to samo robi PPM poza polem); jedzenie trwa chwilę |
 | Q | wyrzuć jedną sztukę tego, co trzymasz (z kucaniem - cały stos); leżący przedmiot podnosisz, wchodząc na niego |
 | C | okno statusu: pora dnia, samopoczucie, energia, kondycja, posiłki (skrót stanu: serce w lewym górnym rogu) |

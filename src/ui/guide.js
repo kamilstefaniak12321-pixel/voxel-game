@@ -38,6 +38,7 @@ export const GUIDE = [
             { keys: '[use]', text: 'postaw blok, zbierz owoce, użyj tego, co trzymasz' },
             { keys: '1-9, kółko', text: 'wybór miejsca na pasku' },
             { keys: '[inventory]', text: 'ekwipunek i wytwarzanie' },
+            { keys: '[quicktools]', text: 'zrób pierwsze narzędzie z patyka i znalezionych kamieni' },
             { keys: '[eat]', text: 'zjedz albo wypij to, co trzymasz (trwa chwilę)' },
             { keys: '[drop]', text: 'wyrzuć to, co trzymasz; z kucaniem - cały stos' },
             { keys: '[status]', text: 'okno statusu: samopoczucie i pora dnia' },
@@ -56,6 +57,7 @@ export const GUIDE = [
             { keys: 'Przytrzymanie', text: 'kopanie, aż blok pęknie' },
             { keys: '▲ ▼', text: 'skok i kucanie; w wodzie - w górę i nurkowanie' },
             { keys: 'Skrzynka', text: 'ekwipunek i wytwarzanie' },
+            { keys: 'Zrób narzędzie', text: 'wybierz narzędzie po zebraniu patyka i kamienia' },
             { keys: 'Serce', text: 'okno statusu; z jedzeniem w ręce jest w nim przycisk Zjedz' },
             { keys: '☰', text: 'pauza, ustawienia, zapis i wyjście' }
         ]
@@ -65,8 +67,8 @@ export const GUIDE = [
         title: 'Pierwszy dzień',
         intro: 'Kolejność, która zwykle się sprawdza.',
         lines: [
-            'Zetnij drzewo gołą ręką i zrób z pnia deski (1 pień → 4 deski), a z desek patyki (2 deski → 4 patyki).',
-            'Wykop trzy skały i zrób siekierę - drewno pójdzie trzy razy szybciej.',
+            'Uderz pustą ręką w pień żywego drzewa i podejdź do strąconego patyka. Możesz też wyłamać suchą gałąź przy powalonym pniu.',
+            'Podnieś trzy luźne kamienie. Z nich i patyka zrobisz siekierę przyciskiem „Zrób narzędzie”. Drewno potniesz nią trzy razy szybciej.',
             'Zrób też nóż (skała i patyk na ukos): tylko nim zetniesz trawę, kwiaty i zioła.',
             'Zbieraj jedzenie po drodze: owoce z krzaków, jabłka, orzechy, żołędzie.',
             'Przed wieczorem ułóż ognisko: upieczesz przy nim jedzenie i będziesz widzieć w nocy.',
@@ -77,6 +79,7 @@ export const GUIDE = [
         id: 'crafting',
         title: 'Wytwarzanie i narzędzia',
         lines: [
+            'Po zebraniu patyka i kamienia przy pasku pojawia się „Zrób narzędzie”. Ikony pokazują dostępne narzędzia i ile kamieni brakuje do pozostałych.',
             'W ekwipunku jest siatka 2 × 2. Połóż w niej składniki i zabierz wynik.',
             'Przycisk Przepisy pokazuje wszystko, co da się zrobić. Kliknięcie przepisu samo układa składniki; szary przepis - czegoś brakuje.',
             'Siekiera: 3 skały i patyk. Kilof: 2 skały i patyk. Łopata: skała nad patykiem. Nóż: skała i patyk na ukos.',
@@ -104,7 +107,7 @@ export const GUIDE = [
         id: 'fallen',
         title: 'Powalone drzewa',
         lines: [
-            'Gołą ręką żywego drzewa nie zetniesz. Pierwsze drewno bierze się ze starego, powalonego pnia - leżą w lasach co jakiś czas, a jeden zawsze przy miejscu startu.',
+            'Powalonych pni szukaj przy starcie i w lesie. Suche gałęzie dają po dwa patyki. Uderzenie pustą ręką w żywe drzewo może strącić patyk lub dojrzały owoc.',
             { text: 'Suche gałęzie obok pnia łamią się na patyki ([break]). Korę z leżącego pnia zdzierasz pustą ręką ([use]) - to podpałka.',
                 touch: 'Suche gałęzie obok pnia łamią się na patyki (trzymaj na nich palec). Korę z leżącego pnia zdzierasz, stukając go pustą ręką - to podpałka.' },
             'Ciemne, dziurawe kawałki pnia są spróchniałe: wyłamiesz je gołą ręką. Zdrową część tnie się siekierą - każdy metr to jeden pień.',

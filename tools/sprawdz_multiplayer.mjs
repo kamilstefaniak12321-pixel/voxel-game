@@ -569,4 +569,82 @@ const hello = (id, extra = {}) => ({ t: P.MSG.HELLO, protocol: P.PROTOCOL_VERSIO
     host.close();
 }
 
+// Ścieżka początku gry przez prawdziwe komunikaty dwóch gości i gospodarza.
+{
+    const { Drops } = await import('../src/game/Drops.js');
+    const { Inventory } = await import('../src/game/Inventory.js');
+    const game = fakeGame(), world = game.world;
+    world.ensureColumnLoaded = () => {};
+    world.getBlock = (x, y, z) => getBlockTypeById(world.getBlockId(x, y, z));
+    world.shownBlockId = world.getBlockId;
+    game.drops = new Drops(game);
+    const host = new NetHost({ name:'Gospodarz', id:'0000000000000000' });
+    host.attach(game);
+    const visual = { x:0.5, y:64, z:0.5, species:'oak', height:10 };
+    let hits = 0;
+    game.treeShaking = { strike() { hits++; host.treeShaken(visual); } };
+    const players = ['1111111111111111','2222222222222222'].map(id => {
+        const client = new NetClient({ id, name:'Gość' });
+        const cg = fakeGame();
+        cg.drops = new Drops(cg);
+        cg.inventory = Inventory.load({},'adventure');
+        cg.treeShaking = { play(event) { cg.lastShake = event; } };
+        const conn = { send(packet) { client.handle(structuredClone(packet)); return true; } };
+        const guest = { id, ready:true, connection:conn };
+        host.guests.set(conn,guest);
+        client.connection = { send(packet) { host.receive(guest,structuredClone(packet)); return true; } };
+        client.welcome = { players:[] };
+        client.attach(cg);
+        host.players.add(id,'Gość');
+        return {client, cg, guest};
+    });
+    const spot = { x:1,y:65,z:0 };
+    world.setBlock(spot.x,spot.y,spot.z,'loose_slate');
+    const stones = [];
+    for (const {client} of players) client.collectLooseStone({...spot,type:'loose_slate'}, answer => stones.push(answer));
+    check(stones[0].item === 'slate' && !stones[1].ok && world.getBlock(spot.x,spot.y,spot.z) === null, 'Dwaj goście podnoszą jeden luźny kamień dokładnie raz');
+    world.setBlock(spot.x,spot.y,spot.z,'oak_log');
+    players[0].cg.selectedBlock = 'axe';
+    players[0].client.shakeTree(spot);
+    check(hits === 0, 'Potrząsanie wymaga pustej ręki gościa');
+    players[0].cg.selectedBlock = null;
+    players[0].client.shakeTree(spot);
+    players[0].client.shakeTree(spot);
+    check(hits === 1 && players.every(p=>p.cg.lastShake?.species === 'oak'), 'Jeden cios i jeden efekt dla obu graczy');
+    const type = 'jablon_leaves_jablka';
+    world.setBlock(spot.x,spot.y,spot.z,type);
+    const fruit=[];
+    for (const {client} of players) client.gather({k:'fruit',...spot,type,room:64}, answer=>fruit.push(answer));
+    check(fruit[0].item === 'jablon_jablko' && !fruit[1].ok && world.getBlock(spot.x,spot.y,spot.z) !== type, 'Owoc z jednej komórki korony przyznano tylko raz');
+    // Fizyczny patyk strącony z korony. Stan zapisany i odtworzony tak samo
+    // jak przy wejściu w trakcie gry. Obaj goście dotykają tego samego stosu.
+    const falling = game.drops.spawnForaged('stick',1,{x:0.5,y:65,z:0.5});
+    const saved = game.drops.getState();
+    game.drops = new Drops(game,saved);
+    game.drops.drops.get(falling.id).wait = 0;
+    for (const {cg} of players) cg.drops = new Drops(cg,saved);
+    const snapshot=players[0].cg.drops.drops.get(falling.id);
+    players[0].cg.drops.requestPickup(snapshot);
+    players[1].cg.drops.requestPickup(players[1].cg.drops.drops.get(falling.id));
+    const sticks = p=>p.cg.inventory.slots.reduce((sum,item)=>sum+(item?.type==='stick'?item.count:0),0);
+    check(sticks(players[0]) === 1 && sticks(players[1]) === 0 && !game.drops.drops.has(falling.id), 'Patyk z zapisanym ID trafia do jednego ekwipunku');
+    host.receive(players[1].guest,{t:P.MSG.STATE,sys:'drops',key:falling.id,v:saved[0]});
+    check(!game.drops.drops.has(falling.id), 'Stara lokalna kopia nie przywraca przyznanego łupu');
+    const player = players[0], wire = [];
+    player.cg.wellbeing = { data:{} };
+    player.client.connection.send = msg => { wire.push(msg); return true; };
+    player.client.welcome.saveAck = true;
+    player.client.collectLooseStone({...spot,type:'loose_slate'}, result => { if (result.ok) player.cg.inventory.add(result.item); });
+    const exiting = player.client.saveBeforeExit(500);
+    check(!wire.some(m=>m.t===P.MSG.SAVE), 'Zapis wyjścia czeka na wynik zbierania');
+    const action = wire.find(m=>m.t===P.MSG.GATHER);
+    player.client.handle({t:P.MSG.GATHER_RESULT,id:action.id,r:{ok:true,item:'slate'}});
+    const save = wire.find(m=>m.t===P.MSG.SAVE);
+    check(save.inventory.slots.some(item=>item?.type==='slate'), 'Ostatni przyznany kamień w końcowym zapisie gościa');
+    player.client.handle({t:P.MSG.SAVE_RESULT,request:save.request,saved:true});
+    assert.equal(await exiting,true);
+    for (const {client} of players) client.dispose();
+    host.dispose();
+}
+
 console.log(`OK: gra wieloosobowa - ${checks} sprawdzeń (kody, gracze, chunki, skrzynie, gospodarz, gość).`);

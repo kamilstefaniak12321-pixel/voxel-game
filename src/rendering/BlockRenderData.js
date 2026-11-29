@@ -7,6 +7,7 @@ import { SURFACE_LIGHTING_GLSL } from './SurfaceLighting.js';
 import { installLightingDiagnostics } from './LightingDiagnostics.js';
 import { plantWindUniforms, PLANT_WIND_GLSL, TREE_SWAY_GLSL } from './PlantWind.js';
 import { swayScale } from '../blocks/treeSway.js';
+import { treeShakeUniforms, TREE_SHAKE_GLSL } from './TreeShake.js';
 import { WATER_WAVE_GLSL, SEA_FOAM_GLSL } from './WaterWave.js';
 import { getSurfaceFaceTexture } from './SurfaceMaterials.js';
 import { blockSurfaceProfile } from './SurfaceProfiles.js';
@@ -622,6 +623,7 @@ blockMaterial.onBeforeCompile = (shader, renderer, nested = false) => {
 
         shader.uniforms.uTime = plantWindUniforms.uTime;
         shader.uniforms.uTreeWind = plantWindUniforms.uTreeWind;
+        Object.assign(shader.uniforms, treeShakeUniforms);
 
         shader.vertexShader = shader.vertexShader
             .replace(
@@ -629,11 +631,13 @@ blockMaterial.onBeforeCompile = (shader, renderer, nested = false) => {
                 `#include <common>
                 uniform float uTime;
                 attribute vec2 plantMotion;
-                ${TREE_SWAY_GLSL}`
+                ${TREE_SWAY_GLSL}
+                ${TREE_SHAKE_GLSL}`
             )
             .replace(
                 '#include <project_vertex>',
                 `transformed += treeSwayOffset((modelMatrix * vec4(transformed, 1.0)).xyz, plantMotion.x, uTime);
+                transformed += treeShakeOffset((modelMatrix * vec4(position, 1.0)).xyz, plantMotion.x, false);
                 #include <project_vertex>`
             );
 
@@ -760,6 +764,7 @@ leafMaterial.onBeforeCompile = (shader, renderer) => {
     shader.uniforms.uTime = plantWindUniforms.uTime;
     shader.uniforms.uPlantSway = plantWindUniforms.uPlantSway;
     shader.uniforms.uTreeWind = plantWindUniforms.uTreeWind;
+    Object.assign(shader.uniforms, treeShakeUniforms);
 
     shader.vertexShader = shader.vertexShader
         .replace(
@@ -768,7 +773,8 @@ leafMaterial.onBeforeCompile = (shader, renderer) => {
             uniform float uTime;
             uniform float uPlantSway;
             attribute vec2 plantMotion;
-            ${TREE_SWAY_GLSL}`
+            ${TREE_SWAY_GLSL}
+            ${TREE_SHAKE_GLSL}`
         )
         .replace(
             '#include <project_vertex>',
@@ -783,6 +789,7 @@ leafMaterial.onBeforeCompile = (shader, renderer) => {
                 ) * leafAmount * leafGust * 0.022 * uPlantSway;
             }
             transformed += treeSwayOffset((modelMatrix * vec4(transformed, 1.0)).xyz, plantMotion.x, uTime);
+            transformed += treeShakeOffset((modelMatrix * vec4(position, 1.0)).xyz, plantMotion.x, true);
             #include <project_vertex>`
         );
 

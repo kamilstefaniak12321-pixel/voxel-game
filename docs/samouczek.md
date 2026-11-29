@@ -25,15 +25,19 @@ albo ma siekierę) zaliczają się od razu, gdy przyjdzie ich kolej.
 | Krok | Co trzeba zrobić |
 |---|---|
 | 1. Rozejrzyj się | przejść kilka bloków |
-| 2. Zdobądź drewno | rozbić pień |
-| 3. Zrób deski | wytworzyć deski w siatce 2 × 2 |
-| 4. Zrób patyki | wytworzyć patyki |
-| 5. Zrób siekierę | wytworzyć siekierę (3 skały i patyk) |
-| 6. Zjedz coś | zjeść cokolwiek |
-| 7. Sprawdź samopoczucie | otworzyć okno statusu (C) |
-| 8. Ułóż ognisko | ułożyć 6 polan |
-| 9. Rozpal ognisko | rozpalić je |
-| 10. Prześpij noc | przespać noc (w dzień karta mówi, żeby poczekać do wieczora) |
+| 2. Zdobądź patyk | potrząsnąć drzewem i podnieść patyk lub odłamać suchą gałąź |
+| 3. Podnieś luźny kamień | zebrać kamień z ziemi. Kora i spróchniałe drewno zebrane przy powalonym pniu również zaliczają krok |
+| 4. Zrób siekierę | wybrać ją w „Zrób narzędzie” lub użyć siatki 2 × 2. Koszt to 3 skały i patyk |
+| 5. Potnij pień | wykopać siekierą zdrowy odcinek powalonego pnia |
+| 6. Zetnij drzewo | uderzać siekierą w żywe drzewo do jego obalenia |
+| 7. Zrób deski | wytworzyć deski z pnia |
+| 8. Zjedz coś | zjeść cokolwiek |
+| 9. Sprawdź samopoczucie | otworzyć okno statusu |
+| 10. Ułóż ognisko | ułożyć 6 polan |
+| 11. Rozpal ognisko | rozpalić je |
+| 12. Prześpij noc | przespać noc |
+
+![Wybór narzędzia na ekranie dotykowym po zebraniu patyka i kamienia](pierwsze-narzedzia.png)
 
 Po ostatnim kroku karta znika, a gracz dostaje osiągnięcie *Już wiem,
 co i jak*.

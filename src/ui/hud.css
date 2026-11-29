@@ -1046,3 +1046,64 @@ body.touch #tutorial .tutorial-bar { margin: 3px 0 5px; }
     color: #ffc58a;
 }
 
+
+/* Pierwsza receptura pojawia się przy pasku po zebraniu patyka i skały. */
+#quick-tools-button {
+    pointer-events: auto;
+    touch-action: manipulation;
+    padding: 7px 14px;
+    border: 2px solid var(--hotbar-border, #191c17);
+    border-radius: 3px;
+    background: var(--hotbar-background, #292d25);
+    color: var(--hotbar-name-color, white);
+    font: inherit;
+    font-family: var(--ui-font, monospace);
+    cursor: pointer;
+}
+
+body.touch #quick-tools-button { min-height: 44px; }
+
+#quick-tools-panel {
+    box-sizing: border-box;
+    width: min(408px, calc(100vw - 20px));
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 14px;
+    border: 2px solid var(--inv-border-strong);
+    background: var(--inv-panel-bg);
+    color: var(--inv-text);
+    font: 16px/1.25 var(--ui-font, monospace);
+}
+
+#quick-tools-panel::backdrop { background: var(--inv-overlay); }
+#quick-tools-panel header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#quick-tools-panel h2 { margin: 0; font-size: 20px; }
+.quick-tools-stock { margin: 5px 0 12px; color: var(--inv-muted); }
+.quick-tools-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.quick-tools-grid button {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 3px;
+    padding: 7px 4px;
+    border: 1px solid var(--inv-border-strong);
+    background: var(--inv-surface-bg);
+    color: var(--inv-text);
+    text-align: center;
+    cursor: pointer;
+    font: inherit;
+    touch-action: manipulation;
+}
+
+.quick-tools-grid button:disabled {
+    background: var(--inv-missing-bg);
+    color: var(--inv-muted);
+    cursor: default;
+}
+.quick-tools-grid button:disabled img { opacity: 0.55; }
+.quick-tools-grid button:enabled:hover { background: var(--inv-hover-bg); }
+.quick-tools-grid button:focus-visible { outline: 2px solid var(--inv-accent); }
+.quick-tools-grid img { width: 34px; height: 34px; image-rendering: pixelated; }
+.quick-tools-grid span, .quick-tools-grid small { font-size: 13px; }
+.quick-tools-grid small { color: var(--inv-muted); }

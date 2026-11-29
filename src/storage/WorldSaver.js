@@ -66,6 +66,8 @@ export class WorldSaver {
         // Pamięć sadu (game/Orchard.js, 1.22.0) - ustawia Game po utworzeniu.
         this.orchard = null;
         this.savedOrchardVersion = -1;
+        this.treeShaking = null;
+        this.savedTreeShakingVersion = -1;
 
         // Stoły krawieckie (game/SewingTables.js, 1.27.0) - ustawia Game.
         this.sewingTables = null;
@@ -236,6 +238,8 @@ export class WorldSaver {
             if (this.campfires) this.worldInfo.campfires = this.campfires.getState();
             const dropVersion = this.drops?.version ?? 0;
             if (this.drops) this.worldInfo.drops = this.drops.getState();
+            const treeShakingVersion = this.treeShaking?.version ?? 0;
+            if (this.treeShaking) this.worldInfo.treeShaking = this.treeShaking.getState();
             const orchardVersion = this.orchard?.version ?? 0;
             if (this.orchard) this.worldInfo.orchard = this.orchard.getState();
             const chestVersion = this.chests?.version ?? 0;
@@ -269,6 +273,7 @@ export class WorldSaver {
 
             this.savedFireVersion = fireVersion;
             this.savedDropVersion = dropVersion;
+            this.savedTreeShakingVersion = treeShakingVersion;
             this.savedOrchardVersion = orchardVersion;
             this.savedRaftVersion = raftVersion;
             this.savedChestVersion = chestVersion;
@@ -323,6 +328,7 @@ export class WorldSaver {
         return this.world.hasUnsavedChanges?.() || this.savedGuests !== this.worldInfo.guests ||
             (this.campfires && this.savedFireVersion !== (this.campfires.version ?? 0)) ||
             (this.drops && this.savedDropVersion !== (this.drops.version ?? 0)) ||
+            (this.treeShaking && this.savedTreeShakingVersion !== this.treeShaking.version) ||
             (this.orchard && this.savedOrchardVersion !== (this.orchard.version ?? 0)) ||
             (this.rafts && this.savedRaftVersion !== (this.rafts.version ?? 0)) ||
             (this.chests && this.savedChestVersion !== (this.chests.version ?? 0)) ||

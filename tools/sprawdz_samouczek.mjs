@@ -84,17 +84,17 @@ const check = (condition, message) => { assert.ok(condition, message); checks++;
     check(TINDERS.oak_bark === 1 && TINDERS.birch_bark === 1.5 && /kor[aę]/.test(text('fire').text), 'Kora jest podpałką (krok o rozpalaniu)');
     // Domyślne klawisze w tekstach - jak dotąd.
     check(/klawiszami W, A, S, D, skok to Spacja/.test(formatKeys(text('move').text)), 'Ruch: W, A, S, D i Spacja');
-    check(/przytrzymaj lewy przycisk myszy, aż/.test(formatKeys(text('fallen').text)), 'Sucha gałąź: lewy przycisk myszy');
-    check(/ekwipunek \(E\)/.test(formatKeys(text('axe').text)) && /naciśnij F\./.test(formatKeys(text('eat').text)) && /Naciśnij C,/.test(formatKeys(text('status').text)), 'Ekwipunek E, jedzenie F, status C');
-    check(/kucnij \(Shift\)/.test(formatKeys(text('sleep').text)) && /przytrzymaj PPM przez 5 sekund/.test(formatKeys(text('fire').text)) && /pustą ręką \(PPM\)/.test(formatKeys(text('rotten').text)), 'Kucanie Shift, rozpalanie PPM, kora pustą ręką');
+    check(/uderz pień żywego drzewa \(lewy przycisk myszy\)/.test(formatKeys(text('fallen').text)), 'Potrząsanie pustą ręką: lewy przycisk myszy');
+    check(/klawiszem N\./.test(formatKeys(text('axe').text)) && /naciśnij F\./.test(formatKeys(text('eat').text)) && /Naciśnij C,/.test(formatKeys(text('status').text)), 'Narzędzia N, jedzenie F, status C');
+    check(/kucnij \(Shift\)/.test(formatKeys(text('sleep').text)) && /przytrzymaj PPM przez 5 sekund/.test(formatKeys(text('fire').text)) && /użyj PPM/.test(formatKeys(text('rotten').text)), 'Kucanie Shift, rozpalanie PPM, podnoszenie kamieni PPM');
     // 1.37.0: pierwsze drewno z powalonego pnia, potem siekiera i ścinanie.
     check(TUTORIAL_STEPS.map((step) => step.id).join() === 'move,fallen,rotten,axe,logs,fell,planks,eat,status,campfire,fire,sleep', 'Kolejność kroków: powalony pień, siekiera, pień, drzewo');
-    check(/spróchniałe drewno/.test(text('campfire').text) && /Gołą ręką żywego drzewa nie zetniesz/.test(text('fallen').text) && /pada od ciebie/.test(text('fell').text), 'Samouczek mówi o powalonym pniu, próchnie i kierunku upadku');
+    check(/spróchniałe drewno/.test(text('campfire').text) && /suchą gałąź przy powalonym pniu/.test(text('fallen').text) && /pada od ciebie/.test(text('fell').text), 'Samouczek mówi o powalonym pniu, próchnie i kierunku upadku');
     // Po zmianie klawiszy teksty idą za nimi.
     {
         const custom = new Bindings({ eat: 'KeyG', break: 'KeyK', use: 'Mouse3', crouch: 'ControlLeft', forward: 'ArrowUp' });
         check(/naciśnij G\./.test(custom.format(text('eat').text)) && /zbierasz kliknięciem \(Mysz 4\)/.test(custom.format(text('eat').text)), 'Zmienione: jedzenie pod G, zbieranie bocznym przyciskiem');
-        check(/przytrzymaj klawisz K, aż/.test(custom.format(text('fallen').text)), 'Zmienione: kopanie klawiszem K');
+        check(/uderz pień żywego drzewa \(klawisz K\)/.test(custom.format(text('fallen').text)), 'Zmienione: kopanie klawiszem K');
         check(/kucnij \(Lewy Ctrl\)/.test(custom.format(text('sleep').text)) && /klawiszami ↑, A, S, D/.test(custom.format(text('move').text)), 'Zmienione: kucanie i ruch');
     }
     // Przepisy, o których mówi samouczek.
@@ -358,6 +358,18 @@ const settle = (game) => run(game, TUTORIAL_DONE_SECONDS + 0.6);
     check(/settings\.set\('tutorial', false\)/.test(main), '"Nie pytaj w nowych światach" wyłącza ustawienie');
 }
 
+
+// Nowy gracz może dotrzeć do receptur bez szukania kory i próchna.
+// Tak samo wznawia się zapis z czasu, gdy numer tego kroku oznaczał powalony pień.
+{
+    const game = makeGame({ tutorial: {step:1, done:false, skipped:false} });
+    game.inventory.add('stick', 1);
+    settle(game);
+    check(current(game) === 'rotten', 'Strącony patyk zalicza pierwszy surowiec');
+    game.inventory.add('granite', 1);
+    settle(game);
+    check(current(game) === 'axe', 'Luźny granit otwiera krok narzędzi bez kory');
+}
 
 // --- Poradnik -------------------------------------------------------------------------------
 

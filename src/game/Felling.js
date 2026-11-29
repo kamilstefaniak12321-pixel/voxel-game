@@ -23,8 +23,7 @@
 // każdym ciosie od nowa. Karby nie są zapisywane (znikają po kilku
 // minutach bez ciosu i po wyjściu z gry).
 //
-// Gołą ręką pień kopie się na razie jak dotąd - to zmieni się razem
-// z powalonymi drzewami na start (kolejna wersja).
+// Żywy pień reaguje na pustą rękę w TreeShaking.
 // ------------------------------------------------------------
 
 import { getBlockDefinition, getBlockTypeById, getLoot, getHarvest, getDropType } from '../blocks/BlockRegistry.js';
@@ -198,7 +197,7 @@ export class Felling {
         const scan = this.target.scan;
         // Krzew, olbrzym, podpora i pień postawiony ręką - po staremu.
         if (!scan || !scan.living || scan.blocked || scan.prop) return null;
-        return 'Żywe drzewo ścina się siekierą. Pierwsze drewno weź z powalonego pnia w lesie.';
+        return 'Żywe drzewo ścina się siekierą. Wybierz pustą dłoń i uderz pień, aby strącić patyk, albo zbierz suche gałęzie obok powalonego pnia.';
     }
 
     // Opis karbu pod celownikiem (komenda /scinanie) albo null.
@@ -237,7 +236,11 @@ export class Felling {
             loot: this.leafLoot(leaves), sample: leaves.filter((_, index) => index % Math.max(1, Math.floor(leaves.length / 36)) === 0) };
 
         // Nacięcia w pniaku (1.41.0): ścięte drzewo niczego już nie daje.
-        if (scan.trunk) game.treeTaps?.felled([...scan.cut, ...scan.stump]);
+        if (scan.trunk) {
+            const stump = [...scan.cut, ...scan.stump];
+            game.treeTaps?.felled(stump);
+            game.treeShaking?.felled(stump, scan.species);
+        }
         // Po pożarze (1.51.2): ściętemu drzewu liście już nie odrosną.
         if (scan.trunk) game.wildfire?.treeFelled([...scan.cut, ...scan.stump]);
 

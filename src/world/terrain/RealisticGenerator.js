@@ -1,3 +1,4 @@
+import { LOOSE_ROCK_BLOCKS } from '../../blocks/looseRocks.js';
 import {
     CHUNK_SIZE,
     CHUNK_HEIGHT,
@@ -444,6 +445,9 @@ export class RealisticGenerator {
             clay: noise(29)
         };
 
+        // Pod kamykiem zachowujemy rodzaj skały z już wyliczonej kolumny.
+        this.looseStoneIds = new Map(Object.entries(LOOSE_ROCK_BLOCKS).map(([type, block]) =>
+            [getBlockId(block.looseRock), block.id]));
         this.plantSeed = Math.imul(base, 0x2545f491) >>> 0;
 
         this.riverVegetation = new RiverVegetation(this.plantSeed, this);
@@ -1360,7 +1364,19 @@ export class RealisticGenerator {
 
         if (height + 1 < this.top && !(sample.water > height)) {
 
-            const decoration = this.decorationAt(x, z, sample, kind, biome, ground);
+            let decoration = this.decorationAt(x, z, sample, kind, biome, ground);
+            if (!decoration && this.shapeName === 'tall' && out[height] !== ids.snow) {
+                const shore = key === 'beach' || sample.riverGap < 4 || sample.lakeGap < 4;
+                const chance = kind === 'rock' || out[height] === ids.gravel ? 0.035 : shore ? 0.025 : 0.002;
+                if (hash01(this.plantSeed, x, z, 6751) < chance) {
+                    // Podłoże i warstwy geologiczne są już w buforze. Nie
+                    // powtarzamy kosztownych obliczeń biomu, żył ani brzegów.
+                    for (let depth = 0; depth <= TERRAIN_DIRT_DEPTH + 2 && depth <= height; depth++) {
+                        decoration = this.looseStoneIds.get(out[height - depth]) ?? 0;
+                        if (decoration) break;
+                    }
+                }
+            }
 
             if (decoration !== 0) {
 

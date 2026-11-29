@@ -10,6 +10,7 @@ import { MenuBackdrop } from './menu/MenuBackdrop.js';
 import { TEXTS } from './ui/texts.js';
 import { Settings } from './settings/Settings.js';
 import { Hotbar } from './ui/Hotbar.js';
+import { QuickTools } from './ui/QuickTools.js';
 import { SoilHint } from './ui/SoilHint.js';
 import { createBlockIcons } from './ui/BlockIcons.js';
 import { installUiTextureSheets } from './ui/UiTextureSheets.js';
@@ -908,6 +909,7 @@ document.addEventListener('pointerlockchange', () => {
 
             if (state === 'inventory') {
                 inventoryScreen.close();
+                quickTools.close();
                 input.enabled = true;
             }
 
@@ -1032,19 +1034,21 @@ function openAchievements() {
 
 // chest - skrzynia otwarta PPM (ChestState.js) albo nic (klawisz E).
 
-function openInventory(chest = null) {
+function openInventory(chest = null, toolsOnly = false) {
 
     if (!game || state !== 'playing' || !inventoryScreen) {
         return;
     }
 
+    if (toolsOnly && !quickTools.available(game)) return;
     state = 'inventory';
 
     input.reset();
 
     input.enabled = false;
 
-    inventoryScreen.open(game, Array.isArray(chest?.layers) ? chest : null);
+    if (toolsOnly) quickTools.open(game);
+    else inventoryScreen.open(game, Array.isArray(chest?.layers) ? chest : null);
 
     document.exitPointerLock();
 
@@ -1058,6 +1062,7 @@ function closeInventory(relock = true) {
     }
 
     inventoryScreen.close();
+    quickTools.close();
 
     input.enabled = true;
 
@@ -1083,6 +1088,7 @@ installGameKeys({
     input,
     actions: {
         inventory: () => openInventory(),
+        quicktools: () => openInventory(null, true),
         achievements: () => openAchievements(),
         status: () => statusPanel.toggle(),
         map: () => toggleMap(),
@@ -1141,6 +1147,7 @@ async function saveBeforeLeaving(retry) {
     if (retry) {
         if (previous === 'inventory') {
             inventoryScreen?.close();
+            quickTools.close();
             input.enabled = true;
         }
         state = 'paused';
@@ -1379,6 +1386,8 @@ function closeWorld() {
     sounds.stopGameSounds();
 
     hotbar.reset();
+    quickTools.close();
+    quickTools.launcher.hidden = true;
 
     tutorialPanel.hide();
 
@@ -1494,6 +1503,7 @@ function animate(now) {
     // Pasek bloków na dole ekranu.
 
     hotbar.update(game.inventory.slots.slice(0, HOTBAR_SIZE), game.inventory.selected, Boolean(game.spoilage?.active));
+    quickTools.update(game, state === 'playing', touchMode, now);
 
     statusPanel.update(dt, game);
 
@@ -1608,6 +1618,11 @@ const hotbar = new Hotbar(
     document.getElementById('hotbar'),
     blockIcons
 );
+
+const quickTools = new QuickTools(hotbar.root, blockIcons, {
+    open: () => openInventory(null, true),
+    close: closeInventory
+});
 
 // Ziemia pod celownikiem (1.29.0): jak szybko rosną tu rośliny.
 const soilHint = new SoilHint();

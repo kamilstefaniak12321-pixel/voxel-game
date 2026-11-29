@@ -16,7 +16,7 @@
 // ------------------------------------------------------------
 
 import { CHUNK_SIZE, CHUNK_HEIGHT } from '../../config.js';
-import { AIR_ID, isLeavesId, isLiquidId, isPlantId, isReplaceableId, isSoilId, isSolidId, getAttach } from '../../blocks/BlockRegistry.js';
+import { AIR_ID, getBlockDefinition, getBlockTypeById, isLeavesId, isLiquidId, isPlantId, isReplaceableId, isSoilId, isSolidId, getAttach } from '../../blocks/BlockRegistry.js';
 import { TREE_SPECIES } from '../../blocks/trees.js';
 import { lyingLogType, rottenLogType, DEAD_BRANCH } from '../../blocks/lyingLogs.js';
 
@@ -109,6 +109,12 @@ export function fallenBlocks(x, z, direction, species, length, random, heightAt)
 // Kładzie powalony pień w gotowym świecie (start świata, komenda).
 // Zwraca listę postawionych bloków albo null (teren się nie nadaje).
 export function placeFallenInWorld(world, x, z, direction, species, length, random = Math.random) {
+    // W gotowym świecie leżą już przedmioty do zebrania. Próba ponownego
+    // położenia pnia lub jego bocznej gałęzi musi zachować każdy taki kamyk.
+    const roomAt = (cx, cy, cz) => {
+        const id = world.getBlockId(cx, cy, cz);
+        return free(id) && !getBlockDefinition(getBlockTypeById(id))?.looseRock;
+    };
     const picks = new Map();
     const pick = (n) => { if (!picks.has(n)) picks.set(n, random()); return picks.get(n); };
     const heightAt = (cx, cz) => {
@@ -116,14 +122,14 @@ export function placeFallenInWorld(world, x, z, direction, species, length, rand
         if (!(y > 0) || y + 2 >= CHUNK_HEIGHT) return null;
         const ground = world.getBlockId(cx, y - 1, cz);
         // Na ziemi, nie na wodzie ani na budowli; miejsce nad nią wolne.
-        if (!isSoilId(ground) || !free(world.getBlockId(cx, y, cz)) || !free(world.getBlockId(cx, y + 1, cz))) return null;
+        if (!isSoilId(ground) || !roomAt(cx, y, cz) || !roomAt(cx, y + 1, cz)) return null;
         return y - 1;
     };
     const blocks = fallenBlocks(x, z, direction, species, length, pick, heightAt);
     if (!blocks) return null;
     const placed = [];
     for (const block of blocks) {
-        if (block.kind !== 'log' && !free(world.getBlockId(block.x, block.y, block.z))) continue;
+        if (block.kind !== 'log' && !roomAt(block.x, block.y, block.z)) continue;
         if (world.setBlock(block.x, block.y, block.z, block.type)) placed.push(block);
     }
     return placed;

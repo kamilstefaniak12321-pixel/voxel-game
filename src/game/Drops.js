@@ -66,6 +66,10 @@ function newId() {
     return `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}${counter.toString(36)}`;
 }
 
+// Łup ze strąconej korony ma jednego właściciela w sieci (gospodarza).
+// Rozpoznajemy ID również po usunięciu stosu, żeby opóźniony stan go nie odtworzył.
+export const isForagedId = id => typeof id === 'string' && /^tree_[a-z0-9]{4,32}$/.test(id);
+
 // Wpis z zapisu albo od innego gracza - albo null, gdy jest uszkodzony.
 export function restoreDrop(value) {
     if (!value || typeof value !== 'object') return null;
@@ -76,7 +80,7 @@ export function restoreDrop(value) {
     const { x, y, z } = value;
     if (![x, y, z].every(Number.isFinite) || y < -8 || y > CHUNK_HEIGHT + 64 ||
         Math.abs(x) > WORLD_BORDER || Math.abs(z) > WORLD_BORDER) return null;
-    const id = typeof value.id === 'string' && /^[a-z0-9]{4,32}$/.test(value.id) ? value.id : newId();
+    const id = typeof value.id === 'string' && (/^[a-z0-9]{4,32}$/.test(value.id) || isForagedId(value.id)) ? value.id : newId();
     return {
         id, type, count: Math.min(count, STACK_SIZE * 4), x, y, z,
         vx: finite(value.vx), vy: finite(value.vy), vz: finite(value.vz),
@@ -121,6 +125,7 @@ export class Drops {
         this.drops = new Map();
         this.version = 0;
         this.mergeIn = MERGE_SECONDS;
+        this.pendingClaims = new Set();
         // Rysowanie (DropRenderer) - ustawia Game; w testach null.
         this.renderer = null;
         for (const value of Array.isArray(saved) ? saved.slice(0, DROP_LIMIT) : []) {
@@ -137,10 +142,10 @@ export class Drops {
     // Nowy przedmiot w świecie. position - { x, y, z } (dół przedmiotu),
     // velocity - { x, y, z } albo nic. Zwraca wpis.
     // fresh - świeżość jedzenia (pominięte: świeże), look - wygląd ubrania.
-    spawn(type, count, position, velocity = null, wait = DROP_WAIT, fresh, look) {
+    spawn(type, count, position, velocity = null, wait = DROP_WAIT, fresh, look, id = newId()) {
         if (!itemExists(type) || !(count >= 1)) return null;
         const drop = {
-            id: newId(), type, count: Math.floor(count),
+            id, type, count: Math.floor(count),
             x: position.x, y: position.y, z: position.z,
             vx: velocity?.x ?? 0, vy: velocity?.y ?? 0, vz: velocity?.z ?? 0,
             rest: false, age: 0, wait, dry: 0, ret: 0,
@@ -152,6 +157,53 @@ export class Drops {
         while (this.drops.size > DROP_LIMIT) this.drops.delete(this.drops.keys().next().value);
         this.version++;
         return drop;
+    }
+
+    spawnForaged(type, count, position, velocity = null) {
+        return this.spawn(type, count, position, velocity, DROP_WAIT, undefined, undefined, 'tree_' + newId());
+    }
+
+    // Tylko gospodarz odejmuje tę część stosu, która zmieści się gościowi.
+    claimForaged(id, room, player) {
+        const drop = this.drops.get(id);
+        if (!player || !isForagedId(id) || !Number.isSafeInteger(room) || room < 1) return null;
+        if (!drop) return { ok: false, missing: true };
+        if (drop.wait > 0) return null;
+        const distance = Math.hypot(drop.x - player.x, (drop.y - player.y - 0.8) * 0.7, drop.z - player.z);
+        if (distance > DROP_PICKUP_RADIUS + 0.75) return null;
+        const count = Math.min(room, drop.count);
+        drop.count -= count;
+        if (!drop.count) this.drops.delete(id);
+        this.version++;
+        return { ok: true, item: drop.type, count, fresh: drop.fresh, remaining: drop.count };
+    }
+
+    requestPickup(drop) {
+        if (this.pendingClaims.has(drop.id)) return;
+        const { inventory, net } = this.game;
+        const room = inventory.room(drop.type, drop.fresh, drop.look);
+        if (room < 1) return;
+        this.pendingClaims.add(drop.id);
+        net.gather({ k: 'drop', drop: drop.id, room }, result => {
+            this.pendingClaims.delete(drop.id);
+            // Gospodarz może jeszcze widzieć przedmiot w powietrzu.
+            drop.wait = DROP_WAIT;
+            if (result.missing && this.drops.delete(drop.id)) this.version++;
+            if (!result.ok || result.item !== drop.type || !(result.count > 0)) return;
+            const left = inventory.add(result.item, result.count, 0, inventory.slots.length, result.fresh);
+            if (left) this.throwFromPlayer(result.item, left, result.fresh);
+            this.pickedUp(result.item, result.count - left);
+            const current = this.drops.get(drop.id);
+            if (!result.remaining) this.drops.delete(drop.id);
+            else if (current) current.count = result.remaining;
+            this.version++;
+        });
+    }
+
+    pickedUp(type, count) {
+        if (count < 1) return;
+        this.game.sounds?.play('harvest', { volume: 0.5, pitch: 1.25 });
+        this.game.achieve?.('pickedUp', { type, count });
     }
 
     // Rzut przed siebie z wysokości oczu: tam, gdzie gracz patrzy.
@@ -200,7 +252,14 @@ export class Drops {
     move(drop, dt) {
         const world = this.game.world;
         // Niewczytany teren: przedmiot czeka w powietrzu (nie przeleci przez ziemię).
-        if (world.getChunk && !world.getChunk(world.toChunkCoord(Math.floor(drop.x)), world.toChunkCoord(Math.floor(drop.z)))) return;
+        if (world.getChunk && !world.getChunk(world.toChunkCoord(Math.floor(drop.x)), world.toChunkCoord(Math.floor(drop.z)))) {
+            const net = this.game.net;
+            // Przy koronie odwiedzonej wyłącznie przez gościa gospodarz też
+            // musi policzyć lot, żeby mógł później przyznać leżący przedmiot.
+            if (!isForagedId(drop.id) || !net?.isHost || !net.guestList.some(({ state }) =>
+                state && Math.abs(drop.x - state.x) < 24 && Math.abs(drop.z - state.z) < 24)) return;
+            world.ensureColumnLoaded(drop.x, drop.z);
+        }
 
         const inWater = isLiquidId(world.getBlockId(Math.floor(drop.x), Math.floor(drop.y + 0.1), Math.floor(drop.z)));
         drop.vy -= GRAVITY * dt * (inWater ? 0.25 : 1);
@@ -304,11 +363,14 @@ export class Drops {
             if (!canPick || drop.wait > 0) continue;
             const distance = Math.hypot(drop.x - px, (drop.y - py) * 0.7, drop.z - pz);
             if (distance > DROP_PICKUP_RADIUS) continue;
+            if (game.net?.isClient && isForagedId(id)) {
+                this.requestPickup(drop);
+                continue;
+            }
             const left = inventory.add(drop.type, drop.count, 0, inventory.slots.length, drop.fresh, drop.look);
             if (left === drop.count) continue;
             const taken = drop.count - left;
-            game.sounds?.play('harvest', { volume: 0.5, pitch: 1.25 });
-            game.achieve?.('pickedUp', { type: drop.type, count: taken });
+            this.pickedUp(drop.type, taken);
             this.version++;
             if (left > 0) drop.count = left;
             else this.drops.delete(id);
@@ -325,14 +387,14 @@ export class Drops {
 
     // Leżące blisko siebie takie same przedmioty łączą się w jeden stos.
     merge() {
-        const resting = [...this.drops.values()].filter((drop) => drop.rest);
+        const resting = [...this.drops.values()].filter(drop => drop.rest && !(this.game.net?.isClient && isForagedId(drop.id)));
         for (let i = 0; i < resting.length; i++) {
             const a = resting[i];
             if (!this.drops.has(a.id)) continue;
             for (let j = i + 1; j < resting.length; j++) {
                 const b = resting[j];
                 if (!this.drops.has(b.id) || a.count + b.count > stackSize(a.type) || !sameBatch(a, b.type, b.fresh, b.look)) continue;
-                if (Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > DROP_MERGE_RADIUS) continue;
+                if (Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > DROP_MERGE_RADIUS || isForagedId(a.id) !== isForagedId(b.id)) continue;
                 blend(a, b.count, b.fresh);
                 a.wait = Math.max(a.wait, b.wait);
                 // Połączony stos jest tak suchy, jak jego wilgotniejsza część.

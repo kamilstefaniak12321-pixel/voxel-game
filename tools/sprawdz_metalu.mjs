@@ -570,7 +570,7 @@ const smelter = (items, options) => {
     check(/ktoś go zabrał/.test(jan.notices.at(-1)), 'Drugi gracz dowiaduje się, że węgla już nie ma');
     equal([host.piles.serve({ x: 5, y: 60, z: 5 }, 'coal', 3), host.piles.serve({ x: 0, y: 60, z: 0 }, 'logs', 3)], [{ ok: false }, { ok: false }], 'Złe prośby - odmowa');
     const P = await import('../src/net/protocol.js');
-    equal([P.PROTOCOL_VERSION, P.MSG.STATION, P.MSG.STATION_RESULT], [4, 'st', 'str'], 'Protokół 4: prośby o stację');
+    equal([P.PROTOCOL_VERSION, P.MSG.STATION, P.MSG.STATION_RESULT], [5, 'st', 'str'], 'Protokół 5: prośby o stację');
     const hostCode = read('src/net/NetHost.js'), clientCode = read('src/net/NetClient.js'), gameCode = read('src/game/Game.js');
     check(hostCode.includes('case MSG.STATION:') && hostCode.includes('this.game.stationRequest?.(message)') && hostCode.includes('t: MSG.STATION_RESULT, id: message.id'), 'Gospodarz obsługuje prośby');
     check(clientCode.includes('case MSG.STATION_RESULT:') && clientCode.includes('station(request, done)') && clientCode.includes('for (const done of this.stationWaiters.values()) done({ ok: false })'), 'Gość wysyła prośby; rozłączenie je zamyka');

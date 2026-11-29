@@ -86,4 +86,24 @@ const docs = read('docs/kolysanie.md');
 check(docs.includes('1.40.0') && docs.includes('Luki'), 'dokumentacja: docs/kolysanie.md');
 check(JSON.parse(read('package.json')).scripts.test.includes('sprawdz_kolysania.mjs'), 'test w npm test');
 
+// Uderzenia w lesie współdzielą ograniczony zestaw uniformów. Kolejny
+// gracz przy tym samym pniu nie zeruje widocznego właśnie wychylenia.
+const { playTreeShake, updateTreeShake, clearTreeShake, treeShakeUniforms } = await import('../src/rendering/TreeShake.js');
+const hit = { x: 1, y: 30, z: -3, height: 12, species: 'birch', dx: 0, dz: -1, radius: 4 };
+playTreeShake(hit);
+updateTreeShake(0.12);
+const maximum = treeShakeUniforms.uTreeShakeWave.value[0];
+check(Math.abs(maximum - 1) < 0.00001 && treeShakeUniforms.uTreeShakeExtent.value[1] < 0, 'pierwsze wychylenie zgodne z kierunkiem ciosu');
+playTreeShake(hit);
+equal(treeShakeUniforms.uTreeShakeWave.value[0], maximum, 'jednoczesny drugi cios zachowuje ciągłość klipu');
+playTreeShake({ ...hit, x: 15 });
+playTreeShake({ ...hit, x: 24 });
+equal(treeShakeUniforms.uTreeShakeCount.value, 2, 'ograniczony koszt przy równoczesnych ciosach');
+equal(treeShakeUniforms.uTreeShakeRoot.value[0], 15, 'nowy cios zastępuje najstarszy');
+updateTreeShake(1);
+equal(treeShakeUniforms.uTreeShakeCount.value, 0, 'zakończone impulsy znikają ze ścieżki shadera');
+playTreeShake(hit);
+clearTreeShake();
+equal(treeShakeUniforms.uTreeShakeCount.value, 0, 'nowy świat bez impulsu z poprzedniej sesji');
+
 console.log(`OK: kołysanie drzew - ${checks} sprawdzeń.`);

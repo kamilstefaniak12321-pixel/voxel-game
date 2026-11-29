@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../config.js';
 import { RaftBody } from '../game/RaftPhysics.js';
+import { isForagedId } from '../game/Drops.js';
 import { NetSession, validBlockChange } from './NetSession.js';
 import { entryKey } from './StateSync.js';
 import { connectTo, describeError } from './PeerTransport.js';
@@ -213,10 +214,15 @@ export class NetClient extends NetSession {
                 break;
             }
             case MSG.STATE: this.state.apply(message.sys, message.key, message.v ?? null); break;
+            case MSG.TREE_SHAKEN:
+                if (message.effect) game.treeShaking?.play(message.effect);
+                break;
+            case MSG.GATHER_RESULT:
             case MSG.STATION_RESULT: {
                 const done = this.stationWaiters.get(message.id);
                 this.stationWaiters.delete(message.id);
                 done?.(message.r && typeof message.r === 'object' ? message.r : { ok: false });
+                this.pendingSave?.sendWhenReady?.();
                 break;
             }
             case MSG.TIME:
@@ -354,14 +360,35 @@ export class NetClient extends NetSession {
     // Prośba do gospodarza o wkład albo odbiór ze stacji (dymarka, węgiel
     // z mielerza). done(wynik) - gdy gospodarz odpowie; { ok: false }, gdy
     // nie da się wysłać.
-    station(request, done) {
+    gather(request, done = null) {
+        // Zmiana trzymanego przedmiotu i ostatni krok muszą trafić przed
+        // prośbą, również przy pierwszym kliknięciu po dołączeniu.
+        if (!this.closed && this.game) this.sendPlayer(this.playerMessage());
+        this.action(MSG.GATHER, request, done);
+    }
+
+    shakeTree({ x, y, z }) { this.gather({ k: 'shake', x, y, z }); }
+
+    collectLooseStone(request, done) { this.gather({ ...request, k: 'stone' }, done); }
+
+    station(request, done) { this.action(MSG.STATION, request, done); }
+
+    action(type, request, done) {
+        if (this.closed || this.pendingSave) { done?.({ ok: false }); return; }
+        if (!done) {
+            this.connection?.send({ ...request, t: type });
+            return;
+        }
         const id = ++this.stationSeq;
         this.stationWaiters.set(id, done);
-        if (!this.connection?.send({ t: MSG.STATION, id, ...request })) { this.stationWaiters.delete(id); done({ ok: false }); }
+        if (!this.connection?.send({ ...request, t: type, id })) { this.stationWaiters.delete(id); done({ ok: false }); }
     }
 
     sendPlayer(s) { this.connection.send({ t: MSG.PLAYER, s }); }
-    sendState(sys, key, v) { this.connection.send({ t: MSG.STATE, sys, key, v }); }
+    sendState(sys, key, v) {
+        if (sys === 'drops' && isForagedId(key)) return;
+        this.connection.send({ t: MSG.STATE, sys, key, v });
+    }
     sendChat(text) { this.connection.send({ t: MSG.CHAT, text }); }
 
     saveNow(request) {
@@ -383,8 +410,16 @@ export class NetClient extends NetSession {
                 resolve(saved);
             };
             const timer = setTimeout(() => finish(false), timeout);
-            this.pendingSave = { id, finish };
-            if (!this.saveNow(id)) finish(false);
+            // Stan ekwipunku musi zawierać przyznane przedmioty nawet
+            // przy wyjściu między prośbą i odpowiedzią gospodarza.
+            let sent = false;
+            const sendWhenReady = () => {
+                if (sent || this.stationWaiters.size) return;
+                sent = true;
+                if (!this.flushBlocks() || !this.saveNow(id)) finish(false);
+            };
+            this.pendingSave = { id, finish, sendWhenReady };
+            sendWhenReady();
         });
     }
 

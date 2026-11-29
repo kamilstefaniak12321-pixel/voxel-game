@@ -9,7 +9,9 @@
 // - dwa wkłady węgla naraz to dwa kawałki w dymarce,
 // - postęp wytopu u gościa,
 // - płomienie trawy u gościa: te same klucze, ciepło, zniknięcie po
-//   ugaszeniu.
+//   ugaszeniu,
+// - wspólny kamień i patyk, jedno owocowanie oraz zachowany zapas drzewa
+//   i ekwipunek po ponownym wejściu gościa (1.53.0).
 // Zrzuty: test-results/stacje/.
 //
 // Uruchomienie: node tools/sprawdz_stacje_webgl.mjs
@@ -217,12 +219,84 @@ try {
         guest.evaluate(`g.game.wildfire.heatAt(${fire.spot.x + 0.5}, ${fire.spot.y + 1}, ${fire.spot.z + 0.5})`)]);
     check(out[0] === 0 && out[1] === 0 && out[2] === 0, `Po ugaszeniu: bez płomieni i bez ciepła u obu (${out.join(', ')})`);
 
+    // Dwie dłonie przy jednym kamieniu i tym samym owocującym drzewie.
+    const location = await host.evaluate(`(async () => {
+        h.game.time.days = 10.45;
+        window.early = (await import('/tools/fixtures/shared-foraging.js')).setupSharedForaging(h);
+        return early.location;
+    })()`);
+    const setupGuest = `(async () => {
+        window.early = (await import('/tools/fixtures/shared-foraging.js')).setupSharedForaging(g, ${JSON.stringify(location)});
+        return early.report();
+    })()`;
+    await guest.evaluate(setupGuest);
+    await both(1);
+    const reports = () => Promise.all([host.evaluate('early.report()'), guest.evaluate('early.report()')]);
+    const pair = action => Promise.all([host.evaluate(action), guest.evaluate(action)]);
+    check((await reports()).every(side => side.stone === 'loose_basalt' && side.leaf === 'jablon_leaves_jablka'), 'Ten sam kamień i te same jabłka na obu końcach połączenia');
+    await pair('early.stone()');
+    await both(0.8);
+    const afterStone = await reports();
+    check(afterStone.every(side => side.stone === null) && afterStone[0].basalt + afterStone[1].basalt === 1,
+        'Jeden luźny bazalt daje jedną głowicę łącznie');
+    await guest.evaluate('early.granite()');
+    await both(0.5);
+    check((await reports())[1].granite === 1, 'Gość sam zbiera drugi rodzaj skały przez gospodarza');
+    // Uderzają obaj, w różne bloki tego samego pnia, aż zapas się skończy.
+    for (let hit = 0; hit < 4; hit++) {
+        await Promise.all([host.evaluate('early.shake(1)'), guest.evaluate('early.shake(2)')]);
+        await both(0.5);
+        if (hit === 0) check((await reports())[0].treeHits === 2,
+            'Dwa pierwsze ciosy z osobnych kart zostały rozliczone przez gospodarza na jednym korzeniu');
+        await Promise.all([host.evaluate('h.step(20)'), guest.evaluate('g.step(20)')]);
+    }
+    await both(0.8);
+    const shaken = await reports();
+    check(shaken[0].treeHits >= 2 && shaken[0].treeHits <= 5 && shaken[0].twigDrops.length > 0, 'Gospodarz zużył zapas jednego drzewa');
+    check(shaken.every(side => side.leaf === 'jablon_leaves_jablka_growing') &&
+        shaken[0].appleDrops.length === 1 && JSON.stringify(shaken[0].appleDrops) === JSON.stringify(shaken[1].appleDrops),
+        'Jeden zbiór z jednej dojrzałej korony oraz te same ID łupu owocowego u gościa');
+    const sharedSticks = shaken[0].twigDrops.reduce((n, d) => n + d.count, 0);
+    check(sharedSticks >= 1 && sharedSticks <= 2 && JSON.stringify(shaken[0].twigDrops) === JSON.stringify(shaken[1].twigDrops),
+        'Wspólne patyki są widoczne w obu światach');
+    const pickedId = shaken[0].twigDrops[0].id;
+    check((await pair(`early.walkTo(${JSON.stringify(pickedId)})`)).every(Boolean), 'Obaj podchodzą do tego samego patyka');
+    await both(1.2);
+    const picked = await reports();
+    check(picked.every(side => side.twigDrops.every(d => d.id !== pickedId)) &&
+        picked[0].sticks + picked[1].sticks + picked[0].twigDrops.reduce((n,d) => n + d.count,0) === sharedSticks,
+        'Wspólne podniesienie zachowuje łączną liczbę patyków');
+
+    check(await guest.evaluate('g.game.stop()'), 'Potwierdzony zapis ekwipunku gościa przed ponownym wejściem');
+    await hostLoop(0.4);
+    const disk = await host.evaluate(`(async () => {
+        const saved = (await h.game.saver.storage.listWorlds()).find(w => w.id === h.game.worldInfo.id);
+        return saved?.treeShaking?.[early.key];
+    })()`);
+    check(disk === shaken[0].treeHits, 'Zapas potrząśniętego drzewa zapisany na dysku gospodarza');
+    const reconnect = host.evaluate('(async () => { window.hostRunning = true; while (window.hostRunning) await h.run(0.2); })()');
+    try {
+        await guest.evaluate(`(async () => { window.g = await mp.startGuest(${JSON.stringify(code.code)}); })()`);
+    } finally {
+        await host.evaluate('window.hostRunning = false'); await reconnect;
+    }
+    await guest.evaluate(setupGuest);
+    await both(0.5);
+    const restored = await reports();
+    check(restored[1].stone === null && restored[1].granite === 1 && restored[1].sticks === picked[1].sticks && restored[1].basalt === picked[1].basalt &&
+        restored[1].twigDrops.every(d=>d.id !== pickedId), 'Powrót gościa zachowuje odbiór kamienia, patyka i zapis ekwipunku');
+    await guest.evaluate('early.shake(2)');
+    await both(0.6);
+    const exhausted = await reports();
+    check(exhausted[0].treeHits === disk && exhausted[0].twigDrops.reduce((n,d)=>n+d.count,0) + exhausted[0].sticks + exhausted[1].sticks === sharedSticks,
+        'Kolejne wejście gościa nie odnawia zapasu patyków');
+
     const [hostReport, guestErrors] = await Promise.all([host.evaluate('h.report()'), guest.evaluate('g.errors')]);
     check(hostReport.errors.length === 0 && guestErrors.length === 0 && host.exceptions.length === 0 && guest.exceptions.length === 0,
         `Bez błędów (${[...hostReport.errors, ...guestErrors].join(' | ')})`);
-    await writeFile(resolve(output, 'raport.json'), JSON.stringify({ ingots, coal, put, progress, fire, checks }, null, 2) + '\n');
+    await writeFile(resolve(output, 'raport.json'), JSON.stringify({ ingots, coal, put, progress, fire, foraging:{afterStone,shaken,picked,restored,exhausted}, checks }, null, 2) + '\n');
     await host.evaluate('h.net.close()');
-    console.log(`OK: wspólne stacje i pożar w dwóch kartach - ${checks} sprawdzeń (kęs, węgiel z mielerza, wkłady, postęp wytopu, płomienie trawy).`);
+    console.log(`OK: wspólne stacje, pożar i zbiór na start w dwóch kartach - ${checks} sprawdzeń (kęs, węgiel z mielerza, wkłady, postęp, płomienie, potrząsanie, łupy i ponowne wejście).`);
 } finally {
     await writeFile(resolve(output, 'chrome.log'), logs);
     for (const socket of sockets) socket.close();

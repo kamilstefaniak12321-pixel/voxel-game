@@ -40,7 +40,8 @@ więcej niż dotąd - bez kolejnej zmiany zapisu.
 | 16300-16302 | powalone drzewa (1.37.0, `src/blocks/lyingLogs.js`): spróchniały pień 16300 (wzdłuż X) i 16301 (wzdłuż Z), sucha gałąź 16302 |
 | 16303-16306 | po pożarze (`src/blocks/burnt.js`): zwęglony pień 16303, popiół 16304 (1.43.0); spalona ziemia 16305 i spalona ziemia, która zarasta 16306 (1.48.0) |
 | 16307-16308 | dymarka 16307 i płonąca dymarka 16308 (1.51.0, `src/items/metal.js`) |
-| 16309-16399 | wolne |
+| 16309-16314 | luźne kamienie (1.53.0, `src/blocks/looseRocks.js`): kamień, granit, wapień, piaskowiec, łupek i bazalt |
+| 16315-16399 | wolne |
 | 16400-16599 | okorowane leżące pnie (1.37.0): 16400 + 2 × miejsce gatunku na liście `LYING_WOODS`, +0 wzdłuż X, +1 wzdłuż Z (jak 16100-16299); zajęte 16400-16463 |
 | 16600-65279 | wolne na przyszłość |
 | 65280-65535 | zarezerwowane dla gry, nigdy w zapisie (np. odcienie trawy dalekiego terenu) |

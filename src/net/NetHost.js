@@ -8,6 +8,8 @@
 // wysyłają mu swoje zmiany, a on przekazuje je pozostałym.
 // ------------------------------------------------------------
 
+import { gatherAt } from './Foraging.js';
+import { isForagedId } from '../game/Drops.js';
 import { getBlockTypeById } from '../blocks/BlockRegistry.js';
 import { CHUNK_SIZE, CHUNK_HEIGHT } from '../config.js';
 import { Chunk } from '../world/Chunk.js';
@@ -118,10 +120,16 @@ export class NetHost extends NetSession {
                 break;
             }
             case MSG.STATE:
+                if (message.sys === 'drops' && isForagedId(message.key)) break;
                 if (this.state.apply(message.sys, message.key, message.v ?? null)) {
                     this.broadcast({ t: MSG.STATE, sys: message.sys, key: message.key, v: message.v ?? null }, guest);
                 }
                 break;
+            case MSG.GATHER: {
+                const result = gatherAt(this, guest, message);
+                if (Number.isSafeInteger(message.id)) guest.connection.send({ t: MSG.GATHER_RESULT, id: message.id, r: result ?? { ok: false } });
+                break;
+            }
             case MSG.STATION: {
                 // Wkład albo odbiór ze stacji: decyduje gospodarz (1.51.2).
                 let result = { ok: false };
@@ -278,6 +286,8 @@ export class NetHost extends NetSession {
     broadcast(message, except = null) {
         for (const guest of this.guestList) if (guest !== except) guest.connection.send(message);
     }
+
+    treeShaken(effect) { this.broadcast({ t: MSG.TREE_SHAKEN, effect }); }
 
     sendPlayer(s) { this.broadcast({ t: MSG.PLAYER, id: this.id, s }); }
     sendState(sys, key, v) { this.broadcast({ t: MSG.STATE, sys, key, v }); }

@@ -8,6 +8,7 @@ import {
 } from '../config.js';
 
 import { treeBlocks } from './trees.js';
+import { LOOSE_ROCK_BLOCKS } from './looseRocks.js';
 import { lyingLogBlocks } from './lyingLogs.js';
 import { burntBlocks } from './burnt.js';
 import { bloomeryBlocks } from '../items/metal.js';
@@ -74,7 +75,8 @@ export const AIR_ID = 0;
 //   16303-16306             po pożarze: zwęglony pień, popiół (1.43.0), spalona ziemia
 //                           i spalona ziemia, która zarasta (1.48.0 - burnt.js),
 //   16307-16308             dymarka i płonąca dymarka (1.51.0 - items/metal.js),
-//   16090-16099, 16309-16399, 16600-65279 wolne na przyszłość.
+//   16309-16314             luźne kamienie do zbierania (looseRocks.js),
+//   16090-16099, 16315-16399, 16600-65279 wolne na przyszłość.
 
 export const MAX_BLOCK_ID = 65279;
 
@@ -417,6 +419,7 @@ export const BLOCK_TYPES = {
     ...SEWING_TABLE_BLOCKS,
     // Kozioł do cięcia leżącego pnia (1.38.0): belka wzdłuż X albo Z.
     ...SAWHORSE_BLOCKS,
+    ...LOOSE_ROCK_BLOCKS,
     ...DECORATION_BLOCKS,
     campfire: { id: 10000, name: 'Campfire', label: 'Ognisko', solid: false, opaque: false,
         model: 'structure', flat: { attach: 'down' }, inventory: false, creative: false,
@@ -1551,7 +1554,7 @@ for (const [type, definition] of Object.entries(BLOCK_TYPES)) {
 
     treeById[id] = definition.tree ? 1 : 0;
 
-    if (definition.model === 'flat' || definition.model === 'structure') {
+    if (definition.model === 'flat' || definition.model === 'structure' || definition.flat?.attach) {
 
         const attach = ATTACH_CODES[definition.flat?.attach];
 

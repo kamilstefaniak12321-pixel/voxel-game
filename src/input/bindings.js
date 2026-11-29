@@ -51,6 +51,7 @@ export const ACTIONS = [
     { id: 'eat', label: 'Zjedz, wypij', code: 'KeyF', group: 'hands' },
     { id: 'drop', label: 'Wyrzuć przedmiot', code: 'KeyQ', group: 'hands' },
 
+    { id: 'quicktools', label: 'Zrób narzędzie', code: 'KeyN', group: 'windows' },
     { id: 'inventory', label: 'Ekwipunek', code: 'KeyE', group: 'windows' },
     { id: 'status', label: 'Okno statusu', code: 'KeyC', group: 'windows' },
     { id: 'map', label: 'Mapa terenu', code: 'KeyM', group: 'windows' },
@@ -94,6 +95,13 @@ export function cleanBindings(value) {
     for (const action of ACTIONS) {
         const code = value[action.id];
         if (bindable(code) && code !== action.code) clean[action.id] = code;
+    }
+    // W starszym zapisie gracz mógł już przypisać N do innej czynności.
+    // Nowy skrót przejmuje zwolniony klawisz, stara czynność zostaje pod N.
+    if (!clean.quicktools && Object.values(clean).includes('KeyN')) {
+        const occupied = new Set(ACTIONS.filter(a => a.id !== 'quicktools').map(a => clean[a.id] ?? a.code));
+        const free = ACTIONS.find(a => a.code !== 'KeyN' && !occupied.has(a.code));
+        if (free) clean.quicktools = free.code;
     }
     // Dwie czynności na jednym kodzie (uszkodzony zapis): późniejsza
     // wraca do domyślnego klawisza - i tak do skutku.

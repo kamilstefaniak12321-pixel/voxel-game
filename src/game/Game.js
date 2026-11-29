@@ -106,6 +106,7 @@ import { Spoilage } from './Spoilage.js';
 import { WoodDrying } from './WoodDrying.js';
 import { Woodpiles } from './Woodpiles.js';
 import { Bloomeries } from './Bloomeries.js';
+import { TreeShaking } from './TreeShaking.js';
 import { Felling } from './Felling.js';
 import { StarterLog } from './StarterLog.js';
 import { Sawhorses } from './Sawhorses.js';
@@ -895,6 +896,7 @@ export class Game extends GameInteraction {
         this.bloomeries = new Bloomeries(this, worldInfo.bloomeries);
         // Ścinanie drzew (1.36.0): karby i padające drzewa (bez zapisu).
         this.felling = new Felling(this);
+        this.treeShaking = new TreeShaking(this, worldInfo.treeShaking);
         // Kozły (1.38.0): leżący pień między dwoma kozłami tnie się szybko.
         this.sawhorses = new Sawhorses(this);
         // Twardość i zużycie siekiery (1.39.0).
@@ -941,6 +943,7 @@ export class Game extends GameInteraction {
 
         this.saver.drops = this.drops;
         this.saver.orchard = this.orchard;
+        this.saver.treeShaking = this.treeShaking;
         this.saver.sewingTables = this.sewingTables;
         this.saver.woodpiles = this.woodpiles;
         this.saver.bloomeries = this.bloomeries;
@@ -1121,6 +1124,7 @@ export class Game extends GameInteraction {
         this.woodpiles.update(dt, input.isMouseDown(2));
         this.bloomeries.update(dt, input.isMouseDown(2));
         this.felling.update(dt);
+        this.treeShaking.update(dt);
         this.starterLog.update(dt);
         this.torchBurn.update(dt);
         this.treeTaps.update(dt);
@@ -3257,6 +3261,7 @@ export class Game extends GameInteraction {
         this.woodpiles.dispose();
         this.bloomeries.dispose();
         this.felling.dispose();
+        this.treeShaking.dispose();
         this.torchBurn.dispose();
         this.tapRenderer.dispose();
         this.wildfireRenderer.dispose();

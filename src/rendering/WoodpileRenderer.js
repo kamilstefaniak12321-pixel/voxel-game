@@ -35,11 +35,13 @@ export function logSlot(index) {
 export function pileGeometry(pile) {
     const positions = [], normals = [], uvs = [], colors = [], indices = [];
     const alongX = pile.axis === 'x';
-    pile.logs.forEach((log, index) => {
-        const uv = getAtlasUV(`campfire_${log.wood}`, 0);
+    // Gotowy mielerz (1.51.0): zamiast polan leżą kawałki węgla drzewnego.
+    const logs = pile.coal > 0 ? Array.from({ length: pile.coal }, () => ({ coal: true })) : pile.logs;
+    logs.forEach((log, index) => {
+        const uv = getAtlasUV(log.coal ? 'charred_log_side' : `campfire_${log.wood}`, 0);
         const [side, height] = logSlot(index);
         // Drobna różnica odcienia, żeby polana jednego gatunku się nie zlewały.
-        const shade = (1 - WET_SHADE * wetFactor(log.wet ?? 0)) * (0.94 + 0.06 * ((index * 7) % 5) / 4);
+        const shade = (1 - WET_SHADE * wetFactor(log.wet ?? 0)) * (0.94 + 0.06 * ((index * 7) % 5) / 4) * (pile.kiln ? 0.55 : 1);
         for (const face of LOG.faces) {
             const base = positions.length / 3;
             face.vertices.forEach((p, i) => {
@@ -89,7 +91,7 @@ export class WoodpileRenderer {
         if (sign !== view.sign) {
             view.mesh.geometry.dispose();
             view.mesh.geometry = pileGeometry(pile);
-            view.mesh.visible = pile.logs.length > 0;
+            view.mesh.visible = pile.logs.length > 0 || pile.coal > 0;
             view.sign = sign;
         }
         const game = this.game;

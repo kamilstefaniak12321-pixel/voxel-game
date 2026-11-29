@@ -1321,6 +1321,57 @@ export const ACHIEVEMENTS = [
         icon: 'meteorite',
         on: 'meteorFire'
     },
+    // Metal meteorytowy (1.51.0, docs/metal.md).
+    {
+        id: 'charcoal_kiln',
+        tier: 'common',
+        title: 'Węglarz',
+        task: 'Wypal węgiel drzewny w mielerzu: stos co najmniej 8 polan okryj ziemią i podpal starterem ognia.',
+        comment: 'Cztery minuty dymu i drewno, które pali się goręcej niż drewno.',
+        icon: 'charcoal',
+        on: 'charcoalKiln',
+        when: (data) => data.coal > 0
+    },
+    {
+        id: 'kiln_ruined',
+        tier: 'common',
+        title: 'Poszło z dymem',
+        task: 'Zostaw tlący się mielerz odkryty, aż drewno spłonie na popiół.',
+        comment: 'Mielerz to nie ognisko. Teraz już wiesz.',
+        icon: 'ash',
+        secret: true,
+        on: 'charcoalKiln',
+        when: (data) => data.ruined === true
+    },
+    {
+        id: 'metal_smelted',
+        tier: 'rare',
+        title: 'Żelazo z nieba',
+        task: 'Wytop kęs metalu z meteorytu w dymarce.',
+        comment: 'Leciało miliardy lat. Topiło się trzy minuty.',
+        icon: 'meteoric_iron',
+        on: 'ingotTaken'
+    },
+    {
+        id: 'metal_tool',
+        tier: 'rare',
+        title: 'Koniec epoki kamienia',
+        task: 'Zrób narzędzie z metalu meteorytowego.',
+        comment: 'Kamienna siekiera patrzy na to z wyrzutem.',
+        icon: 'axe_meteoric',
+        on: 'crafted',
+        when: (data) => /_meteoric$/.test(data.type ?? '')
+    },
+    {
+        id: 'giant_felled',
+        tier: 'epic',
+        title: 'Olbrzym padł',
+        task: 'Zetnij olbrzyma - drzewo o pniu 3 × 3 albo grubszym. Weźmie go tylko siekiera z metalu meteorytowego.',
+        comment: 'Rosło tysiąc lat. Ziemia zadrżała tylko raz.',
+        icon: 'sequoia_log',
+        on: 'treeFelled',
+        when: (data) => data.width >= 3
+    },
     // Dary pnia, druga połowa (1.42.0).
     {
         id: 'axe_glued',

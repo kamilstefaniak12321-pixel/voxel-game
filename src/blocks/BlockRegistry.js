@@ -10,6 +10,7 @@ import {
 import { treeBlocks } from './trees.js';
 import { lyingLogBlocks } from './lyingLogs.js';
 import { burntBlocks } from './burnt.js';
+import { bloomeryBlocks } from '../items/metal.js';
 import { shrubBlocks } from './shrubs.js';
 import { lowPlantBlocks } from './lowPlants.js';
 import { vineBlocks } from './vines.js';
@@ -72,7 +73,8 @@ export const AIR_ID = 0;
 //   16400-16599             okorowane leżące pnie (1.37.0, po 2 na gatunek - lyingLogs.js),
 //   16303-16306             po pożarze: zwęglony pień, popiół (1.43.0), spalona ziemia
 //                           i spalona ziemia, która zarasta (1.48.0 - burnt.js),
-//   16090-16099, 16307-16399, 16600-65279 wolne na przyszłość.
+//   16307-16308             dymarka i płonąca dymarka (1.51.0 - items/metal.js),
+//   16090-16099, 16309-16399, 16600-65279 wolne na przyszłość.
 
 export const MAX_BLOCK_ID = 65279;
 
@@ -1384,6 +1386,8 @@ export const BLOCK_TYPES = {
     ...lyingLogBlocks(),
     // Po pożarze (1.43.0): zwęglony pień i popiół.
     ...burntBlocks(),
+    // Dymarka i płonąca dymarka (1.51.0, items/metal.js, docs/metal.md).
+    ...bloomeryBlocks(),
 
     // Krzewy jagodowe (src/blocks/shrubs.js, 1.17.0) - po 16 numerów na gatunek.
 

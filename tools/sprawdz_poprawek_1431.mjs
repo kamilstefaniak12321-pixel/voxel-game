@@ -75,7 +75,7 @@ check(currentType('oak_log') === 'oak_log' && currentType(undefined) === undefin
 
 {
     const systems = stateSystems({});
-    equal(JOIN_STATE, ['woodpiles', 'torches', 'taps', 'wildfire'], 'Po powitaniu: drewutnie, pochodnie, nacięcia, płomienie');
+    equal(JOIN_STATE, ['woodpiles', 'bloomeries', 'torches', 'taps', 'wildfire'], 'Po powitaniu: drewutnie, dymarki (1.51.0), pochodnie, nacięcia, płomienie');
     for (const name of JOIN_STATE) check(Object.hasOwn(systems, name), `${name}: jest w StateSync`);
     const host = read('src/net/NetHost.js');
     check(/for \(const sys of JOIN_STATE\)/.test(host) && host.indexOf('JOIN_STATE)') > host.indexOf('t: MSG.WELCOME'), 'Gospodarz wysyła je zaraz po powitaniu');

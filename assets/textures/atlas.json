@@ -17,7 +17,7 @@
     "rosliny": {
       "file": "rosliny.png",
       "width": 256,
-      "height": 816
+      "height": 832
     },
     "przedmioty": {
       "file": "przedmioty.png",
@@ -9990,6 +9990,76 @@
       "y": 800,
       "width": 16,
       "height": 16
+    },
+    "bloomery_side": {
+      "sheet": "rosliny",
+      "x": 0,
+      "y": 816,
+      "width": 16,
+      "height": 16
+    },
+    "bloomery_side_lit": {
+      "sheet": "rosliny",
+      "x": 16,
+      "y": 816,
+      "width": 16,
+      "height": 16
+    },
+    "bloomery_top": {
+      "sheet": "rosliny",
+      "x": 32,
+      "y": 816,
+      "width": 16,
+      "height": 16
+    },
+    "bloomery_top_lit": {
+      "sheet": "rosliny",
+      "x": 48,
+      "y": 816,
+      "width": 16,
+      "height": 16
+    },
+    "bloomery_bottom": {
+      "sheet": "rosliny",
+      "x": 64,
+      "y": 816,
+      "width": 16,
+      "height": 16
+    },
+    "meteoric_iron": {
+      "sheet": "rosliny",
+      "x": 80,
+      "y": 816,
+      "width": 16,
+      "height": 16
+    },
+    "axe_meteoric": {
+      "sheet": "rosliny",
+      "x": 96,
+      "y": 816,
+      "width": 16,
+      "height": 16
+    },
+    "pickaxe_meteoric": {
+      "sheet": "rosliny",
+      "x": 112,
+      "y": 816,
+      "width": 16,
+      "height": 16
+    },
+    "shovel_meteoric": {
+      "sheet": "rosliny",
+      "x": 128,
+      "y": 816,
+      "width": 16,
+      "height": 16
+    },
+    "knife_meteoric": {
+      "sheet": "rosliny",
+      "x": 144,
+      "y": 816,
+      "width": 16,
+      "height": 16
     }
   },
   "aliases": {
@@ -18145,6 +18215,56 @@
       "x": 26,
       "y": 97,
       "region": "burnt_ground_green_top"
+    },
+    "bloomery_side": {
+      "x": 27,
+      "y": 97,
+      "region": "bloomery_side"
+    },
+    "bloomery_side_lit": {
+      "x": 28,
+      "y": 97,
+      "region": "bloomery_side_lit"
+    },
+    "bloomery_top": {
+      "x": 29,
+      "y": 97,
+      "region": "bloomery_top"
+    },
+    "bloomery_top_lit": {
+      "x": 30,
+      "y": 97,
+      "region": "bloomery_top_lit"
+    },
+    "bloomery_bottom": {
+      "x": 31,
+      "y": 97,
+      "region": "bloomery_bottom"
+    },
+    "meteoric_iron": {
+      "x": 32,
+      "y": 97,
+      "region": "meteoric_iron"
+    },
+    "axe_meteoric": {
+      "x": 33,
+      "y": 97,
+      "region": "axe_meteoric"
+    },
+    "pickaxe_meteoric": {
+      "x": 34,
+      "y": 97,
+      "region": "pickaxe_meteoric"
+    },
+    "shovel_meteoric": {
+      "x": 35,
+      "y": 97,
+      "region": "shovel_meteoric"
+    },
+    "knife_meteoric": {
+      "x": 36,
+      "y": 97,
+      "region": "knife_meteoric"
     }
   }
 }

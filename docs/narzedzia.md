@@ -88,9 +88,9 @@ w ręce, `daj [skała]`, `stan <procent>`.
   pęknięta) - na razie jest tylko pasek i komunikaty. Ikonki rzeczy są
   rysowane raz na rodzaj, nie na stan stosu.
 - **Kilof, łopata i nóż** nie mają jeszcze twardości ani zużycia.
-- **Metal meteorytowy** (twardość 20, trzy razy szybsze cięcie, jedyny
-  na olbrzymy) to część F. Do tego czasu sekwoję i puchowiec bierze
-  każda siekiera (mają miękkie drewno).
+- **Metal meteorytowy** wszedł w 1.51.0 ([metal.md](metal.md)): twardość
+  20, bez zużycia, trzy razy szybsze cięcie, jedyny na olbrzymy (pień
+  3 × 3 i grubszy).
 - Twardość skały **nie zmienia szybkości** cięcia - tylko to, co da się
   ściąć, i zużycie.
 - Zbyt miękka siekiera **tnie leżące i postawione pnie** (z dużym

@@ -2,7 +2,7 @@
 
 > Ta strona jest generowana z kodu gry (`python tools/wiki.py`) - nie zmieniaj jej ręcznie, zmiany przepadną przy następnym generowaniu.
 
-Wersja gry **1.50.0** - 272 przepisów. Wytwarza się w ekwipunku (**E**): siatka 2 x 2 obok miejsc ekwipunku, wynik po prawej (klik - weź, Shift + klik - ile się da). Przycisk 📖 *Przepisy* otwiera księgę - klik na przepisie sam układa składniki. Przepisy *z kształtem* można przesuwać po siatce i odbijać w poziomie; przepisy *bez kształtu* - obojętne, gdzie leżą składniki. Z czatu: `/przepisy`, `/wytworz <przepis>`.
+Wersja gry **1.51.0** - 279 przepisów. Wytwarza się w ekwipunku (**E**): siatka 2 x 2 obok miejsc ekwipunku, wynik po prawej (klik - weź, Shift + klik - ile się da). Przycisk 📖 *Przepisy* otwiera księgę - klik na przepisie sam układa składniki. Przepisy *z kształtem* można przesuwać po siatce i odbijać w poziomie; przepisy *bez kształtu* - obojętne, gdzie leżą składniki. Z czatu: `/przepisy`, `/wytworz <przepis>`.
 
 
 ## Ziemia
@@ -1542,6 +1542,48 @@ Wersja gry **1.50.0** - 272 przepisów. Wytwarza się w ekwipunku (**E**): siatk
 <img src="przepisy/knife.png" alt="Nóż: 1 x skała (kamień, granit, wapień, piaskowiec, łupek, bazalt) + 1 x Patyk (ułożenie: _R / S_; R = skała (kamień, granit, wapień, piaskowiec, łupek, bazalt), S = Patyk)">
 
 1 x skała (kamień, granit, wapień, piaskowiec, łupek, bazalt) + 1 x Patyk (z kształtem). Nazwa przepisu: `knife`. Ścina trawę, kwiaty i zioła - gołą ręką nic z nich nie zostaje. PPM na kwitnącej roślinie: bierzesz kwiaty, łodyga zostaje i kwitnie od nowa. Wygląd ostrza zależy od użytej skały.
+
+### Dymarka
+
+<img src="przepisy/bloomery.png" alt="Dymarka: 2 x Glina + 2 x Cegła (obojętne gdzie)">
+
+2 x Glina + 2 x Cegła (bez kształtu). Nazwa przepisu: `bloomery`. Piec z gliny i suchych cegieł do wytopu metalu. Włóż meteoryt i 8 kawałków węgla drzewnego (PPM), rozpal starterem ognia (trzymaj PPM) - po 3 minutach wyjmiesz kęs metalu.
+
+### Dymarka
+
+<img src="przepisy/bloomery_red_clay.png" alt="Dymarka: 2 x Czerwona glina + 2 x Czerwona cegła (obojętne gdzie)">
+
+2 x Czerwona glina + 2 x Czerwona cegła (bez kształtu). Nazwa przepisu: `bloomery_red_clay`. Piec z gliny i suchych cegieł do wytopu metalu. Włóż meteoryt i 8 kawałków węgla drzewnego (PPM), rozpal starterem ognia (trzymaj PPM) - po 3 minutach wyjmiesz kęs metalu.
+
+### Dymarka
+
+<img src="przepisy/bloomery_white_clay.png" alt="Dymarka: 2 x Biała glina + 2 x Biała cegła (obojętne gdzie)">
+
+2 x Biała glina + 2 x Biała cegła (bez kształtu). Nazwa przepisu: `bloomery_white_clay`. Piec z gliny i suchych cegieł do wytopu metalu. Włóż meteoryt i 8 kawałków węgla drzewnego (PPM), rozpal starterem ognia (trzymaj PPM) - po 3 minutach wyjmiesz kęs metalu.
+
+### Siekiera meteorytowa
+
+<img src="przepisy/axe_meteoric.png" alt="Siekiera meteorytowa: 1 x Kęs metalu meteorytowego + 2 x Patyk (ułożenie: MS / _S; M = Kęs metalu meteorytowego, S = Patyk)">
+
+1 x Kęs metalu meteorytowego + 2 x Patyk (z kształtem). Nazwa przepisu: `axe_meteoric`. Tnie każde drewno trzy razy szybciej, nie zużywa się i jako jedyna ścina olbrzymy - drzewa o pniu 3 × 3 i grubszym (sekwoja, puchowiec).
+
+### Kilof meteorytowy
+
+<img src="przepisy/pickaxe_meteoric.png" alt="Kilof meteorytowy: 1 x Kęs metalu meteorytowego + 3 x Patyk (ułożenie: MS / SS; M = Kęs metalu meteorytowego, S = Patyk)">
+
+1 x Kęs metalu meteorytowego + 3 x Patyk (z kształtem). Nazwa przepisu: `pickaxe_meteoric`. Skały kopie się dwa razy szybciej niż kamiennym kilofem.
+
+### Łopata meteorytowa
+
+<img src="przepisy/shovel_meteoric.png" alt="Łopata meteorytowa: 1 x Kęs metalu meteorytowego + 1 x Patyk (ułożenie: M / S; M = Kęs metalu meteorytowego, S = Patyk)">
+
+1 x Kęs metalu meteorytowego + 1 x Patyk (z kształtem). Nazwa przepisu: `shovel_meteoric`. Ziemię, piasek, żwir i błoto kopie się dwa razy szybciej niż kamienną łopatą.
+
+### Nóż meteorytowy
+
+<img src="przepisy/knife_meteoric.png" alt="Nóż meteorytowy: 1 x Kęs metalu meteorytowego + 1 x Patyk (ułożenie: _M / S_; M = Kęs metalu meteorytowego, S = Patyk)">
+
+1 x Kęs metalu meteorytowego + 1 x Patyk (z kształtem). Nazwa przepisu: `knife_meteoric`. Nóż z metalu meteorytowego: robi wszystko to, co kamienny.
 
 ### Siekiera granitowa
 

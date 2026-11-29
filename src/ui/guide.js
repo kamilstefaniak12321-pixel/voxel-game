@@ -177,6 +177,25 @@ export const GUIDE = [
         ]
     },
     {
+        id: 'metal',
+        title: 'Metal z meteorytu',
+        lines: [
+            'Meteoryt, który spadł w nocy, zostaje w kraterze. Wykop go kilofem - z jednego meteorytu będzie jedno narzędzie z metalu.',
+            'Do wytopu trzeba węgla drzewnego. Drewno nie da dość żaru.',
+            { text: 'Mielerz: ułóż stos co najmniej 8 polan (kucnij i [use] polanem w ziemię), połóż blok ziemi na stosie i przy trzech bokach.',
+                touch: 'Mielerz: ułóż stos co najmniej 8 polan (kucnij i stuknij polanem w ziemię), połóż blok ziemi na stosie i przy trzech bokach.' },
+            { text: 'Przez czwarty bok podpal stos starterem ognia (trzymaj [use] 3 sekundy) i zasyp go. Mielerz tli się 4 minuty.',
+                touch: 'Przez czwarty bok podpal stos starterem ognia (przytrzymaj 3 sekundy) i zasyp go. Mielerz tli się 4 minuty.' },
+            'Nie odkrywaj tlącego się mielerza: odkryty pali się jak ognisko i węgla będzie mniej albo wcale.',
+            'Twarde, suche drewno daje więcej węgla - najwięcej namorzyn. Węgiel wybierasz ze stosu pustą ręką.',
+            'Węgiel drzewny dają też zwęglone pnie po pożarze.',
+            'Dymarkę lepi się z 2 glin i 2 suchych cegieł. Włóż do niej meteoryt i 8 kawałków węgla drzewnego, rozpal starterem ognia.',
+            'Po 3 minutach wyjmij pustą ręką kęs metalu. Kęs i patyki dają siekierę, kilof, łopatę albo nóż.',
+            'Narzędzia z metalu się nie zużywają. Siekiera tnie trzy razy szybciej, kilof i łopata kopią dwa razy szybciej.',
+            'Olbrzymy - drzewa o pniu 3 na 3 i grubszym, jak sekwoja i puchowiec - ścina tylko siekiera z metalu.'
+        ]
+    },
+    {
         id: 'fire',
         title: 'Ognisko',
         lines: [

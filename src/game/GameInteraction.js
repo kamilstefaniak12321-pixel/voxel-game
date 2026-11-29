@@ -22,6 +22,7 @@
 // dopisz tutaj, nie w Game.js.
 // ------------------------------------------------------------
 
+import { isMetalTool, METAL_DIG_SPEED, BLOOMERY, BLOOMERY_LIT } from '../items/metal.js';
 import { pricklyStage } from '../blocks/plantSeasons.js';
 import * as THREE from 'three';
 import { dyeTorch } from './TorchInteraction.js';
@@ -195,8 +196,10 @@ export class GameInteraction {
             this.chests.interact(this.currentHit);
         // Drewutnia (1.34.0): stos polan - przed ogniskiem, bo kucnięcie
         // z polanem układa stos zamiast ogniska.
+        // (Dymarka - 1.51.0, Bloomeries.js - tak samo przed stawianiem bloków.)
         const pileInteraction = !chestInteraction && !shapeInteraction && placing && !breakHeld && placePressed &&
-            this.woodpiles.interact(this.currentHit, this.selectedBlock, this.player.crouching);
+            (this.bloomeries.interact(this.currentHit, this.selectedBlock, this.player.crouching) ||
+            this.woodpiles.interact(this.currentHit, this.selectedBlock, this.player.crouching));
         const fireInteraction = pileInteraction || (!chestInteraction && placing && !breakHeld && placePressed &&
             this.campfires.interact(this.currentHit, this.selectedBlock));
         // Pochodnia (1.35.0): dolanie paliwa, rozpalenie, opis - potem barwienie.
@@ -505,7 +508,9 @@ export class GameInteraction {
 
         // (Leżący pień bez kozłów - 1.38.0 - tnie się trzy razy wolniej.)
 
-        const time = getBreakTime(type, getTool(this.selectedBlock)) * (this.sawhorses?.slow(hit.block) ?? 1) / this.wellbeing.effects.work;
+        // Narzędzie z metalu meteorytowego kopie swoje bloki jeszcze szybciej (1.51.0).
+        const metal = isMetalTool(this.selectedBlock) && getBreakTime(type, getTool(this.selectedBlock)) < getBreakTime(type) ? METAL_DIG_SPEED : 1;
+        const time = getBreakTime(type, getTool(this.selectedBlock)) * (this.sawhorses?.slow(hit.block) ?? 1) / this.wellbeing.effects.work / metal;
 
         mining.progress = time <= 0 ? 1 : mining.progress + dt / time;
 
@@ -1149,6 +1154,7 @@ export class GameInteraction {
 
         if (type === 'campfire') return this.campfires.drops(position);
         if (type === 'woodpile') return this.woodpiles.drops(position);
+        if (type === BLOOMERY || type === BLOOMERY_LIT) return this.bloomeries.drops(position);
         // Pochodnia (1.35.0): z resztą paliwa albo ogarek.
         if (this.torchBurn && getBlockDefinition(type)?.torch) return this.torchBurn.drops(type, position);
         // Pień na kozłach (1.38.0, Sawhorses.js): kucając, łupiesz go na opał.

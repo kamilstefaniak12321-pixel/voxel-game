@@ -311,7 +311,7 @@ const setup = (items, { mode = 'adventure', yaw = 0 } = {}) => {
 
 {
     const game = read('src/game/Game.js'), saver = read('src/storage/WorldSaver.js'), sync = read('src/net/StateSync.js'), interaction = read('src/game/GameInteraction.js');
-    check(/this\.woodpiles = new Woodpiles\(this, worldInfo\.woodpiles\)/.test(game) && /this\.woodpiles\.update\(dt\)/.test(game) && /this\.woodpiles\.dispose\(\)/.test(game) && /this\.saver\.woodpiles = this\.woodpiles/.test(game), 'Gra: stosy tworzone, liczone, sprzątane i zapisywane');
+    check(/this\.woodpiles = new Woodpiles\(this, worldInfo\.woodpiles\)/.test(game) && /this\.woodpiles\.update\(dt, input\.isMouseDown\(2\)\)/.test(game) && /this\.woodpiles\.dispose\(\)/.test(game) && /this\.saver\.woodpiles = this\.woodpiles/.test(game), 'Gra: stosy tworzone, liczone, sprzątane i zapisywane');
     check((game.match(/woodpiles\??\.renderer\.updateBounce\(\)/g) ?? []).length === 2 && /this\.woodpiles\?\.renderer\?\.shaderPrototypes/.test(game), 'Gra: odbicie światła i wzór shaderów');
     check(/this\.worldInfo\.woodpiles = this\.woodpiles\.getState\(\)/.test(saver) && /savedWoodpileVersion !== \(this\.woodpiles\.version/.test(saver), 'Zapis świata ze stosami');
     check(/woodpiles: \{[\s\S]*?restore: restoreWoodpile,[\s\S]*?sign: pileSign/.test(sync), 'Gra ze znajomymi: stosy');

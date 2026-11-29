@@ -12,6 +12,7 @@ import { TREE_DEFINITIONS } from '../blocks/treeCatalog.js';
 import { PLANT_PACKS, plantTile } from '../blocks/plantPacks.js';
 import { DYE_ITEMS } from './dyes.js';
 import { STONE_TOOL_ITEMS } from './stoneTools.js';
+import { METAL_ITEMS } from './metal.js';
 import { barkType } from './bark.js';
 import { CLAY_ITEMS } from './clay.js';
 import { COOKING_ITEMS } from './cookingData.js';
@@ -54,6 +55,8 @@ export const ITEM_TYPES = {
     raft: { name: 'Raft', label: 'Tratwa', icon: 'oak_planks', category: 'narzedzia' },
     ...DYE_ITEMS,
     ...STONE_TOOL_ITEMS,
+    // Kęs metalu meteorytowego i narzędzia z niego (1.51.0, items/metal.js).
+    ...METAL_ITEMS,
     // Mokre i suche kubki i cegły z trzech glin (1.1.0).
     ...CLAY_ITEMS,
     // Garnek, miska i potrawy (1.20.0, items/cooking.js).

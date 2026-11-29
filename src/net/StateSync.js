@@ -16,6 +16,7 @@ import { restoreChest, chestState } from '../game/ChestState.js';
 import { restoreCampfire } from '../game/CampfireState.js';
 import { isSeasonable, wetOf } from '../items/moisture.js';
 import { restoreWoodpile, pileSign } from '../game/WoodpileState.js';
+import { restoreBloomery, bloomerySign } from '../game/BloomeryState.js';
 import { restoreTorch, torchSign } from '../game/TorchBurn.js';
 import { restoreTap, tapSign } from '../game/TreeTaps.js';
 import { restoreFlames, flamesSign } from '../game/Wildfire.js';
@@ -33,7 +34,7 @@ const NONE = new Map();
 // i tak jest duże; game/NetHost.js). Do 1.43.0 gość widział te rzeczy dopiero
 // po pierwszej zmianie: pochodnie z pełnym paliwem, puste nacięcia, drewutnie
 // bez stanu, bez płomieni trwającego pożaru.
-export const JOIN_STATE = ['woodpiles', 'torches', 'taps', 'wildfire'];
+export const JOIN_STATE = ['woodpiles', 'bloomeries', 'torches', 'taps', 'wildfire'];
 
 // Garnek na ognisku: co w nim jest, bez postępu gotowania (ten liczy
 // każdy u siebie). Do 1.43.0 garnka nie było w podpisie ogniska: składnik
@@ -83,6 +84,14 @@ export function stateSystems(game) {
             restore: restoreWoodpile,
             sign: pileSign,
             changed: () => game.woodpiles?.changed()
+        },
+        // Dymarki (1.51.0): wsad i etap; czas wytopu liczy gospodarz.
+        bloomeries: {
+            map: () => game.bloomeries?.bloomeries ?? NONE,
+            save: (bloomery) => ({ ...bloomery }),
+            restore: restoreBloomery,
+            sign: bloomerySign,
+            changed: () => game.bloomeries?.changed()
         },
         // Paliwo pochodni (1.35.0): etap i paliwo co 5%.
         torches: {

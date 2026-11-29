@@ -75,6 +75,9 @@ export class WorldSaver {
         // Przed zapisem przy wyjściu (np. padające drzewo ląduje - Felling.js).
         this.beforeExitSave = null;
         this.savedWoodpileVersion = -1;
+        // Dymarki (game/Bloomeries.js, 1.51.0) - ustawia Game.
+        this.bloomeries = null;
+        this.savedBloomeryVersion = -1;
         // Paliwo pochodni (game/TorchBurn.js, 1.35.0) - ustawia Game.
         this.torchBurn = null;
         this.savedTorchVersion = -1;
@@ -242,6 +245,8 @@ export class WorldSaver {
             if (this.sewingTables) this.worldInfo.sewingTables = this.sewingTables.getState();
             const woodpileVersion = this.woodpiles?.version ?? 0;
             if (this.woodpiles) this.worldInfo.woodpiles = this.woodpiles.getState();
+            const bloomeryVersion = this.bloomeries?.version ?? 0;
+            if (this.bloomeries) this.worldInfo.bloomeries = this.bloomeries.getState();
             const torchVersion = this.torchBurn?.version ?? 0;
             if (this.torchBurn) this.worldInfo.torchBurn = this.torchBurn.getState();
             const tapVersion = this.treeTaps?.version ?? 0;
@@ -270,6 +275,7 @@ export class WorldSaver {
             this.savedTableVersion = tableVersion;
             this.savedSewingVersion = sewingVersion;
             this.savedWoodpileVersion = woodpileVersion;
+            this.savedBloomeryVersion = bloomeryVersion;
             this.savedTorchVersion = torchVersion;
             this.savedTapVersion = tapVersion;
             this.savedWildfireVersion = wildfireVersion;
@@ -323,6 +329,7 @@ export class WorldSaver {
             (this.tables && this.savedTableVersion !== (this.tables.version ?? 0)) ||
             (this.sewingTables && this.savedSewingVersion !== (this.sewingTables.version ?? 0)) ||
             (this.woodpiles && this.savedWoodpileVersion !== (this.woodpiles.version ?? 0)) ||
+            (this.bloomeries && this.savedBloomeryVersion !== (this.bloomeries.version ?? 0)) ||
             (this.torchBurn && this.savedTorchVersion !== (this.torchBurn.version ?? 0)) ||
             (this.treeTaps && this.savedTapVersion !== (this.treeTaps.version ?? 0)) ||
             (this.wildfire && this.savedWildfireVersion !== (this.wildfire.settingsVersion ?? 0));

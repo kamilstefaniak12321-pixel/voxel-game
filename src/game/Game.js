@@ -105,6 +105,7 @@ import { Orchard } from './Orchard.js';
 import { Spoilage } from './Spoilage.js';
 import { WoodDrying } from './WoodDrying.js';
 import { Woodpiles } from './Woodpiles.js';
+import { Bloomeries } from './Bloomeries.js';
 import { Felling } from './Felling.js';
 import { StarterLog } from './StarterLog.js';
 import { Sawhorses } from './Sawhorses.js';
@@ -890,6 +891,8 @@ export class Game extends GameInteraction {
         this.sewingTables = new SewingTables(this, worldInfo.sewingTables);
         // Drewutnie (1.34.0) - stosy polan do suszenia.
         this.woodpiles = new Woodpiles(this, worldInfo.woodpiles);
+        // Dymarki (1.51.0, docs/metal.md).
+        this.bloomeries = new Bloomeries(this, worldInfo.bloomeries);
         // Ścinanie drzew (1.36.0): karby i padające drzewa (bez zapisu).
         this.felling = new Felling(this);
         // Kozły (1.38.0): leżący pień między dwoma kozłami tnie się szybko.
@@ -940,6 +943,7 @@ export class Game extends GameInteraction {
         this.saver.orchard = this.orchard;
         this.saver.sewingTables = this.sewingTables;
         this.saver.woodpiles = this.woodpiles;
+        this.saver.bloomeries = this.bloomeries;
         this.saver.torchBurn = this.torchBurn;
         this.saver.treeTaps = this.treeTaps;
         this.saver.wildfire = this.wildfire;
@@ -1114,7 +1118,8 @@ export class Game extends GameInteraction {
         this.chests.update(dt);
         this.carpenterTables.update(dt);
         this.sewingTables.update(dt);
-        this.woodpiles.update(dt);
+        this.woodpiles.update(dt, input.isMouseDown(2));
+        this.bloomeries.update(dt, input.isMouseDown(2));
         this.felling.update(dt);
         this.starterLog.update(dt);
         this.torchBurn.update(dt);
@@ -2948,6 +2953,9 @@ export class Game extends GameInteraction {
         }
 
         this.campfires.advance(seconds);
+        // Mielerze i dymarki (1.51.0) tlą się też, gdy gracz śpi.
+        this.woodpiles?.advance(seconds);
+        this.bloomeries?.advance(seconds);
 
         this.plantGrowth.advance(seconds);
 
@@ -3236,6 +3244,7 @@ export class Game extends GameInteraction {
         this.carpenterTables.dispose();
         this.sewingTables.dispose();
         this.woodpiles.dispose();
+        this.bloomeries.dispose();
         this.felling.dispose();
         this.torchBurn.dispose();
         this.tapRenderer.dispose();

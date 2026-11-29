@@ -10,6 +10,7 @@
 // ------------------------------------------------------------
 
 import { CHUNK_SIZE } from '../config.js';
+import { farSurfaceId } from '../world/SavedChunkSurface.js';
 
 const LOG_LIMIT = 4096;
 
@@ -40,20 +41,26 @@ export class RemoteChunkStore extends Map {
     receive(key, blocks) {
         this.requested.delete(key);
         this.known.delete(key);
+        // Pełna odpowiedź gospodarza uwzględnia wcześniejsze zmiany tej pozycji.
+        this.logs.delete(key);
         if (blocks) this.set(key, blocks);
+        else this.delete(key);
     }
 
-    // Zmiana bloku w chunku, którego nie ma w pamięci.
+    // Zwraca true, gdy daleki widok tego chunka mógł się zmienić.
     record(key, x, y, z, id) {
         const blocks = this.get(key);
+        if (this.known.has(key) && !blocks) return false;
+        let changed = true;
         if (blocks) {
             const [cx, cz] = key.split(',').map(Number);
             const lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE;
-            blocks[(y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx] = id;
+            const index = (y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx;
+            changed = farSurfaceId(blocks[index]) !== farSurfaceId(id);
+            blocks[index] = id;
         }
         // Gdy bloki właśnie się wczytują w wątku, mogą nie mieć tej
         // zmiany - przykładamy ją jeszcze raz po wczytaniu.
-        if (this.known.has(key) && !blocks) return;
         let log = this.logs.get(key);
         if (!log) this.logs.set(key, log = []);
         if (log.length >= LOG_LIMIT * 4) {
@@ -61,9 +68,10 @@ export class RemoteChunkStore extends Map {
             this.logs.delete(key);
             this.delete(key);
             this.known.add(key);
-            return;
+            return true;
         }
         log.push(x, y, z, id);
+        return changed;
     }
 
     takeLog(key) {

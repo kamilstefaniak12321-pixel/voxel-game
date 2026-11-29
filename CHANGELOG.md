@@ -11,6 +11,22 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.52.0 - Warstwowy horyzont
+
+PR #208. Zmiany względem 1.51.2.
+
+- Na średnich i wysokich szczegółach dalekie grzbiety gór zachowują więcej
+  kształtu. Gra dobiera dodatkowe próbki w skalistym terenie i zagęszcza
+  siatkę w pobliżu granicy poziomów szczegółowości.
+- W najbliższej części horyzontu odwiedzone i zapisane chunki zachowują
+  prześwity pod mostami, nawisy, filary i widoczne od zewnątrz otwory jaskiń.
+  Woda w prześwicie nadal jest widoczna. Jej powierzchnia nie rzuca cienia.
+- Korona na granicy chunków zachowuje ciągłość po edycji terenu obok drzewa.
+  Daleki widok uwzględnia ścinkę, ponowne wczytanie zapisu i zmiany od gospodarza.
+- Gra przechowuje do sześciu pionowych odcinków na kolumnę i do 256
+  podsumowań pobliskich chunków. Jeśli dostępny jest worker, składa również
+  poprawki siatki po edycji. Tryb ziemniaka i panorama menu zachowują lekki horyzont.
+
 ## 1.51.2 - Poprawki po audycie 1.51.1
 
 PR #207. Audyt Kamila z 29.11.2026 (25 ustaleń) - poprawione 23,

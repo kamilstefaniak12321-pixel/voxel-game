@@ -83,7 +83,7 @@ check(steps>1,'Fallback yields between rows');equal(result.data,raw,'Worker-styl
 const palette=Uint8Array.from({length:KINDS.length*9},(_,i)=>(i*7+31)%256);
 const albedo=Uint8Array.from({length:SURFACE_MATERIAL_COUNT*18},(_,i)=>(i*11+19)%256);
 const base=meshFarTile(heights,kinds,cells,spacing,palette,createMeshScratch(cells),materialIds,albedo);
-const mesh=appendFarVegetation(base,raw,x0,z0,palette,albedo);
+const mesh=appendFarVegetation(base,raw,x0,z0,palette,albedo,null,null,cells*spacing);
 equal(mesh.positions.subarray(0,base.positions.length),base.positions,'Ground XYZ and shadow base untouched');
 equal(mesh.colors.subarray(0,base.colors.length),base.colors,'All ground color/curtain/water flags untouched');
 for(const attribute of ['normals','surfaceAlbedo'])equal(mesh[attribute].subarray(0,base[attribute].length).filter((_,i)=>i%4!==3),base[attribute].filter((_,i)=>i%4!==3),'Ground '+attribute+' XYZ/RGB bytes untouched');

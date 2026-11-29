@@ -1,0 +1,83 @@
+// Warstwy odwiedzonych chunków i podsumowania zapisów przykrywają bazę
+// generatora. Worker i ścieżka bez wątków składają z nich te same bufory.
+import { CHUNK_HEIGHT, CHUNK_SIZE } from '../config.js';
+import { getBlockTypeById, getLiquidKindId, isLiquidId, isSolidId } from '../blocks/BlockRegistry.js';
+import { surfaceMaterialId } from '../rendering/SurfaceMaterials.js';
+import { readFarLayerColumn } from './SavedChunkSurface.js';
+import { BLOCK_KINDS, GRASS_KINDS, KINDS, kindIndex, meshFarTile, samplePosition } from './farSamples.js';
+import { appendFarVegetation } from './farVegetation.js';
+import { clipFarVegetation, indexFarLeaves, matchesFarLeaf } from './FarVegetationCoverage.js';
+
+function surface(id, top) {
+    const material = getBlockTypeById(id);
+    return { top, kind: BLOCK_KINDS[material] ?? 'grass', material };
+}
+
+function surfaceAtColumn(source, column) {
+    if (source.heights) {
+        const top = source.heights[column];
+        return top ? surface(source.materials[column], top) : { top: 0, kind: 'rock' };
+    }
+    const columns = CHUNK_SIZE * CHUNK_SIZE;
+    const height = Math.min(CHUNK_HEIGHT, Math.floor(source.length / columns));
+    for (let y = height - 1; y >= 0; y--) {
+        const id = source[y * columns + column];
+        if (isSolidId(id) || isLiquidId(id)) return surface(getLiquidKindId(id) || id, y + 1);
+    }
+    return { top: 0, kind: 'rock' };
+}
+
+export function modifiedSurfaceAt(x, z, modified) {
+    const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
+    const source = modified.get(`${cx},${cz}`);
+    return source ? surfaceAtColumn(source, (z - cz * CHUNK_SIZE) * CHUNK_SIZE + x - cx * CHUNK_SIZE) : null;
+}
+
+function overlaySamples(raw, tile, sources, vegetation) {
+    const leafBuckets = indexFarLeaves(vegetation, sources.modified, sources.layers);
+    const heights = raw.heights.slice(), kinds = raw.kinds.slice(), materialIds = raw.materialIds.slice();
+    const width = tile.cells + 2;
+    const columns = sources.layers.size ? new Array(width * width) : null;
+    for (let row = 0; row < width; row++) {
+        const z = samplePosition(tile.z0, row - 1, tile.spacing), cz = Math.floor(z / CHUNK_SIZE);
+        for (let col = 0; col < width; col++) {
+            const x = samplePosition(tile.x0, col - 1, tile.spacing), cx = Math.floor(x / CHUNK_SIZE);
+            const key = `${cx},${cz}`, detailed = sources.layers.get(key);
+            const source = detailed ?? sources.modified.get(key);
+            if (!source) continue;
+            const local = (z - cz * CHUNK_SIZE) * CHUNK_SIZE + x - cx * CHUNK_SIZE;
+            const i = row * width + col;
+            const top = surfaceAtColumn(source, local);
+            const bucket = leafBuckets.get(key);
+            if (bucket && matchesFarLeaf(vegetation, bucket, x, top.top - 1, z,
+                source.materials?.[local] ?? surfaceMaterialId(top.material))) continue;
+            const baseKind = KINDS[raw.kinds[i]];
+            // Prawdziwy blok trawy ma jeden ID. Zachowaj klimatyczny odcień
+            // generatora zarówno na wierzchu, jak i na ścianie jego warstwy.
+            const tint = GRASS_KINDS.includes(baseKind) ? baseKind : 'grass';
+            const material = top.material === 'grass' ? tint : top.material ?? top.kind;
+            heights[i] = top.top;
+            kinds[i] = kindIndex(top.material === 'grass' ? tint : top.kind);
+            materialIds[i] = surfaceMaterialId(material);
+            if (!detailed) continue;
+            const runs = readFarLayerColumn(detailed, local);
+            const segments = [];
+            for (let at = 0; at < runs.length; at += 3) {
+                const id = runs[at + 2], type = getBlockTypeById(id);
+                const kind = type === 'grass' ? tint : BLOCK_KINDS[type] ?? 'grass';
+                segments.push(runs[at], runs[at + 1], kindIndex(kind), type === 'grass' ? surfaceMaterialId(tint) : id);
+            }
+            columns[i] = segments;
+        }
+    }
+    return { heights, kinds, materialIds, columns };
+}
+
+export function meshFarSources(raw, tile, colors, albedo, scratch, sources) {
+    const vegetation = raw.vegetation && sources
+        ? clipFarVegetation(raw.vegetation, sources.modified, sources.layers) : raw.vegetation;
+    const samples = sources ? overlaySamples(raw, tile, sources, vegetation) : raw;
+    const base = meshFarTile(samples.heights, samples.kinds, tile.cells, tile.spacing,
+        colors, scratch, samples.materialIds, albedo, samples.columns);
+    return appendFarVegetation(base, vegetation, tile.x0, tile.z0, colors, albedo, null, null, tile.spacing * tile.cells);
+}

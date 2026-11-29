@@ -1,9 +1,10 @@
 import { Chunk } from './Chunk.js';
+import { summarizeFarLayers } from './SavedChunkSurface.js';
 import { TerrainGenerationCache, generationCacheStats } from './terrain/GenerationCache.js';
 
 export class ChunkGenerationData extends TerrainGenerationCache {
 
-    generate(cx, cz, saved) {
+    generate(cx, cz, saved, withFarLayers = false) {
         this.prepare();
         const started = performance.now();
         const chunk = new Chunk(cx, cz);
@@ -15,6 +16,7 @@ export class ChunkGenerationData extends TerrainGenerationCache {
             chunk.updateSolidBelow();
         }
         return {
+            farLayers: withFarLayers ? summarizeFarLayers(chunk.blocks, chunk.maxY) : null,
             cx, cz, blocks: chunk.blocks, flow: chunk.flow, tint: chunk.tint, biomes: chunk.biomes, habitats: chunk.habitats,
             flowBounds: chunk.flowBounds,
             waterBounds: chunk.waterBounds,
@@ -28,5 +30,6 @@ export class ChunkGenerationData extends TerrainGenerationCache {
 }
 
 export function generationTransfers(data) {
-    return [data.blocks, data.flow, data.flowBounds, data.tint, data.biomes, data.habitats, data.waterBounds].filter(Boolean).map(array => array.buffer);
+    return [data.blocks, data.flow, data.flowBounds, data.tint, data.biomes, data.habitats, data.waterBounds,
+        ...Object.values(data.farLayers ?? {})].filter(Boolean).map(array => array.buffer);
 }

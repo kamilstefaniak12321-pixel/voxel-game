@@ -25,7 +25,7 @@ const gameImports = ['./GameInteraction.js', '../world/World.js', '../world/Ligh
 const realImports = new Map([
     [gameUrl, new Set(gameImports)],
     [interactionUrl, new Set(gameImports)],
-    [worldUrl, new Set(['../blocks/BlockRegistry.js', '../config.js', './Chunk.js', './Light.js', '../blocks/woodShapes.js', './ShapeBoxes.js'])]
+    [worldUrl, new Set(['../blocks/BlockRegistry.js', '../config.js', './Chunk.js', './SavedChunkSurface.js', './Light.js', '../blocks/woodShapes.js', './ShapeBoxes.js'])]
 ]);
 const stubs = new Map();
 for (const [parent, allowed] of realImports) {

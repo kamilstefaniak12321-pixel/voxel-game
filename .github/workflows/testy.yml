@@ -92,6 +92,9 @@ jobs:
       - name: Głębia obrazu i przejścia szczegółowości w WebGL2
         timeout-minutes: 2
         run: node tools/sprawdz_glebie_webgl.mjs
+      - name: Prześwit pod mostem w bliskim i dalekim terenie na dwóch profilach
+        timeout-minutes: 4
+        run: node tools/sprawdz_horyzont_warstwowy_webgl.mjs
       - name: Chmury między górami (głębia chmur, mgła w chmurze) w prawdziwej grze
         timeout-minutes: 4
         run: node tools/sprawdz_chmury_gory_webgl.mjs
@@ -134,6 +137,7 @@ jobs:
             test-results/water-flow/
             test-results/streaming/
             test-results/depth-reuse/
+            test-results/horyzont-warstwowy/
             test-results/wood-textures/
             test-results/diagnostics/
             test-results/pakiet/

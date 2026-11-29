@@ -9,7 +9,7 @@
 // ------------------------------------------------------------
 
 import * as THREE from 'three';
-import { CHUNK_SIZE } from '../config.js';
+import { CHUNK_HEIGHT, CHUNK_SIZE } from '../config.js';
 import { RaftBody } from '../game/RaftPhysics.js';
 import { NetSession, validBlockChange } from './NetSession.js';
 import { entryKey } from './StateSync.js';
@@ -169,9 +169,15 @@ export class NetClient extends NetSession {
 
     handle(message) {
         if (message.t === MSG.CHUNK) {
-            const blocks = message.data ? decodeBlocks(message.data) : null;
             if (typeof message.key !== 'string') return;
+            // Nawet uszkodzony pakiet kończy próbę. Zwykły prefetch może ją ponowić,
+            // a tylko jawne null upoważnia do usunięcia ostatnich poprawnych bloków.
+            this.store.requested.delete(message.key);
+            const columns = CHUNK_SIZE * CHUNK_SIZE;
+            const blocks = message.data ? decodeBlocks(message.data, columns * CHUNK_HEIGHT) : null;
+            if (message.data !== null && (!blocks || blocks.length % columns)) return;
             this.store.receive(message.key, blocks);
+            this.invalidateFarChunk(message.key);
             this.chunkWaiters.get(message.key)?.();
             this.chunkWaiters.delete(message.key);
             // Czekające chunki trafiają z powrotem do kolejki wczytywania.
@@ -234,17 +240,28 @@ export class NetClient extends NetSession {
         }
     }
 
+    invalidateFarChunk(key) {
+        if (!this.game) return;
+        const [cx, cz] = key.split(',').map(Number);
+        this.game.world.invalidateFarLayerSource?.(cx, cz);
+    }
+
     remoteBlocks(list) {
         if (!Array.isArray(list)) return;
         const world = this.game.world;
+        const changed = new Set();
         for (let i = 0; i + 3 < list.length; i += 4) {
             const [x, y, z, id] = [list[i], list[i + 1], list[i + 2], list[i + 3]];
             if (!validBlockChange(x, y, z, id)) continue;
             this.stats.receivedBlocks++;
             const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
             if (world.getChunk(cx, cz)) this.applyRemoteBlock(x, y, z, id);
-            else this.store.record(`${cx},${cz}`, x, y, z, id);
+            else {
+                const key = `${cx},${cz}`;
+                if (this.store.record(key, x, y, z, id)) changed.add(key);
+            }
         }
+        for (const key of changed) this.invalidateFarChunk(key);
     }
 
     // Tratwy od gospodarza (poza tą, którą sami płyniemy).

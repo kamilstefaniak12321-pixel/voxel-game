@@ -1,4 +1,4 @@
-# Stopniowa szczegółowość świata — 0.69.0
+# Stopniowa szczegółowość świata
 
 Zasięg widzenia określa odległość krajobrazu, a nie promień pełnych,
 edytowalnych danych każdego bloku. W pobliżu pozostają oryginalne modele,
@@ -42,6 +42,30 @@ przybliżeniem pokrycia terenu, a nie osobnym obiektem dla każdej trawki.
 Kolizje, interakcje, wzrost, numery bloków i zapis pozostają właściwością
 pełnego świata. Wizualne poziomy nie zapisują nic do chunków. Zmienione
 przez gracza fragmenty są nadal uwzględniane przez daleki teren.
+
+## Warstwowy horyzont od 1.52.0
+
+W pobliżu gracza kafel oddali może odtworzyć kilka odcinków w jednej kolumnie.
+Dzięki temu widać spód mostu, prześwit między filarami i wylot jaskini na
+zboczu. Źródłem jest wczytany chunk, zapamiętany fragment odwiedzonego
+terenu albo zapis gracza. Nowy, niezbadany teren nadal powstaje z generatora.
+
+| Profil | Krok siatki, przy którym widać warstwy | Dodatkowe próbkowanie górskich grani |
+|---|---|---|
+| Średni i wysoki | 1 lub 2 bloki | Tak, do kroku 64 bloków |
+| Niski | 1 blok | Nie |
+| Tryb ziemniaka i panorama menu | Uproszczona powierzchnia | Nie |
+
+Pamięć podręczna mieści 256 podsumowań terenu. Kolumna przechowuje do sześciu
+odcinków. Gdy materiałów lub pustek jest więcej, algorytm zachowuje przede
+wszystkim największe prześwity. Po wyparciu naturalnego chunka z pamięci
+zastępuje go opis generatora. Podsumowanie zapisanej budowli można odtworzyć
+z bloków również po ponownym uruchomieniu gry.
+
+Polecenie `/horyzont lod` pokazuje podział na kafle. Do porównania rzeczywistego
+obrazu z bliska, po odejściu i po powrocie służy
+`node tools/sprawdz_horyzont_warstwowy_webgl.mjs`. Test zapisuje kadry
+komputerowe i dotykowe w `test-results/horyzont-warstwowy/`.
 
 ## Współdzielenie pracy oświetlenia
 

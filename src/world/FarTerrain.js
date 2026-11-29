@@ -11,13 +11,9 @@ import {
     WATER_WAVE_HEIGHT
 } from '../config.js';
 
-import {
-    isSolidId,
-    isLiquidId,
-    getLiquidKindId,
-    getBlockTypeById,
-    getBlockDefinition
-} from '../blocks/BlockRegistry.js';
+import { getBlockDefinition } from '../blocks/BlockRegistry.js';
+import { meshFarSources, modifiedSurfaceAt } from './FarTileOverlay.js';
+import { summarizeSavedChunk } from './SavedChunkSurface.js';
 
 import {
     skyUniforms,
@@ -61,18 +57,14 @@ import { CANOPY_LIGHTING_GLSL } from '../rendering/CanopyLighting.js';
 import { OPEN_CANOPY_PACKED } from './FarCanopy.js';
 import { installLightingDiagnostics } from '../rendering/LightingDiagnostics.js';
 import { warmupObject } from '../rendering/ShaderWarmup.js';
-import { createFarVegetationJob, appendFarVegetation, FAR_VEGETATION_MAX_SPACING } from './farVegetation.js';
+import { createFarVegetationJob, FAR_TREE_PADDING, FAR_VEGETATION_MAX_SPACING } from './farVegetation.js';
 
 import {
     KINDS,
     ROCK_KINDS,
     LEAF_KINDS,
     GRASS_KINDS,
-    BLOCK_KINDS,
-    kindIndex,
-    samplePosition,
     sampleFarTile,
-    meshFarTile,
     createMeshScratch
 } from './farSamples.js';
 
@@ -125,7 +117,7 @@ import {
 const GAME_TIERS = [{ distance: 256, spacing: 1 }, { distance: 448, spacing: 2 }, { distance: 800, spacing: 4 }];
 const DETAILS = Object.fromEntries([1, 2, 3].map(level => [level, {
     cells: 32, minSpacing: 1, rootSpacing: 256, lodDistance: level,
-    targetSpacing: 4, targetTiers: GAME_TIERS
+    targetSpacing: 4, targetTiers: GAME_TIERS, refineRidges: level >= 2
 }]));
 
 // Ten sam szczegółowy teren jest widoczny i rzuca cienie. To siatka LOD,
@@ -139,6 +131,7 @@ const DETAIL = DETAILS[2];
 // chunków wokół gracza. Profil nie zmienia ustawień ani detalu rozgrywki.
 const MENU_DETAIL = {
     ...DETAIL,
+    refineRidges: false,
     maxDistance: 1024,
     targetTiers: [
         { distance: 512, spacing: 1 },
@@ -984,7 +977,11 @@ export class FarTerrain {
         // Chunk zmieniony przez gracza znika z pamięci - kafelki nad
         // nim trzeba przebudować, żeby pokazały jego nowy kształt.
 
-        world.onModifiedChunkUnloaded = (chunk) => this.invalidateChunk(chunk.cx, chunk.cz);
+        this.changedChunks = new Map();
+        world.onFarChunkChanged = (cx, cz, modified = true) => {
+            const key = world.chunkKey(cx, cz);
+            if (!this.changedChunks.get(key)?.[2]) this.changedChunks.set(key, [cx, cz, modified]);
+        };
 
     }
 
@@ -1042,7 +1039,8 @@ export class FarTerrain {
 
             if (request.entry === entry) {
 
-                request.tile.pending = 0;
+                if (request.overlay) request.tile.overlayPending = 0;
+                else request.tile.pending = 0;
 
                 this.requests.delete(id);
 
@@ -1069,7 +1067,7 @@ export class FarTerrain {
 
         }
 
-        if (message.type !== 'tile') {
+        if (message.type !== 'tile' && message.type !== 'overlay') {
             return;
         }
 
@@ -1080,6 +1078,16 @@ export class FarTerrain {
         entry.busy = Math.max(0, entry.busy - 1);
 
         const tile = request?.tile;
+        if (message.type === 'overlay') {
+            if (tile && tile.overlayPending === message.id) {
+                tile.overlayPending = 0;
+                if (request.version === (tile.sourceVersion ?? 0)) {
+                    tile.workerMesh = message.mesh;
+                    tile.workerVersion = request.version;
+                }
+            }
+            return;
+        }
 
         if (!tile || tile.pending !== message.id) {
             return;
@@ -1089,7 +1097,8 @@ export class FarTerrain {
 
         tile.raw = { heights: message.heights, kinds: message.kinds, materialIds: message.materialIds, vegetation: message.vegetation };
 
-        tile.workerMesh = message.mesh;
+        tile.workerMesh = request.version === (tile.sourceVersion ?? 0) ? message.mesh : null;
+        tile.workerVersion = request.version;
 
         tile.stale = true;
 
@@ -1295,6 +1304,7 @@ export class FarTerrain {
 
         this.inner = inner;
         this.outer = outer;
+        if (this.world) this.world.farLayerTracking = this.active && this.layerSpacing() > 0;
         this.shadowRevision++;
 
         // Inne kafelki będą potrzebne - wybieramy je od nowa.
@@ -1314,6 +1324,10 @@ export class FarTerrain {
     update(cameraPosition) {
 
         this.frame++;
+        if (this.changedChunks?.size) {
+            for (const [cx, cz, modified] of this.changedChunks.values()) this.invalidateChunk(cx, cz, modified);
+            this.changedChunks.clear();
+        }
         this.updateTileFade();
         this.shadowCenter.set(cameraPosition.x, cameraPosition.z);
 
@@ -1339,7 +1353,11 @@ export class FarTerrain {
 
             this.center = { x: cameraPosition.x, z: cameraPosition.z, height };
 
+            const previous = this.wanted;
             this.wanted = this.selectTiles(this.center);
+            for (const tile of previous) {
+                if (tile.sourceJob && !this.wanted.includes(tile)) tile.sourceJob = null;
+            }
 
         }
 
@@ -1385,7 +1403,8 @@ export class FarTerrain {
 
             }
 
-            this.buildMesh(tile);
+            this.buildMesh(tile, deadline);
+            if (!tile.mesh) missing++;
 
         }
 
@@ -1487,7 +1506,9 @@ export class FarTerrain {
     // Wysokości kratek kafelka: zlecenie dla wątku albo (bez wątku)
     // liczenie tutaj - rząd po rzędzie, do końca czasu klatki.
 
-    requestSamples(tile, deadline) {
+    requestSamples(tile, deadline = Infinity) {
+
+        if (performance.now() >= deadline) return;
 
         const ready = this.workers.filter((entry) => entry.ready);
 
@@ -1508,13 +1529,15 @@ export class FarTerrain {
                 return;
             }
 
+            const sources = this.sourcesFor(tile, deadline, true);
+            if (sources === undefined) return;
             const id = this.nextRequest++;
 
             tile.pending = id;
 
             entry.busy++;
 
-            this.requests.set(id, { tile, entry });
+            this.requests.set(id, { tile, entry, version: tile.sourceVersion ?? 0 });
 
             entry.worker.postMessage({
                 type: 'tile',
@@ -1523,7 +1546,9 @@ export class FarTerrain {
                 z0: tile.z0,
                 spacing: tile.spacing,
                 cells: tile.cells,
-                vegetation: tile.vegetation
+                vegetation: tile.vegetation,
+                refineRidges: tile.refineRidges,
+                sources
             });
 
             return;
@@ -1542,7 +1567,7 @@ export class FarTerrain {
 
         while (job.row < W && performance.now() < deadline) {
 
-            sampleFarTile(this.generator, tile.x0, tile.z0, tile.spacing, tile.cells, job.heights, job.kinds, job.row, job.row + 1, job.materialIds, tile.vegetation);
+            sampleFarTile(this.generator, tile.x0, tile.z0, tile.spacing, tile.cells, job.heights, job.kinds, job.row, job.row + 1, job.materialIds, tile.vegetation, tile.refineRidges);
 
             job.row++;
 
@@ -1646,8 +1671,9 @@ export class FarTerrain {
 
 
         const vegetation = this.detail !== MENU_DETAIL && this.detail !== POTATO_DETAIL && spacing <= FAR_VEGETATION_MAX_SPACING;
+        const refineRidges = Boolean(this.detail.refineRidges && spacing <= 64 && this.generator?.hasFarRidge);
         const splitKey = `${cells}:${spacing}:${x0}:${z0}`;
-        const key = `${splitKey}${vegetation ? ':v' : ''}`;
+        const key = `${splitKey}${vegetation ? ':v' : ''}${refineRidges ? ':r' : ''}`;
         const wasSplit = this.lodSplits?.has(splitKey) ?? false;
         const margin = wasSplit ? 1 + LOD_HYSTERESIS : 1;
         const detailed = this.detail.targetTiers
@@ -1655,7 +1681,13 @@ export class FarTerrain {
             : this.detail.targetSpacing && spacing > this.detail.targetSpacing &&
                 near <= TARGET_DETAIL_DISTANCE * margin;
 
-        if (spacing > minSpacing && (near < size * lodDistance * margin || detailed)) {
+        const distanceSplit = near < size * lodDistance * margin || detailed;
+        // Jeden drobniejszy poziom na grani tuż poza zwykłą granicą LOD.
+        // Pas ma skończoną szerokość, a profil niski i menu zachowują swój budżet.
+        const ridgeSplit = !distanceSplit && refineRidges && spacing >= 8 &&
+            near < Math.max(size * lodDistance, TARGET_DETAIL_DISTANCE) * 1.4 * margin &&
+            this.generator.hasFarRidge(x0, z0, size);
+        if (spacing > minSpacing && (distanceSplit || ridgeSplit)) {
 
             splits.add(splitKey);
 
@@ -1683,6 +1715,7 @@ export class FarTerrain {
                 z0,
                 size,
                 vegetation,
+                refineRidges,
                 raw: null,
                 workerMesh: null,
                 job: null,
@@ -1816,6 +1849,7 @@ export class FarTerrain {
 
         this.shown = new Set();
 
+        for (const tile of this.wanted) tile.sourceJob = null;
         this.wanted = [];
 
         this.complete = false;
@@ -1841,42 +1875,64 @@ export class FarTerrain {
 
     modifiedSurface(x, z, modified) {
 
-        const cx = Math.floor(x / CHUNK_SIZE);
-        const cz = Math.floor(z / CHUNK_SIZE);
-
-        const blocks = modified.get(`${cx},${cz}`);
-
-        if (!blocks) {
-            return null;
-        }
-
-        const lx = x - cx * CHUNK_SIZE;
-        const lz = z - cz * CHUNK_SIZE;
-
-        // A compressed saved chunk exposes just its exact top layer here.
-        // Looking at distant edits must never decompress all of their voxels.
-        if (blocks.heights && blocks.materials) {
-            const column = lz * CHUNK_SIZE + lx;
-            const top = blocks.heights[column];
-            if (!top) return { top: 0, kind: 'rock' };
-            const material = getBlockTypeById(blocks.materials[column]);
-            return { top, kind: BLOCK_KINDS[material] ?? 'grass', material };
-        }
-
-        for (let y = CHUNK_HEIGHT - 1; y >= 0; y--) {
-
-            const id = blocks[(y * CHUNK_SIZE + lz) * CHUNK_SIZE + lx];
-
-            if (isSolidId(id) || isLiquidId(id)) {
-                const material = getBlockTypeById(getLiquidKindId(id) || id);
-                return { top: y + 1, kind: BLOCK_KINDS[material] ?? 'grass', material };
-            }
-
-        }
-
-        return { top: 0, kind: 'rock' };
-
+        return modifiedSurfaceAt(x, z, modified);
     }
+
+    layerSpacing(detail = this.detail) {
+        if (detail === MENU_DETAIL || detail === POTATO_DETAIL) return 0;
+        return detail === DETAILS[1] ? 1 : 2;
+    }
+
+    // Bliskie pasy korzystają z rzeczywistych kolumn, o ile ten teren
+    // był już wczytany. Szukanie danych nie prosi o wygenerowanie chunka.
+    sourcesFor(tile, deadline = Infinity, forWorker = false) {
+        if (performance.now() >= deadline) return undefined;
+        const version = tile.sourceVersion ?? 0;
+        let job = tile.sourceJob;
+        if (!job || job.version !== version || job.forWorker !== forWorker) {
+            job = tile.sourceJob = { version, forWorker, steps: this.collectSources(tile, forWorker) };
+        }
+        do {
+            const result = job.steps.next();
+            if (result.done) {
+                tile.sourceJob = null;
+                return result.value;
+            }
+        } while (deadline === Infinity || performance.now() < deadline);
+        // null oznacza zakończone wyszukiwanie bez danych.
+        return undefined;
+    }
+
+    *collectSources(tile, forWorker) {
+        const pad = Math.max(tile.spacing, tile.vegetation ? FAR_TREE_PADDING : 0);
+        const modified = this.modifiedChunksIn(tile.x0 - pad, tile.z0 - pad, tile.size + 2 * pad - 1);
+        const layers = new Map();
+        yield;
+        if (tile.spacing <= this.layerSpacing() && this.world?.getFarLayerSource) {
+            const minX = Math.floor((tile.x0 - pad) / CHUNK_SIZE);
+            const minZ = Math.floor((tile.z0 - pad) / CHUNK_SIZE);
+            const maxX = Math.floor((tile.x0 + tile.size + pad - 1) / CHUNK_SIZE);
+            const maxZ = Math.floor((tile.z0 + tile.size + pad - 1) / CHUNK_SIZE);
+            for (let cz = minZ; cz <= maxZ; cz++) for (let cx = minX; cx <= maxX; cx++) {
+                const source = this.world.getFarLayerSource(cx, cz);
+                if (source) layers.set(`${cx},${cz}`, source);
+                // Odtworzenie jednego zimnego chunka może wymagać odczytu całego zapisu.
+                yield;
+            }
+        }
+        if (forWorker) {
+            // Ta mapa należy do kafla. Do workera kopiujemy tylko opisy, także
+            // gdy gość sieciowy ma zamiast indeksu tablice bloków od gospodarza.
+            for (const [key, value] of modified) {
+                const summary = layers.get(key) ?? (value?.heights ? value : summarizeSavedChunk(value));
+                if (summary) modified.set(key, summary);
+                else modified.delete(key);
+                yield;
+            }
+        }
+        return modified.size || layers.size ? { modified, layers } : null;
+    }
+
 
     // --------------------------------------------------------
     // SIATKA KAFELKA
@@ -1886,59 +1942,37 @@ export class FarTerrain {
     // Zwykle gotowa z wątku; w zmienionych chunkach (ich wierzch zamiast
     // generatora) i bez wątku - składana tutaj.
 
-    buildMesh(tile) {
+    buildMesh(tile, deadline = Infinity) {
 
         const { spacing: s, x0, z0, cells } = tile;
 
-        const W = cells + 2;
-
+        if (tile.overlayPending || performance.now() >= deadline) return;
         let mesh = tile.workerMesh;
-
+        const version = tile.sourceVersion ?? 0;
+        const current = mesh && (tile.workerVersion ?? 0) === version;
         tile.workerMesh = null;
+        tile.workerVersion = undefined;
 
-
-        const padding = Math.max(s, tile.vegetation ? 7 : 0);
-        const modified = this.modifiedChunksIn(x0 - padding, z0 - padding, tile.size + 2 * padding);
-
-        if (modified.size > 0 || !mesh) {
-
-            let { heights, kinds, materialIds } = tile.raw;
-
-            if (modified.size > 0) {
-
-                heights = heights.slice();
-                kinds = kinds.slice();
-                materialIds = materialIds.slice();
-
-                for (let row = 0; row < W; row++) {
-
-                    const z = samplePosition(z0, row - 1, s);
-
-                    for (let column = 0; column < W; column++) {
-
-                        const surface = this.modifiedSurface(samplePosition(x0, column - 1, s), z, modified);
-
-                        if (surface) {
-                            heights[row * W + column] = surface.top;
-                            kinds[row * W + column] = kindIndex(surface.kind);
-                            materialIds[row * W + column] = surfaceMaterialId(surface.material ?? surface.kind);
-                        }
-
-                    }
-
-                }
-
+        if (!current) {
+            const ready = this.workers?.filter(entry => entry.ready);
+            if (ready?.length) {
+                const entry = ready.reduce((a, b) => a.busy <= b.busy ? a : b);
+                if (entry.busy >= WORKER_REQUESTS) return;
+                const sources = this.sourcesFor(tile, deadline, true);
+                if (sources === undefined) return;
+                const id = this.nextRequest++;
+                tile.overlayPending = id;
+                entry.busy++;
+                this.requests.set(id, { tile, entry, version, overlay: true });
+                entry.worker.postMessage({ type: 'overlay', id, x0, z0, spacing: s, cells,
+                    raw: tile.raw, sources });
+                return;
             }
-
-            if (scratch.cells < cells) {
-                scratch = createMeshScratch(cells);
-            }
-
-            mesh = meshFarTile(heights, kinds, cells, s, this.kindColors, scratch, materialIds, this.surfaceAlbedoPalette);
-            mesh = appendFarVegetation(mesh, tile.raw.vegetation, x0, z0, this.kindColors, this.surfaceAlbedoPalette, modified);
-
+            const sources = this.sourcesFor(tile, deadline);
+            if (sources === undefined) return;
+            if (scratch.cells < cells) scratch = createMeshScratch(cells);
+            mesh = meshFarSources(tile.raw, tile, this.kindColors, this.surfaceAlbedoPalette, scratch, sources);
         }
-
 
         const geometry = new THREE.BufferGeometry();
 
@@ -2000,18 +2034,20 @@ export class FarTerrain {
     // Chunk zmieniony przez gracza - kafelki nad nim przebudujemy
     // (do tego czasu widać stary kształt).
 
-    invalidateChunk(cx, cz) {
+    invalidateChunk(cx, cz, modified = true) {
 
         const x = cx * CHUNK_SIZE;
         const z = cz * CHUNK_SIZE;
 
         for (const tile of this.tiles.values()) {
 
-            if (
-                tile.mesh &&
-                x + CHUNK_SIZE > tile.x0 - tile.spacing && x < tile.x0 + tile.size + tile.spacing &&
-                z + CHUNK_SIZE > tile.z0 - tile.spacing && z < tile.z0 + tile.size + tile.spacing
-            ) {
+            if (!modified && tile.spacing > this.layerSpacing()) continue;
+            const pad = Math.max(tile.spacing, tile.vegetation ? FAR_TREE_PADDING : 0);
+            if (x + CHUNK_SIZE > tile.x0 - pad && x < tile.x0 + tile.size + pad &&
+                z + CHUNK_SIZE > tile.z0 - pad && z < tile.z0 + tile.size + pad) {
+                tile.sourceJob = null;
+                tile.sourceVersion = (tile.sourceVersion ?? 0) + 1;
+                tile.workerMesh = null;
                 tile.stale = true;
             }
 
@@ -2035,7 +2071,19 @@ export class FarTerrain {
             return;
         }
 
+        const before = this.layerSpacing();
+        const after = this.layerSpacing(detail);
         this.detail = detail;
+        if (this.world) this.world.farLayerTracking = this.active && after > 0;
+        if (before !== after) {
+            for (const tile of this.tiles.values()) {
+                if ((tile.spacing <= before) === (tile.spacing <= after)) continue;
+                tile.sourceJob = null;
+                tile.sourceVersion = (tile.sourceVersion ?? 0) + 1;
+                tile.workerMesh = null;
+                tile.stale = true;
+            }
+        }
         this.lodSplits.clear();
 
         // Inne kafelki będą potrzebne - wybieramy je od nowa.
@@ -2063,6 +2111,8 @@ export class FarTerrain {
 
         for (const tile of this.tiles.values()) {
 
+            tile.sourceJob = null;
+            tile.sourceVersion = (tile.sourceVersion ?? 0) + 1;
             tile.stale = true;
 
             tile.workerMesh = null;
@@ -2071,6 +2121,7 @@ export class FarTerrain {
                 tile.raw = null;
                 tile.job = null;
                 tile.pending = 0;
+                tile.overlayPending = 0;
             }
 
         }
@@ -2228,6 +2279,7 @@ export class FarTerrain {
 
 
     disposeTile(tile) {
+        tile.sourceJob = null;
 
         if (tile.mesh) {
 
@@ -2251,6 +2303,7 @@ export class FarTerrain {
         if (tile.pending) {
             this.requests.delete(tile.pending);
         }
+        if (tile.overlayPending) this.requests.delete(tile.overlayPending);
 
         this.tiles.delete(tile.key);
 
@@ -2290,9 +2343,8 @@ export class FarTerrain {
 
         this.workers = [];
 
-        if (this.world.onModifiedChunkUnloaded) {
-            this.world.onModifiedChunkUnloaded = null;
-        }
+        this.world.onFarChunkChanged = null;
+        this.world.farLayerTracking = false;
 
     }
 

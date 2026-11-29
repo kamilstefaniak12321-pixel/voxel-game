@@ -1,7 +1,8 @@
 import { TerrainGenerationCache } from './terrain/GenerationCache.js';
 
-import { sampleFarTile, meshFarTile, createMeshScratch } from './farSamples.js';
-import { createFarVegetationJob, appendFarVegetation } from './farVegetation.js';
+import { sampleFarTile, createMeshScratch } from './farSamples.js';
+import { meshFarSources } from './FarTileOverlay.js';
+import { createFarVegetationJob } from './farVegetation.js';
 
 // ------------------------------------------------------------
 // WĄTEK DALEKIEGO TERENU
@@ -15,7 +16,9 @@ import { createFarVegetationJob, appendFarVegetation } from './farVegetation.js'
 //   { type: 'init', terrain, seed }               - nowy świat
 //   { type: 'palette', colors, albedo }           - kolory i albedo kratek
 //   { type: 'tile', id, x0, z0, spacing, cells }  - policz kafelek
+//   { type: 'overlay', id, raw, sources, ... }    - nałóż bieżące zmiany na próbki
 // Odpowiedzi:
+//   { type: 'overlay', id, mesh }                - nowa geometria po edycji
 //   { type: 'ready' }                    - wątek wczytany (wiadomości
 //                                          wysłane wcześniej mogłyby
 //                                          przepaść - gra czeka na to)
@@ -25,6 +28,16 @@ import { createFarVegetationJob, appendFarVegetation } from './farVegetation.js'
 //                                          kolorów - null); tablice
 //                                          przekazane bez kopiowania.
 // ------------------------------------------------------------
+
+function assemble(raw, tile) {
+    if (scratch.cells < tile.cells) scratch = createMeshScratch(tile.cells);
+    return meshFarSources(raw, tile, palette, albedoPalette, scratch, tile.sources);
+}
+
+function meshBuffers(mesh) {
+    return [mesh.positions.buffer, mesh.normals.buffer, mesh.colors.buffer,
+        mesh.surfaceAlbedo.buffer, mesh.indices.buffer, mesh.shadowIndices.buffer];
+}
 
 let generatorCache = null;
 
@@ -58,6 +71,12 @@ self.onmessage = (event) => {
     }
 
 
+    if (message.type === 'overlay') {
+        const mesh = assemble(message.raw, message);
+        self.postMessage({ type: 'overlay', id: message.id, mesh }, meshBuffers(mesh));
+        return;
+    }
+
     if (message.type === 'tile' && generatorCache) {
 
         const generator = generatorCache.prepare();
@@ -70,7 +89,7 @@ self.onmessage = (event) => {
         const kinds = new Uint8Array(W * W);
         const materialIds = new Uint16Array(W * W);
 
-        sampleFarTile(generator, x0, z0, spacing, cells, heights, kinds, 0, W, materialIds, withVegetation);
+        sampleFarTile(generator, x0, z0, spacing, cells, heights, kinds, 0, W, materialIds, withVegetation, message.refineRidges);
 
         const vegetation = withVegetation
             ? createFarVegetationJob(generator, x0, z0, cells * spacing, spacing, heights, kinds, cells).step().data
@@ -83,14 +102,8 @@ self.onmessage = (event) => {
 
         if (palette) {
 
-            if (scratch.cells < cells) {
-                scratch = createMeshScratch(cells);
-            }
-
-            mesh = meshFarTile(heights, kinds, cells, spacing, palette, scratch, materialIds, albedoPalette);
-            mesh = appendFarVegetation(mesh, vegetation, x0, z0, palette, albedoPalette);
-
-            transfer.push(mesh.positions.buffer, mesh.normals.buffer, mesh.colors.buffer, mesh.surfaceAlbedo.buffer, mesh.indices.buffer, mesh.shadowIndices.buffer);
+            mesh = assemble({ heights, kinds, materialIds, vegetation }, message);
+            transfer.push(...meshBuffers(mesh));
 
         }
 

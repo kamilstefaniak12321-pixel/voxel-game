@@ -79,6 +79,8 @@ const { newChest } = await import('../src/game/ChestState.js');
 const { newCampfire } = await import('../src/game/CampfireState.js');
 const { CHUNK_SIZE, CHUNK_HEIGHT } = await import('../src/config.js');
 const { SavedChunkStore } = await import('../src/storage/SavedChunkStore.js');
+const { World } = await import('../src/world/World.js');
+const { readFarLayerColumn } = await import('../src/world/SavedChunkSurface.js');
 
 let checks = 0;
 const check = (condition, message) => { assert.ok(condition, message); checks++; };
@@ -294,6 +296,66 @@ function fakeGame(world = fakeWorld()) {
         ...stateGame()
     };
     return game;
+}
+
+// Pełny pakiet i późniejsze zmiany muszą odświeżać ten sam cache,
+// którego używają kafle, także gdy bloków nikt jeszcze nie wczytał na scenę.
+{
+    const cx = -2, cz = 1, key = `${cx},${cz}`;
+    const x = cx * CHUNK_SIZE + 3, z = cz * CHUNK_SIZE + 2;
+    const column = 2 * CHUNK_SIZE + 3, stride = CHUNK_SIZE * CHUNK_SIZE;
+    const blocks = new Uint16Array(stride * CHUNK_HEIGHT);
+    blocks[5 * stride + column] = STONE;
+    const changed = [], asked = [];
+    const store = new RemoteChunkStore([key]);
+    store.onRequest = requested => asked.push(requested);
+    const world = Object.assign(Object.create(World.prototype), {
+        chunks: new Map(), savedChunks: store, onFarChunkChanged: (x, z) => changed.push([x, z])
+    });
+    const client = new NetClient({ name: 'Ola', id: 'aaaaaaaaaaaaaaaa' });
+    client.store = store;
+    client.game = { world };
+    const read = () => world.getFarLayerSource(cx, cz);
+    const sourceRuns = () => [...readFarLayerColumn(read(), column)];
+    const receive = blocks => client.handle({ t: P.MSG.CHUNK, key, data: blocks ? P.encodeBlocks(blocks) : null });
+    store.request(key);
+    check(!read() && asked.length === 1 && !changed.length, 'Oczekujące żądanie nie tworzy warstw ani nie wysyła drugiej prośby');
+    receive(blocks);
+    assert.deepEqual(changed, [[cx, cz]]);
+    assert.deepEqual(sourceRuns(), [5, 6, STONE]);
+    const snapshot = store.get(key);
+    client.handle({ t: P.MSG.BLOCKS, l: [x, 5, z, 0, x, 11, z, PLANKS] });
+    check(store.get(key) === snapshot && changed.length === 2, 'Dwie edycje tej samej tablicy odświeżają jeden chunk raz na pakiet');
+    assert.deepEqual(sourceRuns(), [11, 12, PLANKS]);
+    const edited = read();
+    store.request(key);
+    check(asked.length === 1 && read() === edited, 'Gotowe źródło przeżywa nadmiarowe żądanie pobrania');
+    client.handle({ t: P.MSG.CHUNK, key, data: { n: 1, d: '' } });
+    check(read() === edited && store.get(key) === snapshot, 'Uszkodzona odpowiedź nie usuwa ostatnich poprawnych bloków');
+    receive(blocks);
+    assert.deepEqual(sourceRuns(), [5, 6, STONE]);
+    check(store.takeLog(key) === null, 'Pełna wymiana zastępuje także starszą kolejkę zmian');
+    receive(null);
+    check(!read() && !store.has(key) && changed.length === 4, 'Pusta odpowiedź gospodarza usuwa zapis i nieświeże warstwy');
+    receive(blocks);
+    assert.deepEqual(sourceRuns(), [5, 6, STONE]);
+    const batch = [];
+    for (let i = 0; i < 4096; i++) batch.push(x, 5, z, STONE);
+    client.handle({ t: P.MSG.BLOCKS, l: batch });
+    client.handle({ t: P.MSG.BLOCKS, l: [x, 5, z, STONE] });
+    check(!read() && store.known.has(key), 'Przepełnienie kolejki usuwa starą tablicę oraz odpowiadające jej warstwy');
+    store.request(key);
+    const before = changed.length;
+    client.handle({ t: P.MSG.BLOCKS, l: [x, 5, z, PLANKS] });
+    check(asked.length === 2 && changed.length === before && !read(), 'Podczas ponownego pobrania gość czeka na autorytatywną wersję');
+    blocks[5 * stride + column] = PLANKS;
+    receive(blocks);
+    assert.deepEqual(sourceRuns(), [5, 6, PLANKS]);
+    client.handle({ t: P.MSG.BLOCKS, l: [x, 11, z, getBlockId('water_flow_1')] });
+    const wet = read();
+    client.handle({ t: P.MSG.BLOCKS, l: [x, 11, z, getBlockId('water_flow_2')] });
+    check(read() === wet && store.get(key)[11 * stride + column] === getBlockId('water_flow_2'),
+        'Zmiana poziomu tej samej wody dociera do bloków bez odrzucania identycznej siatki');
 }
 
 const hello = (id, extra = {}) => ({ t: P.MSG.HELLO, protocol: P.PROTOCOL_VERSION, name: 'Ola', id, skin: null, registry: P.registryFingerprint(), ...extra });

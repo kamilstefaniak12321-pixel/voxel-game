@@ -1250,6 +1250,47 @@ export const ACHIEVEMENTS = [
         on: 'composted',
         when: (data) => data.from === 'ash'
     },
+    // Pożar: sucha trawa i odrastanie (1.48.0).
+    {
+        id: 'grass_ignited',
+        tier: 'common',
+        title: 'Wypalanie traw',
+        task: 'Podpal suchą trawę starterem ognia.',
+        comment: 'Dziadek tak robił co wiosnę. Dziadek nie miał racji.',
+        icon: 'tall_grass',
+        secret: true,
+        on: 'grassIgnited',
+        when: (data) => data.source === 'player'
+    },
+    {
+        id: 'grass_fire',
+        tier: 'rare',
+        title: 'Jak po sznurku',
+        task: 'Niech ogień sam idzie po trawie, aż zapłonie dziesięć płatów naraz.',
+        comment: 'Trawa nie pyta, dokąd wieje wiatr. Ona to wie.',
+        icon: 'fire_starter',
+        secret: true,
+        on: 'grassSpread',
+        when: (data) => data.burning >= 10
+    },
+    {
+        id: 'tree_regrown',
+        tier: 'rare',
+        title: 'Zielone znowu',
+        task: 'Doczekaj wiosny przy drzewie, które przeżyło pożar: odzyska spalone liście.',
+        comment: 'Gruba kora, krótka pamięć. Drzewo już nie pamięta, kto trzymał starter.',
+        icon: 'oak_sapling',
+        on: 'treeRegrown'
+    },
+    {
+        id: 'fire_seedling',
+        tier: 'rare',
+        title: 'Las po lesie',
+        task: 'Bądź przy tym, jak na pogorzelisku wschodzi sadzonka sosny, sekwoi albo eukaliptusa.',
+        comment: 'Szyszki otwierają się w ogniu. Niektórzy czekają na pożar całe życie.',
+        icon: 'pine_sapling',
+        on: 'fireSeedling'
+    },
     // Dary pnia, druga połowa (1.42.0).
     {
         id: 'axe_glued',

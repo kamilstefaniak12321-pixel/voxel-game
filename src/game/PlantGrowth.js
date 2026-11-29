@@ -167,7 +167,14 @@ export class PlantGrowth {
 
                 // Kwiaty z porami roku: w swojej porze rosną szybciej,
                 // poza nią odpoczywają (src/blocks/plantSeasons.js).
-                const season = this.days === null ? 1 : plantGrowthFactor(chunk.blocks[index], this.days);
+                let season = this.days === null ? 1 : plantGrowthFactor(chunk.blocks[index], this.days);
+
+                // Własne tempo w porach roku (grows.seasons: [wiosna, lato,
+                // jesień, zima] - spalona ziemia zarasta wiosną szybciej,
+                // zimą wcale; 1.48.0).
+                if (growth.seasons && this.days !== null) {
+                    season *= growth.seasons[seasonAt(this.days).index] ?? 1;
+                }
 
                 if (season <= 0) {
                     continue;
@@ -313,6 +320,12 @@ export class PlantGrowth {
 
             if (vine && (vine.stage === 'young' || vine.stage === 'leaves') && climbVine(this.world, x, y, z)) {
                 this.climbed = (this.climbed ?? 0) + 1;
+            }
+
+            // Na świeżo zarośniętej ziemi czasem od razu coś wschodzi
+            // (grows.sprout - spalona ziemia, 1.48.0), jeśli nad nią pusto.
+            if (growth.sprout && Math.random() < (growth.sproutChance ?? 1) && this.world.getBlockId(x, y + 1, z) === 0) {
+                this.world.setBlock(x, y + 1, z, growth.sprout[Math.floor(Math.random() * growth.sprout.length)]);
             }
 
             return true;

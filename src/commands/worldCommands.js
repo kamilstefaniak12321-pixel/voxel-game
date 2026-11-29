@@ -69,7 +69,8 @@ import { TORCH_BURN_SECONDS, TORCH_DIM_PART, LUCZYWO, LUCZYWO_PART, TORCH_STUB, 
 import { stageFor, RAIN_OUT_SECONDS } from '../game/TorchBurn.js';
 import { GIFTS, TREE_GIFTS, DAY_SECONDS as GIFT_DAY_SECONDS, giftOf, seasonFlow, flowSeasonsText, tapsAllowed } from '../blocks/treeGifts.js';
 import { treeOf } from '../game/TreeTaps.js';
-import { FIRE_MODES, MAX_BURNING, fireTraits, ignitionProblem, seasonFire, dampness } from '../blocks/fireTraits.js';
+import { FIRE_MODES, MAX_BURNING, MAX_GRASS, GRASS_PATCH, GRASS_REACH, fireTraits, ignitionProblem, seasonFire, dampness, grassProblem, grassBurnSeconds } from '../blocks/fireTraits.js';
+import { scanGrass } from '../game/Wildfire.js';
 import { treeKind } from '../game/TreeScan.js';
 import { LOW_PLANTS, LOW_PLANT_NAMES, SPHAGNUM, lowPlantType, lowPlantInfo, LOW_STAGE_SECONDS, LOW_PLANT_FIRST_ID, LOW_PLANT_END_ID } from '../blocks/lowPlants.js';
 import { VINES, VINE_NAMES, VINE_FIRST_ID, VINE_END_ID, VINE_STAGE_SECONDS, vineType, vineInfoById } from '../blocks/vines.js';
@@ -1935,8 +1936,8 @@ export const WORLD_COMMANDS = [
     {
         name: 'pozar',
         aliases: ['ogien', 'plomien'],
-        usage: '/pozar | /pozar podpal | /pozar zgas | /pozar ustaw <wylaczone|gracz|pelne> | /pozar daj',
-        description: 'Pożar (1.43.0): bez słowa - ustawienie świata, ile drzew płonie, co sprzyja ogniowi (pora roku, deszcz, mokra ziemia, wiatr) i co stałoby się z drzewem pod celownikiem; "podpal" - zapala drzewo pod celownikiem bez czekania i bez względu na pogodę; "zgas" - gasi wszystko; "ustaw" - pożary w tym świecie: wylaczone, gracz (tylko to, co podpali gracz) albo pelne; "daj" - starter ognia.',
+        usage: '/pozar | /pozar podpal | /pozar zgas | /pozar odrosnij | /pozar ustaw <wylaczone|gracz|pelne> | /pozar daj',
+        description: 'Pożar (1.43.0; trawa i odrastanie od 1.48.0): bez słowa - ustawienie świata, ile drzew i płatów trawy płonie, co sprzyja ogniowi (pora roku, deszcz, mokra ziemia, wiatr, suchość trawy w tym miejscu), ile drzew czeka na liście i ile sadzonek ma wzejść, i co stałoby się z drzewem albo trawą pod celownikiem; "podpal" - zapala drzewo albo trawę pod celownikiem bez czekania i bez względu na pogodę; "zgas" - gasi wszystko; "odrosnij" - od razu: liście wracają, sadzonki wschodzą, spalona ziemia w pobliżu zarasta; "ustaw" - pożary w tym świecie: wylaczone, gracz (tylko to, co podpali gracz) albo pelne; "daj" - starter ognia.',
 
         run(args, { game }) {
 
@@ -1945,12 +1946,18 @@ export const WORLD_COMMANDS = [
 
             if (['daj', 'give'].includes(word)) {
                 game.inventory.add('fire_starter', 1);
-                return 'Dano starter ognia. Trzymaj PPM przez 5 sekund na pniu albo liściach żywego drzewa.';
+                return 'Dano starter ognia. Trzymaj PPM przez 5 sekund na pniu albo liściach żywego drzewa albo na trawie.';
             }
             if (['zgas', 'stop'].includes(word)) {
-                const count = fire.trees.size;
+                const trees = fire.trees.size, grass = fire.grass.size;
                 fire.putOutAll();
-                return count ? `Zgaszono drzew: ${count} (zostają takie, jakie były w tej chwili).` : 'Nic się nie pali.';
+                return trees + grass ? `Zgaszono drzew: ${trees}, płatów trawy: ${grass} (zostają takie, jakie były w tej chwili).` : 'Nic się nie pali.';
+            }
+            if (['odrosnij', 'odrost', 'regrow', 'wiosna'].includes(word)) {
+                const pos = game.player.pos;
+                const done = fire.regrowNow(pos.x, pos.y, pos.z);
+                return `Odrosło: drzew z liśćmi ${done.scars}, sadzonek ${done.seedlings}, spalonej ziemi ${done.ground} bloków (do 48 bloków od ciebie).` +
+                    ` Czeka jeszcze: drzew ${fire.scars.length}, sadzonek ${fire.seedlings.length} (poza wczytanym terenem albo bez miejsca).`;
             }
             if (['ustaw', 'set', 'tryb'].includes(word)) {
                 const modes = { wylaczone: 'off', off: 'off', nie: 'off', gracz: 'player', player: 'player', pelne: 'full', full: 'full' };
@@ -1960,27 +1967,47 @@ export const WORLD_COMMANDS = [
                 return `Pożary w tym świecie: ${FIRE_MODES[mode]}.${mode === 'full' ? ' (Pożarów z natury - pioruna, iskier - jeszcze nie ma; na razie działa jak „tylko od gracza".)' : ''}`;
             }
             if (['podpal', 'zapal', 'ignite'].includes(word)) {
-                if (!hit) throw new CommandError('Wyceluj w pień albo liście drzewa.');
-                const result = fire.ignite(hit.x, hit.y, hit.z, 'command', true);
-                if (!result.ok) throw new CommandError(result.reason ?? 'To nie drzewo.');
-                const fates = { ash: 'zostanie popiół', char: 'zostanie zwęglony kikut', survive: 'przeżyje (straci dolne liście)' };
-                return `Płonie pień ${treeOf(result.tree.species)}: ${Math.round(result.tree.duration)} s, ${fates[result.tree.fate]}. Liści: ${result.tree.leaves.length}, kłód: ${result.tree.logs.length}.`;
+                if (!hit) throw new CommandError('Wyceluj w pień albo liście drzewa, albo w trawę.');
+                if (treeKind(game.world.getBlockId(hit.x, hit.y, hit.z))) {
+                    const result = fire.ignite(hit.x, hit.y, hit.z, 'command', true);
+                    if (!result.ok) throw new CommandError(result.reason ?? 'To nie drzewo.');
+                    const fates = { ash: 'zostanie popiół', char: 'zostanie zwęglony kikut', survive: 'przeżyje (straci dolne liście)' };
+                    return `Płonie pień ${treeOf(result.tree.species)}: ${Math.round(result.tree.duration)} s, ${fates[result.tree.fate]}. Liści: ${result.tree.leaves.length}, kłód: ${result.tree.logs.length}.`;
+                }
+                const turf = fire.grassAt(hit);
+                if (!turf) throw new CommandError('To nie drzewo ani trawa (blok trawy albo roślina na nim).');
+                const result = fire.igniteGrass(turf.x, turf.y, turf.z, 'command', true);
+                if (!result.ok) throw new CommandError(result.reason ?? 'Ta trawa się nie zajmie.');
+                return `Płonie trawa: płat ${GRASS_PATCH} × ${GRASS_PATCH}, pól z trawą ${result.grass.cells.length}, roślin ${result.grass.plants}, paliwo ${result.grass.fuel.toFixed(2)}, ${Math.round(result.grass.duration)} s. ` +
+                    `Dalej pójdzie sama, jeśli jest sucho (najwyżej ${GRASS_REACH} płatów od tego miejsca).`;
             }
-            if (word) throw new CommandError('Użycie: /pozar | /pozar podpal | /pozar zgas | /pozar ustaw <wylaczone|gracz|pelne> | /pozar daj');
+            if (word) throw new CommandError('Użycie: /pozar | /pozar podpal | /pozar zgas | /pozar odrosnij | /pozar ustaw <wylaczone|gracz|pelne> | /pozar daj');
 
-            const weather = fire.weather();
+            const pos = game.player.pos;
+            const weather = fire.weather(pos.x, pos.z);
             const wind = weather.wind?.speed ?? 0;
             let target = '';
             if (hit) {
                 const kind = treeKind(game.world.getBlockId(hit.x, hit.y, hit.z));
+                const turf = kind ? null : fire.grassAt(hit);
                 if (kind) {
                     const traits = fireTraits(kind.tree), problem = ignitionProblem(kind.tree, weather.days, weather.rain, weather.wetness);
                     target = ` Pod celownikiem: ${treeOf(kind.tree)} - łatwość zapłonu ×${traits.ease}, cienki pień: ${{ ash: 'popiół', char: 'zwęglony kikut', survive: 'przeżywa' }[traits.fate]}; ` +
                         `${problem ? `teraz się nie zajmie (${problem.toLowerCase()})` : 'teraz da się podpalić'}.`;
                 }
+                else if (turf) {
+                    const scan = scanGrass(game.world, Math.floor(turf.x / GRASS_PATCH), Math.floor(turf.z / GRASS_PATCH), turf.y);
+                    const local = fire.weather(turf.x + 0.5, turf.z + 0.5);
+                    const problem = grassProblem(scan.fuel, fire.dryness(turf.x + 0.5, turf.z + 0.5, local), local.rain);
+                    target = ` Pod celownikiem: trawa - pól z trawą ${scan.cells.length} z 16, roślin ${scan.plants}, paliwo ${scan.fuel.toFixed(2)} (płonęłaby ${Math.round(grassBurnSeconds(scan.fuel))} s); ` +
+                        `${problem ? `teraz się nie zajmie (${problem.toLowerCase()})` : 'teraz da się podpalić'}.`;
+                }
             }
-            return `Pożary: ${FIRE_MODES[fire.mode]}. Płonie drzew: ${fire.trees.size} z ${MAX_BURNING}. Pora roku ×${seasonFire(weather.days)}, deszcz ${weather.rain.toFixed(2)}, ` +
-                `mokra ziemia ${weather.wetness.toFixed(2)} (sprzyja ogniowi ×${dampness(weather.rain, weather.wetness).toFixed(2)}), wiatr ${wind.toFixed(1)} bl./s.${target}`;
+            return `Pożary: ${FIRE_MODES[fire.mode]}. Płonie drzew: ${fire.trees.size} z ${MAX_BURNING}, płatów trawy: ${fire.grass.size} z ${MAX_GRASS}. ` +
+                `Pora roku ×${seasonFire(weather.days)}, deszcz ${weather.rain.toFixed(2)}, ` +
+                `mokra ziemia ${weather.wetness.toFixed(2)} (sprzyja ogniowi ×${dampness(weather.rain, weather.wetness).toFixed(2)}), wiatr ${wind.toFixed(1)} bl./s, ` +
+                `suchość trawy tutaj ${fire.dryness(pos.x, pos.z, weather).toFixed(2)} (od 0,2 się zajmuje; łąka latem ok. 0,8, sawanna ponad 1). ` +
+                `Po pożarze: drzew czekających na liście ${fire.scars.length}, sadzonek do wzejścia ${fire.seedlings.length}.${target}`;
 
         }
     },

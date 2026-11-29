@@ -70,8 +70,9 @@ export const AIR_ID = 0;
 //   16100-16299             leżące pnie (1.36.0, po 2 na gatunek: wzdłuż X i Z - lyingLogs.js),
 //   16300-16302             spróchniały pień (X, Z) i sucha gałąź (1.37.0 - lyingLogs.js),
 //   16400-16599             okorowane leżące pnie (1.37.0, po 2 na gatunek - lyingLogs.js),
-//   16303-16304             po pożarze: zwęglony pień, popiół (1.43.0 - burnt.js),
-//   16090-16099, 16305-16399, 16600-65279 wolne na przyszłość.
+//   16303-16306             po pożarze: zwęglony pień, popiół (1.43.0), spalona ziemia
+//                           i spalona ziemia, która zarasta (1.48.0 - burnt.js),
+//   16090-16099, 16307-16399, 16600-65279 wolne na przyszłość.
 
 export const MAX_BLOCK_ID = 65279;
 

@@ -43,7 +43,7 @@ const OWN_USES = {
     compost: 'użyźnianie: PPM na rozgrzebanej ziemi - pole z kompostem (rośliny rosną szybciej); PPM na ziemi albo trawie - czarnoziem',
     compost_bowl: 'PPM: wysypuje kompost i oddaje miskę (na rozgrzebanej ziemi - od razu ją użyźnia)',
     raft: 'pływanie: PPM na wodzie',
-    fire_starter: 'rozpalanie ogniska'
+    fire_starter: 'rozpalanie ogniska; podpalanie drzew i suchej trawy'
 };
 
 function specTypes(spec) {

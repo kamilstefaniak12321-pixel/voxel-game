@@ -148,3 +148,128 @@ export const DEFAULT_FIRE_MODE = 'player';
 export const MAX_BURNING = 40;
 // Spalone drzewo nie zajmie się ponownie przez tyle dób.
 export const REBURN_DAYS = 3;
+
+// ------------------------------------------------------------
+// SUCHA TRAWA (1.48.0, docs/pozar.md)
+//
+// Poza drzewami ogień chodzi po PŁATACH TRAWY: kwadratach GRASS_PATCH ×
+// GRASS_PATCH bloków. Płat się zajmuje, przez kilka-kilkanaście sekund
+// płonie (rośliny znikają, trawa zamienia się w spaloną ziemię) i może
+// zapalić sąsiednie płaty oraz drzewa, które w nim stoją.
+//
+// Czy trawa się pali, zależy od tego, ile jej jest (paliwo) i jak jest
+// sucha: pora roku, deszcz i mokra ziemia (jak przy drzewach), klimat
+// miejsca (na sawannie i półpustyni sucho, na mokradłach i w lesie
+// deszczowym mokro) i śnieg.
+// ------------------------------------------------------------
+
+export const GRASS_PATCH = 4;
+export const GRASS_CELLS = GRASS_PATCH * GRASS_PATCH;
+// Tyle roślin (traw, kwiatów, paproci) w płacie to pełne paliwo.
+export const GRASS_FULL_PLANTS = 6;
+// Sam blok trawy bez roślin (krótko przystrzyżona murawa) pali się słabo.
+export const GRASS_BARE_FUEL = 0.35;
+
+// Paliwo płata 0-1: ile z 16 pól to trawa i ile stoi na niej roślin.
+export function grassFuel(grassCells, plants) {
+    const ground = Math.max(0, Math.min(1, grassCells / GRASS_CELLS));
+    return ground * (GRASS_BARE_FUEL + (1 - GRASS_BARE_FUEL) * Math.min(1, Math.max(0, plants) / GRASS_FULL_PLANTS));
+}
+
+// Klimat miejsca (pola klimatu -1..1): sucho i gorąco - trawa schnie na
+// wiór; wilgotno - trzyma wodę. Zwykła łąka: 0,6.
+export function climateDryness(humidity = 0, warmth = 0) {
+    return Math.max(0.15, Math.min(1.3, 0.6 - 0.5 * humidity + 0.4 * Math.max(0, warmth)));
+}
+
+// Suchość trawy: 0 - nie zapali się, ok. 0,8 - łąka latem w suszę,
+// ponad 1 - sawanna latem. snow - pokrywa śnieżna 0-1.
+export function grassDryness({ days = 0, rain = 0, wetness = 0, humidity = 0, warmth = 0, snow = 0 } = {}) {
+    const open = 1 - Math.max(0, Math.min(1, snow));
+    return seasonFire(days) * dampness(rain, wetness) * climateDryness(humidity, warmth) * open * open;
+}
+
+// Płat płonie tyle sekund (im więcej paliwa, tym dłużej).
+export const GRASS_BURN_MIN = 6, GRASS_BURN_MAX = 14;
+export function grassBurnSeconds(fuel) {
+    return GRASS_BURN_MIN + (GRASS_BURN_MAX - GRASS_BURN_MIN) * Math.max(0, Math.min(1, fuel));
+}
+
+// Szansa na sekundę, że płonący płat zapali sąsiedni (paliwo sąsiada,
+// suchość, wiatr; płat po przekątnej jest dalej).
+// Liczby dobrane na prawdziwym terenie: przez czas palenia jednego płatu
+// gęstej trawy sąsiad zajmuje się z szansą ok. 1/5 wiosną i ok. 1/4 latem
+// na łące, ok. 2/5 na sawannie latem, ok. 1/12 zimą. To okolice progu, od
+// którego ogień idzie sam: zimą zawsze gaśnie po kilku płatach, latem
+// zwykle też, ale co któryś raz rozlewa się po całej gęstej trawie
+// w zasięgu (GRASS_REACH).
+export const GRASS_SPREAD_BASE = 0.05;
+export const GRASS_DIAGONAL = 0.7;
+export function grassSpreadChance({ fuel = 0, dryness = 0, dx = 0, dz = 0, wind = null }) {
+    if (!(fuel > 0) || !(dryness > 0)) return 0;
+    return GRASS_SPREAD_BASE * fuel * dryness * windFactor(dx, dz, wind) * (dx !== 0 && dz !== 0 ? GRASS_DIAGONAL : 1);
+}
+
+// Czy da się teraz podpalić ten płat trawy: null albo powód słowami.
+export const GRASS_MIN_FUEL = 0.12;
+export const GRASS_MIN_DRYNESS = 0.2;
+export function grassProblem(fuel, dryness, rain = 0) {
+    if (rain >= RAIN_STOPS) return 'W deszczu nic się nie zajmie';
+    if (!(fuel >= GRASS_MIN_FUEL)) return 'Za mało tu trawy - ogień nie ma się czego chwycić';
+    if (!(dryness >= GRASS_MIN_DRYNESS)) return 'Trawa jest za mokra - nie chce się zająć';
+    return null;
+}
+
+// Najwyżej tyle płatów trawy płonie naraz.
+export const MAX_GRASS = 48;
+// Ogień w trawie niesie się najwyżej tyle płatów od miejsca zapłonu
+// (64 bloki) - jeden pożar nie wypali całej krainy. Największa plama to
+// kilkaset płatów (kilka tysięcy bloków).
+export const GRASS_REACH = 16;
+// Szansa na sekundę, że płonący płat zapali drzewo, które w nim stoi
+// (razy łatwość gatunku, pora roku i mokro).
+export const TREE_FROM_GRASS = 0.07;
+// ...i że płonące drzewo zapali trawę pod sobą (razy paliwo i suchość).
+export const GRASS_FROM_TREE = 0.06;
+
+// ------------------------------------------------------------
+// PO POŻARZE (1.48.0)
+//
+//   - spalona ziemia zarasta trawą (blok burnt_ground - blocks/burnt.js),
+//   - drzewo, które przeżyło (albo które ugasił deszcz), wiosną odzyskuje
+//     spalone liście,
+//   - sosna, sekwoja i eukaliptus wysiewają się po pożarze: przy spalonym
+//     drzewie po kilku dniach wschodzą sadzonki.
+// ------------------------------------------------------------
+
+// Spalona ziemia zarasta średnio po tylu sekundach gry (2,5 doby) -
+// w dwóch krokach po połowie tego czasu (pierwsze źdźbła, potem trawa);
+// wiosną szybciej, zimą wcale: [wiosna, lato, jesień, zima].
+export const BURNT_GROUND_SECONDS = 3000;
+export const BURNT_GROUND_SEASONS = [1.6, 1, 0.7, 0];
+// Co wschodzi na świeżo zarośniętej ziemi i jak często.
+export const REGROWTH_SPROUT = 0.4;
+export const REGROWTH_PLANTS = ['short_grass', 'short_grass', 'tall_grass'];
+
+// Ile sadzonek [najmniej, najwięcej] wschodzi przy spalonym drzewie.
+export const FIRE_SEEDERS = { pine: [1, 2], sequoia: [1, 2], rainbow_eucalyptus: [1, 3] };
+// Po ilu dobach [najwcześniej, najpóźniej] i jak daleko od pnia.
+export const SEEDLING_DAYS = [2, 5];
+export const SEEDLING_RADIUS = 5;
+export function seedlingsOf(species, random = Math.random) {
+    const range = Object.hasOwn(FIRE_SEEDERS, species ?? '') ? FIRE_SEEDERS[species] : null;
+    return range ? range[0] + Math.floor(random() * (range[1] - range[0] + 1)) : 0;
+}
+
+// Liście wracają w pierwszą wiosnę po pożarze, nie wcześniej niż po tylu
+// dobach (drzewo spalone wiosną nie zieleni się nazajutrz).
+export const REGROW_WAIT_DAYS = 3;
+// Tyle liści najwyżej wraca w jednym kroku (wszystkie drzewa razem).
+export const REGROW_PER_STEP = 10;
+// Najwyżej tyle drzew czeka na liście i tyle miejsc na sadzonki (najstarsze
+// wpisy przepadają).
+export const MAX_SCARS = 80;
+export const MAX_SEEDLINGS = 120;
+export function canRegrow(days, burntDay) {
+    return seasonAt(days).index === 0 && days - burntDay >= REGROW_WAIT_DAYS;
+}

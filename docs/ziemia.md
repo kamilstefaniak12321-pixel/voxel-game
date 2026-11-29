@@ -13,6 +13,7 @@ niska, owocujący krzak).
 |---|---|
 | pole z kompostem ([psucie.md](psucie.md)) | × 1,5 |
 | czarnoziem i **rozgrzebany czarnoziem** | × 1,3 |
+| **spalona ziemia** (po pożarze trawy, od 1.48.0 - [pozar.md](pozar.md)) | × 1,3 |
 | trawa, ziemia, ściółka, zwykłe pole | × 1 |
 | ziemia kamienista i **rozgrzebana ziemia kamienista** | × 0,7 |
 | **woda do 3 bloków** od ziemi (na jej wysokości albo blok niżej) | jeszcze × 1,25 |

@@ -11,6 +11,60 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.48.0 - Pożar: sucha trawa i odrastanie
+
+PR #202. Część E2a projektu drewna (`docs/drewno.md`, `docs/pozar.md`).
+
+### Dla gracza
+- **Sucha trawa płonie.** Starter ognia trzymany 5 sekund na trawie
+  podpala ją. Ogień idzie po płatach trawy (4 × 4 bloki): rośliny
+  znikają, zostaje czarna **spalona ziemia**. Im gęstsza trawa i im
+  suszej, tym dalej - latem na gęstej łące ogień idzie sam, zimą, po
+  deszczu i w rzadkiej trawie gaśnie po kilku krokach. Idzie z wiatrem.
+- **Trawa i drzewa zapalają się nawzajem**: płonąca trawa zapala drzewa,
+  które w niej stoją, a płonące drzewo - trawę pod sobą.
+- **Co zatrzymuje ogień w trawie**: woda, piasek, skała, goła ziemia,
+  pole, ściółka w lesie, śnieg i deszcz. Ogień niesie się najwyżej 64
+  bloki od miejsca zapłonu.
+- **Zostaje to, co gracz posadził**: sadzonki, uprawy, zioła i krzaki
+  z owocami nie płoną; pola też nie. Budowle jak dotąd.
+- **Po pożarze przyroda wraca:**
+  - spalona ziemia po kilku dniach **zarasta trawą** (najpierw pierwsze
+    źdźbła, potem trawa z kępami; wiosną szybciej, zimą wcale) i jest
+    żyzna jak czarnoziem,
+  - drzewo, które przeżyło pożar albo które ugasił deszcz, **wiosną
+    odzyskuje spalone liście**,
+  - przy spalonej **sośnie, sekwoi i eukaliptusie wschodzą sadzonki**.
+- Cztery nowe osiągnięcia (dwa sekretne), nowe wiersze w poradniku.
+- Komenda `/pozar`: trawa pod celownikiem, suchość trawy, `/pozar podpal`
+  na trawie, `/pozar odrosnij`.
+
+### Pod spodem
+- `blocks/fireTraits.js`: paliwo płatu, suchość trawy (pora roku, deszcz,
+  mokra ziemia, klimat miejsca, śnieg), szansa przeskoku, zasięg, limity;
+  liczby odrastania.
+- `game/Wildfire.js`: płaty trawy (`igniteGrass`, `stepGrass`), drzewa
+  czekające na liście (`scars`) i sadzonki (`seedlings`) - oba w zapisie
+  świata; `regrowNow`.
+- `blocks/burnt.js`: spalona ziemia (16305) i spalona ziemia, która
+  zarasta (16306). `game/PlantGrowth.js`: `grows.seasons` i `grows.sprout`.
+- `rendering/WildfireRenderer.js`: niższe, drobniejsze płomienie trawy.
+- Test `tools/sprawdz_pozaru_trawy.mjs`.
+
+### Luki
+- Ogień dalej bierze się tylko od gracza - piorun, iskry z ogniska
+  i meteoryt w następnej wersji.
+- Gęsta trawa latem płonie zawsze do końca zasięgu (plama do ok. 5000
+  bloków); pośrednich pożarów jest mało.
+- Zioła z paczek roślin zostają nietknięte na pogorzelisku; zarośnięta
+  łąka jest rzadsza niż przed pożarem, kwiaty nie wracają same.
+- Liście i sadzonki wracają tylko, gdy gracz jest w pobliżu (wczytany
+  teren); drzewo ugaszone wyjściem ze świata w trakcie pożaru liści nie
+  odzyska.
+- Wypalona plama z daleka (poza wczytanymi chunkami) wygląda jak trawa.
+- Sprawdzone w testach i na zdjęciach z gry w Chrome bez karty
+  graficznej; nie na telefonie i nie w grze dwóch osób.
+
 ## 1.47.0 - Biomy 3 razy większe
 
 PR #201. Etap 3 projektu „Teren 346” (`docs/teren-346.md`): większe

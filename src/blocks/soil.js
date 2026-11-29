@@ -20,11 +20,15 @@
 
 import { getBlockId, getBlockTypeById, getBlockDefinition, getWaterLevel } from './BlockRegistry.js';
 import { FIELDS } from './fertilizers.js';
+import { BURNT_GROUND, BURNT_GROUND_GREEN, BURNT_GROUND_GROWTH } from './burnt.js';
 
 // Mnożnik wzrostu dla bloku pod rośliną (czego tu nie ma: 1).
 export const SOIL_GROWTH = {
     humus: 1.3,
     coarse_dirt: 0.7,
+    // Spalona ziemia (1.48.0): popiół nawozi.
+    [BURNT_GROUND]: BURNT_GROUND_GROWTH,
+    [BURNT_GROUND_GREEN]: BURNT_GROUND_GROWTH,
     ...Object.fromEntries(Object.entries(FIELDS).filter(([, field]) => field.growth !== 1).map(([type, field]) => [type, field.growth]))
 };
 

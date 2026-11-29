@@ -2,7 +2,7 @@
 
 > Ta strona jest generowana z kodu gry (`python tools/wiki.py`) - nie zmieniaj jej ręcznie, zmiany przepadną przy następnym generowaniu.
 
-Wersja gry **1.47.0** - 270 przedmiotów. Przedmiotu nie da się postawić jak bloku; owoce i nasiona posadzone na ziemi (PPM) wyrastają w krzak albo drzewo, narzędzia przyspieszają kopanie.
+Wersja gry **1.48.0** - 270 przedmiotów. Przedmiotu nie da się postawić jak bloku; owoce i nasiona posadzone na ziemi (PPM) wyrastają w krzak albo drzewo, narzędzia przyspieszają kopanie.
 
 
 ## Drewno
@@ -256,7 +256,7 @@ Wersja gry **1.47.0** - 270 przedmiotów. Przedmiotu nie da się postawić jak b
 | <img src="ikony/boots_linen.png" width="32" height="32" alt=""> | **Buty lniane** | `boots_linen` | **Służy też jako:** ubranie (stopy) - grzeje o 1,2°C |
 | <img src="ikony/boots_nettle.png" width="32" height="32" alt=""> | **Buty pokrzywowe** | `boots_nettle` | **Służy też jako:** ubranie (stopy) - grzeje o 1,7°C |
 | <img src="ikony/lapcie_bast.png" width="32" height="32" alt=""> | **Łapcie z łyka** | `lapcie_bast` | **Służy też jako:** ubranie (stopy) - grzeje o 0,8°C |
-| <img src="ikony/fire_starter.png" width="32" height="32" alt=""> | **Starter ognia** | `fire_starter` | **Przepis:** Starter ognia<br>**Służy też jako:** rozpalanie ogniska |
+| <img src="ikony/fire_starter.png" width="32" height="32" alt=""> | **Starter ognia** | `fire_starter` | **Przepis:** Starter ognia<br>**Służy też jako:** rozpalanie ogniska; podpalanie drzew i suchej trawy |
 | <img src="ikony/resin.png" width="32" height="32" alt=""> | **Żywica** | `resin` | **Skąd:** zbiór (PPM): Pień sosny z żywicą<br>**Przydaje się do:** Pochodnia, Pochodnia, Lampa, Smoła klejąca |
 | <img src="ikony/compost.png" width="32" height="32" alt=""> | **Kompost** | `compost` | **Służy też jako:** użyźnianie: PPM na rozgrzebanej ziemi - pole z kompostem (rośliny rosną szybciej); PPM na ziemi albo trawie - czarnoziem |
 | <img src="ikony/compost_bowl.png" width="32" height="32" alt=""> | **Kompost w misce** | `compost_bowl` | **Służy też jako:** PPM: wysypuje kompost i oddaje miskę (na rozgrzebanej ziemi - od razu ją użyźnia) |

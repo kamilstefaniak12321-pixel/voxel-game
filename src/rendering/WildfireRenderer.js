@@ -25,6 +25,8 @@ const FLAME_RATE = 90, SMOKE_RATE = 9, SPARK_RATE = 6;
 const TOTAL_RATE = 900;
 
 const FLAME = 0, SPARK = 1, SMOKE = 2;
+// Płomienie niższe niż tyle bloków to płonąca trawa.
+export const LOW_FLAME = 2.5;
 
 // Kolor płomienia z wiekiem (0-1): biały żar -> żółty -> pomarańcz -> czerwień.
 export function flameColor(age) {
@@ -87,6 +89,9 @@ export class WildfireRenderer {
         const random = this.random;
         const angle = random() * Math.PI * 2, reach = Math.sqrt(random()) * flame.radius;
         const up = random();
+        // Płonąca trawa (niski płomień, 1.48.0): drobniejsze języki ognia
+        // i lżejszy dym niż z korony drzewa.
+        const low = flame.height < LOW_FLAME ? 0.6 : 1;
         particle.kind = kind;
         particle.x = flame.x + 0.5 + Math.cos(angle) * reach;
         particle.z = flame.z + 0.5 + Math.sin(angle) * reach;
@@ -95,7 +100,7 @@ export class WildfireRenderer {
             particle.life = particle.max = 3.5 + random() * 2.5;
             particle.vx = wind.x * 0.55 + (random() - 0.5) * 0.5; particle.vz = wind.z * 0.55 + (random() - 0.5) * 0.5;
             particle.vy = 1.8 + random() * 1.4;
-            particle.grow = 1.6 + random() * 1.4;
+            particle.grow = (1.6 + random() * 1.4) * low;
             particle.shade = 0.22 + random() * 0.2;
         }
         else {
@@ -105,8 +110,8 @@ export class WildfireRenderer {
             particle.life = particle.max = spark ? 1.2 + random() * 1.6 : 0.45 + random() * 0.6;
             particle.vx = wind.x * (spark ? 0.7 : 0.18) + (random() - 0.5) * (spark ? 1.6 : 0.5);
             particle.vz = wind.z * (spark ? 0.7 : 0.18) + (random() - 0.5) * (spark ? 1.6 : 0.5);
-            particle.vy = spark ? 2.5 + random() * 3 : 1.4 + random() * 2.2;
-            particle.grow = spark ? 0.07 : 0.55 + random() * 0.75;
+            particle.vy = spark ? 2.5 + random() * 3 : (1.4 + random() * 2.2) * low;
+            particle.grow = spark ? 0.07 : (0.55 + random() * 0.75) * low;
         }
     }
 

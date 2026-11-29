@@ -33,14 +33,31 @@
 // nie zmieniały, a drzewo i tak trafiało na listę spalonych - po powrocie
 // stało nietknięte (albo z wiszącymi liśćmi). A deszcz tam, gdzie stał
 // gracz, gasił naraz wszystkie pożary w świecie.
+//
+// 1.48.0 - SUCHA TRAWA I ODRASTANIE:
+//   - ogień chodzi też po PŁATACH TRAWY (kwadraty 4 × 4 bloki): płat
+//     płonie kilka-kilkanaście sekund, rośliny znikają, trawa zamienia się
+//     w spaloną ziemię; płat zapala sąsiednie płaty i drzewa, które w nim
+//     stoją, a płonące drzewo - trawę pod sobą. Wpis płatu:
+//       { key, px, pz, x, y, z, cells, fuel, time, duration, done, reach }
+//     reach - ile jeszcze płatów ogień może przejść od miejsca zapłonu,
+//   - drzewo, które przeżyło (albo które ugasił deszcz), pamięta spalone
+//     liście (scars) i odzyskuje je wiosną,
+//   - po sośnie, sekwoi i eukaliptusie wschodzą sadzonki (seedlings).
+//   Scars i seedlings są w zapisie świata; płonące drzewa i płaty - nie.
 // ------------------------------------------------------------
 
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../config.js';
-import { getBlockId, isSoilId, isSolidId, isLeavesId, isLiquidId } from '../blocks/BlockRegistry.js';
+import { getBlockId, getBlockDefinition, getBlockTypeById, blockExists, isSoilId, isSolidId, isLeavesId, isLiquidId, isPlantId } from '../blocks/BlockRegistry.js';
 import {
     fireTraits, fateOf, burnSeconds, spreadChance, ignitionProblem, SURVIVOR_LOSS, SPREAD_RADIUS, WIND_REACH,
-    RAIN_STOPS, FIRE_MODES, DEFAULT_FIRE_MODE, MAX_BURNING, REBURN_DAYS, CROWN_REACH
+    RAIN_STOPS, FIRE_MODES, DEFAULT_FIRE_MODE, MAX_BURNING, REBURN_DAYS, CROWN_REACH, seasonFire, dampness,
+    GRASS_PATCH, MAX_GRASS, GRASS_REACH, TREE_FROM_GRASS, GRASS_FROM_TREE, grassFuel, grassDryness, grassBurnSeconds,
+    grassSpreadChance, grassProblem, seedlingsOf, canRegrow, SEEDLING_DAYS, SEEDLING_RADIUS, REGROW_PER_STEP, MAX_SCARS, MAX_SEEDLINGS,
+    REGROWTH_SPROUT, REGROWTH_PLANTS
 } from '../blocks/fireTraits.js';
+import { treeParts } from '../blocks/trees.js';
+import { seasonAt } from '../sky/Seasons.js';
 import { scanTree, fallingLeaves, treeKind } from './TreeScan.js';
 import { treeOf } from './TreeTaps.js';
 import { rainAt } from '../world/rain.js';
@@ -59,10 +76,64 @@ const NEIGHBOUR_LIMIT = 16;
 const SPREAD_AREA = 12;
 // Kępa liści bez drzewa większa niż tyle bloków zostaje (to czyjaś korona).
 const ORPHAN_LIMIT = 300;
-const CHARRED = 'charred_log', ASH = 'ash_layer';
+const CHARRED = 'charred_log', ASH = 'ash_layer', GRASS = 'grass', BURNT_GROUND = 'burnt_ground', BURNT_GROUND_GREEN = 'burnt_ground_green';
+// Trawa: tyle bloków najwyżej zmienia się w jednym kroku (wszystkie płaty razem).
+export const GRASS_BLOCKS_PER_STEP = 60;
+// Płat trawy szuka darni tyle bloków w górę i w dół od wysokości sąsiada.
+const GRASS_STEP = 3;
+// Odrastanie i sadzonki: co tyle sekund gry.
+const HEAL_SECONDS = 2;
+const WINTER = 3;
 
 const keyOf = (x, y, z) => `${x},${y},${z}`;
+const patchKey = (px, pz) => `g:${px},${pz}`;
 const NEAR = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+
+// Czy roślina spłonie razem z trawą: trawy, kwiaty i zioła do ścinania
+// oraz dzikie rośliny bez plonu. Sadzonki, uprawy i krzaki z owocami
+// zostają (to, co gracz posadził, nie idzie z dymem).
+const burnable = new Map();
+export function burnsWithGrass(id) {
+    let value = burnable.get(id);
+    if (value === undefined) {
+        const definition = id ? getBlockDefinition(getBlockTypeById(id)) : null;
+        value = Boolean(definition) && isPlantId(id) && (definition.cut === true || (!definition.grows && !definition.harvest && definition.part !== 'sapling'));
+        burnable.set(id, value);
+    }
+    return value;
+}
+
+// Wierzch trawy w kolumnie (x, z) blisko wysokości yRef: y bloku trawy,
+// nad którym nie ma nic pełnego ani wody - albo null.
+export function grassTop(world, x, z, yRef, reach = GRASS_STEP) {
+    const grass = getBlockId(GRASS);
+    for (let y = Math.min(CHUNK_HEIGHT - 2, yRef + reach); y >= Math.max(1, yRef - reach); y--) {
+        if (world.getBlockId(x, y, z) !== grass) continue;
+        const above = world.getBlockId(x, y + 1, z);
+        if (above === 0 || (!isSolidId(above) && !isLiquidId(above))) return y;
+    }
+    return null;
+}
+
+// Płat trawy (px, pz): pola z trawą, liczba roślin, paliwo 0-1, średnia wysokość.
+export function scanGrass(world, px, pz, yRef) {
+    const cells = [];
+    let plants = 0, sum = 0;
+    for (let dx = 0; dx < GRASS_PATCH; dx++) for (let dz = 0; dz < GRASS_PATCH; dz++) {
+        const x = px * GRASS_PATCH + dx, z = pz * GRASS_PATCH + dz, y = grassTop(world, x, z, yRef);
+        if (y === null) continue;
+        cells.push({ x, y, z });
+        sum += y;
+        if (burnsWithGrass(world.getBlockId(x, y + 1, z))) plants++;
+    }
+    return { cells, plants, fuel: grassFuel(cells.length, plants), y: cells.length ? Math.round(sum / cells.length) : yRef };
+}
+
+// Spalone liście jednego drzewa w zapisie: liczba na liść (położenie
+// względem podstawy pnia), osobno dla każdego rodzaju liści.
+const packLeaf = (dx, dy, dz) => (dx + 64) | ((dz + 64) << 7) | (dy << 14);
+const unpackLeaf = (value) => ({ dx: (value & 127) - 64, dz: ((value >> 7) & 127) - 64, dy: value >> 14 });
 
 // Kłoda gatunku `species` najbliżej (x, y, z) - gdy gracz celuje w liście.
 export function nearestLog(world, x, y, z, species, reach = 5) {
@@ -124,16 +195,31 @@ export class Wildfire {
         this.flames = new Map();
         // Spalone niedawno: klucz -> doba, od której mogą płonąć znowu.
         this.burnt = new Map();
+        // Płonące płaty trawy: klucz -> wpis.
+        this.grass = new Map();
+        // Drzewa czekające na liście i miejsca, gdzie wzejdą sadzonki (w zapisie).
+        this.scars = restoreScars(saved?.scars);
+        this.seedlings = restoreSeedlings(saved?.seedlings);
         this.version = 0;
+        // Wersja tego, co trafia do zapisu (ustawienie, scars, seedlings).
         this.settingsVersion = 0;
         this.pending = 0;
         this.second = 0;
+        this.heal = 0;
         this.hold = { key: null, time: 0, noticeAt: 0 };
         this.random = Math.random;
     }
 
-    getState() { return { mode: this.mode }; }
+    getState() {
+        return {
+            mode: this.mode,
+            scars: this.scars.map((scar) => ({ x: scar.x, y: scar.y, z: scar.z, species: scar.species, day: scar.day, leaves: scar.leaves.map(([id, cells]) => [id, [...cells]]) })),
+            seedlings: this.seedlings.map((seed) => ({ ...seed }))
+        };
+    }
     changed() { this.version++; }
+    // Ile wszystkiego płonie (drzewa i płaty trawy).
+    get burning() { return this.trees.size + this.grass.size; }
 
     setMode(mode) {
         if (!Object.hasOwn(FIRE_MODES, mode) || mode === this.mode) return false;
@@ -153,6 +239,18 @@ export class Wildfire {
             wetness: Number.isFinite(wetness) ? wetness : 0,
             wind: game.weather?.wind ?? null
         };
+    }
+
+    // Suchość trawy w (x, z): pora roku, deszcz, mokra ziemia, klimat
+    // miejsca i śnieg (śnieg - tam, gdzie stoi gracz).
+    dryness(x, z, weather = this.weather(x, z)) {
+        const game = this.game, generator = game.world?.generator;
+        const humidity = generator?.humidityAt?.(x, z), warmth = generator?.temperatureAt?.(x, z);
+        return grassDryness({
+            days: weather.days, rain: weather.rain, wetness: weather.wetness,
+            humidity: Number.isFinite(humidity) ? humidity : 0, warmth: Number.isFinite(warmth) ? warmth : 0,
+            snow: game.weather?.snowCover ?? 0
+        });
     }
 
     // Czy teren w prostokącie [x0, x1] x [z0, z1] jest wczytany.
@@ -178,8 +276,9 @@ export class Wildfire {
 
     // Podpala drzewo z kłodą albo liściem w (x, y, z).
     //   source - 'player', 'spread', 'command', później 'lightning'...
+    //   reach  - ile płatów trawy ogień może jeszcze przejść od tego drzewa.
     // Zwraca { ok: true, tree } albo { ok: false, reason }.
-    ignite(x, y, z, source = 'player', force = false) {
+    ignite(x, y, z, source = 'player', force = false, reach = GRASS_REACH) {
         const game = this.game, world = game.world;
         if (game.net?.isClient) return { ok: false, reason: 'Pożarem rządzi gospodarz gry' };
         if (this.mode === 'off' && !force) return { ok: false, reason: 'Pożary są w tym świecie wyłączone' };
@@ -213,7 +312,9 @@ export class Wildfire {
             logs: tree.logs.map((cell) => ({ x: cell.x, y: cell.y, z: cell.z })), leaves,
             time: 0, duration: burnSeconds(leaves.length), removed: 0, source,
             target: Math.round(leaves.length * (fate === 'survive' ? SURVIVOR_LOSS : 1)),
-            radius: Math.min(12, radius + 0.5), low, high, neighbours: null, ending: null
+            radius: Math.min(12, radius + 0.5), low, high, neighbours: null, ending: null,
+            // Spalone liście (x, y, z, numer bloku - po kolei) i zasięg ognia w trawie.
+            lost: [], reach: Math.max(0, reach)
         };
         this.trees.set(key, burn);
         this.showFlames(burn);
@@ -250,22 +351,281 @@ export class Wildfire {
         burn.neighbours = [...found.values()].sort((a, b) => a.distance - b.distance).slice(0, NEIGHBOUR_LIMIT);
     }
 
-    // Gasi drzewo: zostaje, jakie jest.
+    // Gasi drzewo: zostaje, jakie jest. Żyje dalej, więc spalone liście
+    // odrosną mu wiosną.
     putOut(burn, notice = false) {
         if (!this.trees.delete(burn.key)) return;
         this.flames.delete(burn.key);
         this.burnt.set(burn.key, (this.game.time?.days ?? 0) + REBURN_DAYS);
+        if (!burn.ending) this.scar(burn);
         this.version++;
         if (notice) this.game.sounds?.play('sizzle', { position: { x: burn.x + 0.5, y: burn.y + 2, z: burn.z + 0.5 } });
     }
+    // Gasi płat trawy: zostaje wypalony tyle, ile zdążył.
+    putOutGrass(burn, notice = false) {
+        if (!this.grass.delete(burn.key)) return;
+        this.flames.delete(burn.key);
+        this.burnt.set(burn.key, (this.game.time?.days ?? 0) + REBURN_DAYS);
+        this.version++;
+        if (notice) this.game.sounds?.play('sizzle', { position: { x: burn.x + 0.5, y: burn.y + 0.5, z: burn.z + 0.5 }, volume: 0.6 });
+    }
     putOutAll() {
         for (const burn of [...this.trees.values()]) this.putOut(burn);
+        for (const burn of [...this.grass.values()]) this.putOutGrass(burn);
+    }
+
+    // ---------------- Sucha trawa ----------------
+
+    // Podpala płat trawy, w którym leży (x, z); y - wysokość trawy w tym
+    // miejscu (blok trawy albo roślina na nim).
+    //   reach - ile płatów ogień może jeszcze przejść,
+    //   roll  - gdy podane: ogień zajmuje płat tylko z szansą
+    //           roll × paliwo × suchość (przeskok z sąsiada albo z drzewa).
+    // Zwraca { ok: true, grass } albo { ok: false, reason }.
+    igniteGrass(x, y, z, source = 'player', force = false, reach = GRASS_REACH, roll = null) {
+        const game = this.game, world = game.world;
+        if (game.net?.isClient) return { ok: false, reason: 'Pożarem rządzi gospodarz gry' };
+        if (this.mode === 'off' && !force) return { ok: false, reason: 'Pożary są w tym świecie wyłączone' };
+        const px = Math.floor(x / GRASS_PATCH), pz = Math.floor(z / GRASS_PATCH), key = patchKey(px, pz);
+        if (this.grass.has(key)) return { ok: false, reason: 'Ta trawa już płonie' };
+        if (this.grass.size >= MAX_GRASS) return { ok: false, reason: 'Płonie już tyle trawy, ile ogień udźwignie' };
+        const x0 = px * GRASS_PATCH, z0 = pz * GRASS_PATCH;
+        if (!this.loaded(x0 - 1, z0 - 1, x0 + GRASS_PATCH, z0 + GRASS_PATCH)) return { ok: false, reason: null };
+        const scan = scanGrass(world, px, pz, y);
+        if (scan.cells.length === 0) return { ok: false, reason: source === 'spread' ? null : 'Tu nie ma trawy, która mogłaby płonąć' };
+        const weather = this.weather(x0 + 2, z0 + 2), dryness = this.dryness(x0 + 2, z0 + 2, weather);
+        if (!force) {
+            const problem = grassProblem(scan.fuel, dryness, weather.rain);
+            if (problem) return { ok: false, reason: problem };
+        }
+        if (roll !== null && !(this.random() < roll * scan.fuel * dryness)) return { ok: false, reason: null };
+        // Pola wypalają się w przypadkowej kolejności.
+        const cells = scan.cells.map((cell) => ({ ...cell, order: this.random() })).sort((a, b) => a.order - b.order);
+        const burn = {
+            key, px, pz, x: x0 + 1, y: scan.y + 1, z: z0 + 1, cells, plants: scan.plants, fuel: scan.fuel,
+            time: 0, duration: grassBurnSeconds(scan.fuel), done: 0, reach: Math.max(0, reach), source, near: null, trunks: null
+        };
+        this.grass.set(key, burn);
+        this.showGrassFlames(burn);
+        this.version++;
+        game.achieve?.('grassIgnited', { source, burning: this.grass.size, fuel: scan.fuel });
+        return { ok: true, grass: burn };
+    }
+
+    showGrassFlames(burn) {
+        this.flames.set(burn.key, { x: burn.x, y: burn.y, z: burn.z, radius: 2.4, height: 1.6, left: Math.max(0, Math.round(burn.duration - burn.time)) });
+    }
+
+    // Co wokół płonącego płatu może się zająć (raz): sąsiednie płaty
+    // z paliwem i pnie drzew stojących w płacie albo tuż przy nim.
+    findAround(burn) {
+        const world = this.game.world;
+        burn.near = [];
+        for (const [dx, dz] of AROUND) {
+            const scan = scanGrass(world, burn.px + dx, burn.pz + dz, burn.y - 1);
+            if (scan.fuel > 0) burn.near.push({ dx, dz, fuel: scan.fuel, y: scan.y });
+        }
+        burn.trunks = [];
+        const x0 = burn.px * GRASS_PATCH, z0 = burn.pz * GRASS_PATCH, seen = new Set();
+        for (let x = x0 - 1; x <= x0 + GRASS_PATCH; x++) for (let z = z0 - 1; z <= z0 + GRASS_PATCH; z++) {
+            for (let y = burn.y - GRASS_STEP; y <= burn.y + GRASS_STEP; y++) {
+                const kind = treeKind(world.getBlockId(x, y, z));
+                if (!kind?.log) continue;
+                // Jedno drzewo - jeden wpis (gruby pień to kilka kolumn).
+                const cell = `${kind.tree}:${Math.round(x / 3)}:${Math.round(z / 3)}`;
+                if (!seen.has(cell)) { seen.add(cell); burn.trunks.push({ x, y, z, species: kind.tree }); }
+                break;
+            }
+        }
+    }
+
+    // Krok płonącej trawy. budget - ile bloków wolno jeszcze zmienić.
+    stepGrass(seconds, spreadNow, days) {
+        const game = this.game, world = game.world;
+        const grass = getBlockId(GRASS);
+        let budget = GRASS_BLOCKS_PER_STEP;
+        for (const burn of [...this.grass.values()]) {
+            const x0 = burn.px * GRASS_PATCH, z0 = burn.pz * GRASS_PATCH;
+            // Daleko, poza wczytanym terenem: ogień czeka na gracza.
+            if (!this.loaded(x0 - 1, z0 - 1, x0 + GRASS_PATCH, z0 + GRASS_PATCH)) continue;
+            const weather = this.weather(x0 + 2, z0 + 2);
+            if (weather.rain >= RAIN_STOPS) { this.putOutGrass(burn, true); game.achieve?.('fireRainedOut', { species: null, grass: true }); continue; }
+            burn.time += seconds;
+            // Pola: tyle powinno już być wypalone.
+            const due = Math.min(burn.cells.length, Math.ceil(burn.cells.length * Math.min(1, burn.time / burn.duration)));
+            while (burn.done < due && budget > 0) {
+                const cell = burn.cells[burn.done++];
+                if (world.getBlockId(cell.x, cell.y, cell.z) !== grass) continue;
+                if (burnsWithGrass(world.getBlockId(cell.x, cell.y + 1, cell.z))) { world.setBlock(cell.x, cell.y + 1, cell.z, null); budget--; }
+                world.setBlock(cell.x, cell.y, cell.z, BURNT_GROUND);
+                budget--;
+            }
+            if (spreadNow) {
+                if (!burn.near) this.findAround(burn);
+                const dryness = this.dryness(x0 + 2, z0 + 2, weather);
+                // Sąsiednie płaty.
+                if (burn.reach > 0) for (const near of burn.near) {
+                    if (near.done || this.grass.size >= MAX_GRASS) continue;
+                    const chance = grassSpreadChance({ fuel: near.fuel, dryness, dx: near.dx, dz: near.dz, wind: weather.wind });
+                    if (!(chance > 0) || !(this.random() < chance)) continue;
+                    near.done = true;
+                    const result = this.igniteGrass((burn.px + near.dx) * GRASS_PATCH, near.y, (burn.pz + near.dz) * GRASS_PATCH, 'spread', false, burn.reach - 1);
+                    if (result.ok) game.achieve?.('grassSpread', { burning: this.grass.size });
+                }
+                // Drzewa w płacie: zajmują się od trawy pod sobą.
+                const wet = seasonFire(days) * dampness(weather.rain, weather.wetness);
+                for (const trunk of burn.trunks) {
+                    if (trunk.done || this.trees.size >= MAX_BURNING) continue;
+                    if (!(this.random() < TREE_FROM_GRASS * fireTraits(trunk.species).ease * wet)) continue;
+                    trunk.done = true;
+                    if (!this.loaded(trunk.x - SPREAD_AREA, trunk.z - SPREAD_AREA, trunk.x + SPREAD_AREA, trunk.z + SPREAD_AREA)) continue;
+                    const result = this.ignite(trunk.x, trunk.y, trunk.z, 'spread', false, burn.reach - 1);
+                    if (result.ok) game.achieve?.('treeFromGrass', { species: trunk.species });
+                }
+            }
+            if (burn.time >= burn.duration && burn.done >= burn.cells.length) {
+                this.grass.delete(burn.key);
+                this.flames.delete(burn.key);
+                this.burnt.set(burn.key, days + REBURN_DAYS);
+                this.version++;
+                game.achieve?.('grassBurnt', { source: burn.source, cells: burn.cells.length });
+            }
+            else if (spreadNow) { this.showGrassFlames(burn); this.version++; }
+        }
+    }
+
+    // ---------------- Po pożarze ----------------
+
+    // Drzewo żyje dalej: zapamiętuje spalone liście - odrosną wiosną.
+    scar(burn) {
+        if (!burn.lost?.length) return;
+        const groups = new Map();
+        for (let i = 0; i < burn.lost.length; i += 4) {
+            const dx = burn.lost[i] - burn.x, dy = burn.lost[i + 1] - burn.y, dz = burn.lost[i + 2] - burn.z;
+            if (dx < -64 || dx > 63 || dz < -64 || dz > 63 || dy < 0 || dy >= CHUNK_HEIGHT) continue;
+            const id = burn.lost[i + 3];
+            if (!groups.has(id)) groups.set(id, []);
+            groups.get(id).push(packLeaf(dx, dy, dz));
+        }
+        if (groups.size === 0) return;
+        this.scars = this.scars.filter((scar) => !(scar.x === burn.x && scar.y === burn.y && scar.z === burn.z));
+        this.scars.push({ x: burn.x, y: burn.y, z: burn.z, species: burn.species, day: this.game.time?.days ?? 0, leaves: [...groups.entries()] });
+        if (this.scars.length > MAX_SCARS) this.scars.splice(0, this.scars.length - MAX_SCARS);
+        this.settingsVersion++;
+    }
+
+    // Po sośnie, sekwoi i eukaliptusie wzejdą sadzonki.
+    sow(burn) {
+        const count = seedlingsOf(burn.species, this.random);
+        if (count <= 0 || !blockExists(treeParts(burn.species).sapling)) return;
+        const days = this.game.time?.days ?? 0;
+        for (let i = 0; i < count; i++) {
+            this.seedlings.push({ x: burn.x, y: burn.y, z: burn.z, species: burn.species, day: days + SEEDLING_DAYS[0] + this.random() * (SEEDLING_DAYS[1] - SEEDLING_DAYS[0]) });
+        }
+        if (this.seedlings.length > MAX_SEEDLINGS) this.seedlings.splice(0, this.seedlings.length - MAX_SEEDLINGS);
+        this.settingsVersion++;
+    }
+
+    // Liście wracają wiosną, sadzonki wschodzą po kilku dniach (nie zimą).
+    // force - od razu, bez względu na porę roku i czas (/pozar odrosnij).
+    // Zwraca, ile bloków się zmieniło.
+    healStep(days = this.game.time?.days ?? 0, force = false, budget = REGROW_PER_STEP) {
+        const game = this.game, world = game.world;
+        if (game.net?.isClient || (this.scars.length === 0 && this.seedlings.length === 0)) return 0;
+        const season = seasonAt(days).index;
+        let changed = 0;
+        if (season === 0 || force) for (const scar of [...this.scars]) {
+            if (budget <= 0) break;
+            if ((!force && !canRegrow(days, scar.day)) || !this.loaded(scar.x - 13, scar.z - 13, scar.x + 13, scar.z + 13)) continue;
+            // Ścięte albo spalone do końca - nie ma czego zielenić.
+            const base = treeKind(world.getBlockId(scar.x, scar.y, scar.z));
+            let alive = base?.log && base.tree === scar.species;
+            while (alive && budget > 0 && scar.leaves.length > 0) {
+                const [id, cells] = scar.leaves[scar.leaves.length - 1];
+                if (cells.length === 0) { scar.leaves.pop(); continue; }
+                const { dx, dy, dz } = unpackLeaf(cells.pop());
+                const x = scar.x + dx, y = scar.y + dy, z = scar.z + dz;
+                if (y >= CHUNK_HEIGHT || world.getBlockId(x, y, z) !== 0) continue;
+                const kind = treeKind(id);
+                const type = kind && !kind.log && kind.tree === scar.species ? getBlockTypeById(id) : treeParts(scar.species).leaves;
+                if (blockExists(type) && world.setBlock(x, y, z, type)) { budget--; changed++; }
+            }
+            if (!alive || scar.leaves.length === 0 || (scar.leaves.length === 1 && scar.leaves[0][1].length === 0)) {
+                this.scars.splice(this.scars.indexOf(scar), 1);
+                if (alive) game.achieve?.('treeRegrown', { species: scar.species });
+            }
+            this.settingsVersion++;
+        }
+        if (season !== WINTER || force) for (const seed of [...this.seedlings]) {
+            if (seed.day > days && !force) continue;
+            const R = SEEDLING_RADIUS;
+            if (!this.loaded(seed.x - R, seed.z - R, seed.x + R, seed.z + R)) continue;
+            const spot = this.seedSpot(seed);
+            // Bez miejsca próbuje jeszcze przez 10 dób, potem przepada.
+            if (!spot && (force || days - seed.day < 10)) continue;
+            this.seedlings.splice(this.seedlings.indexOf(seed), 1);
+            this.settingsVersion++;
+            if (!spot) continue;
+            const type = treeParts(seed.species).sapling;
+            if (world.setBlock(spot.x, spot.y, spot.z, type) && world.getBlockId(spot.x, spot.y, spot.z) === getBlockId(type)) {
+                changed++;
+                game.achieve?.('fireSeedling', { species: seed.species });
+            }
+        }
+        return changed;
+    }
+
+    // Wszystko odrasta od razu (/pozar odrosnij): liście, sadzonki
+    // i spalona ziemia do `radius` bloków od (x, y, z). Zwraca liczby.
+    regrowNow(x, y, z, radius = 48) {
+        const world = this.game.world, days = this.game.time?.days ?? 0;
+        const scars = this.scars.length, seedlings = this.seedlings.length;
+        const blocks = this.healStep(days, true, 20000);
+        const burnt = getBlockId(BURNT_GROUND), green = getBlockId(BURNT_GROUND_GREEN);
+        let ground = 0;
+        x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+        for (let bx = x - radius; bx <= x + radius; bx++) for (let bz = z - radius; bz <= z + radius; bz++) {
+            if (!this.loaded(bx, bz, bx, bz)) continue;
+            for (let by = Math.max(1, y - 24); by <= Math.min(CHUNK_HEIGHT - 2, y + 24); by++) {
+                const id = world.getBlockId(bx, by, bz);
+                if ((id !== burnt && id !== green) || !world.setBlock(bx, by, bz, GRASS)) continue;
+                ground++;
+                // Jak przy zwykłym zarastaniu: na części świeżej trawy wschodzi kępa.
+                if (this.random() < REGROWTH_SPROUT && world.getBlockId(bx, by + 1, bz) === 0) world.setBlock(bx, by + 1, bz, REGROWTH_PLANTS[Math.floor(this.random() * REGROWTH_PLANTS.length)]);
+            }
+        }
+        return { scars: scars - this.scars.length, seedlings: seedlings - this.seedlings.length, blocks, ground };
+    }
+
+    // Miejsce na sadzonkę przy spalonym drzewie: ziemia, nad nią pusto
+    // (albo popiół czy trawa), 2-5 bloków od pnia. Kilka prób - albo null.
+    seedSpot(seed) {
+        const world = this.game.world;
+        for (let attempt = 0; attempt < 6; attempt++) {
+            const angle = this.random() * Math.PI * 2, distance = 2 + this.random() * (SEEDLING_RADIUS - 2);
+            const x = seed.x + Math.round(Math.cos(angle) * distance), z = seed.z + Math.round(Math.sin(angle) * distance);
+            for (let y = Math.min(CHUNK_HEIGHT - 2, seed.y + 3); y >= Math.max(1, seed.y - 4); y--) {
+                const ground = world.getBlockId(x, y, z);
+                if (ground === 0 || (!isSolidId(ground) && !isLiquidId(ground))) continue;
+                const above = world.getBlockId(x, y + 1, z);
+                const free = above === 0 || above === getBlockId(ASH) || burnsWithGrass(above);
+                if (isSoilId(ground) && free && world.getBlockId(x, y + 2, z) === 0) return { x, y: y + 1, z };
+                break;
+            }
+        }
+        return null;
     }
 
     update(dt, holding = false) {
         this.updateHold(dt, holding);
-        if (this.trees.size === 0) { this.pending = 0; return; }
-        this.pending += Math.max(0, Number.isFinite(dt) ? dt : 0);
+        const passed = Math.max(0, Number.isFinite(dt) ? dt : 0);
+        // Odrastanie: rzadko, i tylko gdy jest co odrastać.
+        if (this.scars.length > 0 || this.seedlings.length > 0) {
+            this.heal += passed;
+            if (this.heal >= HEAL_SECONDS) { this.heal = 0; this.healStep(); }
+        }
+        if (this.burning === 0) { this.pending = 0; return; }
+        this.pending += passed;
         // Najwyżej dwa kroki na klatkę (po zacięciu ogień nie nadrabia hurtem).
         for (let i = 0; i < 2 && this.pending >= FIRE_STEP_SECONDS; i++) {
             this.pending -= FIRE_STEP_SECONDS;
@@ -276,7 +636,7 @@ export class Wildfire {
 
     step(seconds) {
         const game = this.game, world = game.world;
-        if (game.net?.isClient || this.trees.size === 0) return;
+        if (game.net?.isClient || this.burning === 0) return;
         const days = game.time?.days ?? 0;
         let budget = BLOCKS_PER_STEP;
         this.second += seconds;
@@ -297,8 +657,15 @@ export class Wildfire {
                 const due = Math.min(burn.target, Math.ceil(burn.target * Math.min(1, burn.time / burn.duration)));
                 while (burn.removed < due && budget > 0) {
                     const leaf = burn.leaves[burn.removed++];
-                    const kind = treeKind(world.getBlockId(leaf.x, leaf.y, leaf.z));
-                    if (kind && !kind.log && kind.tree === burn.species) { world.clearBlock(leaf.x, leaf.y, leaf.z); budget--; }
+                    const id = world.getBlockId(leaf.x, leaf.y, leaf.z), kind = treeKind(id);
+                    if (kind && !kind.log && kind.tree === burn.species) { world.clearBlock(leaf.x, leaf.y, leaf.z); budget--; burn.lost.push(leaf.x, leaf.y, leaf.z, id); }
+                }
+                // Ogień schodzi na trawę pod drzewem (1.48.0): raz na kilka
+                // sekund próbuje płatu gdzieś pod koroną.
+                if (spreadNow && burn.reach > 0 && this.grass.size < MAX_GRASS && this.random() < 0.25) {
+                    const reach = Math.min(4, burn.radius), angle = this.random() * Math.PI * 2, distance = this.random() * reach;
+                    this.igniteGrass(burn.x + Math.round(Math.cos(angle) * distance), burn.y - 1, burn.z + Math.round(Math.sin(angle) * distance),
+                        'spread', false, burn.reach - 1, GRASS_FROM_TREE / 0.25);
                 }
                 // Ogień przeskakuje na sąsiadów.
                 if (spreadNow && this.trees.size < MAX_BURNING) {
@@ -310,7 +677,7 @@ export class Wildfire {
                         const chance = spreadChance({ species: near.species, dx: near.dx, dz: near.dz, distance: near.distance, crown: burn.radius, ...weather });
                         if (chance > 0 && this.random() < chance) {
                             near.done = true;
-                            const result = this.ignite(near.x, near.y, near.z, 'spread');
+                            const result = this.ignite(near.x, near.y, near.z, 'spread', false, burn.reach);
                             if (result.ok) game.achieve?.('fireSpread', { from: burn.species, to: near.species, burning: this.trees.size });
                             break;
                         }
@@ -349,9 +716,14 @@ export class Wildfire {
                 this.trees.delete(burn.key);
                 this.burnt.set(burn.key, days + REBURN_DAYS);
                 this.version++;
+                // Przeżyło - liście odrosną wiosną; sosna, sekwoja i eukaliptus
+                // zostawiają po sobie siew.
+                if (burn.fate === 'survive') this.scar(burn);
+                this.sow(burn);
                 game.achieve?.('treeBurnt', { species: burn.species, fate: burn.fate, source: burn.source });
             }
         }
+        this.stepGrass(seconds, spreadNow, days);
         // Stare wpisy spalonych.
         if (spreadNow && this.burnt.size > 400) for (const [key, until] of this.burnt) if (until <= days) this.burnt.delete(key);
     }
@@ -408,33 +780,48 @@ export class Wildfire {
         }
     }
 
-    // Starter ognia trzymany na drzewie.
+    // Trawa pod celownikiem: blok trawy albo roślina, która na nim stoi.
+    // Zwraca { x, y, z } bloku trawy albo null.
+    grassAt(block) {
+        const world = this.game.world, grass = getBlockId(GRASS);
+        const id = world.getBlockId(block.x, block.y, block.z);
+        if (id === grass) return grassTop(world, block.x, block.z, block.y, 0) === null ? null : { x: block.x, y: block.y, z: block.z };
+        return burnsWithGrass(id) && world.getBlockId(block.x, block.y - 1, block.z) === grass ? { x: block.x, y: block.y - 1, z: block.z } : null;
+    }
+
+    // Starter ognia trzymany na drzewie albo na trawie.
     updateHold(dt, holding) {
         const game = this.game, hit = game.currentHit, hold = this.hold;
-        const kind = holding && hit?.hit && game.selectedBlock === 'fire_starter' ? treeKind(game.world.getBlockId(hit.block.x, hit.block.y, hit.block.z)) : null;
-        if (!kind) { hold.key = null; hold.time = 0; return; }
+        const aimed = holding && hit?.hit && game.selectedBlock === 'fire_starter';
+        const kind = aimed ? treeKind(game.world.getBlockId(hit.block.x, hit.block.y, hit.block.z)) : null;
+        const turf = aimed && !kind ? this.grassAt(hit.block) : null;
+        if (!kind && !turf) { hold.key = null; hold.time = 0; return; }
         const key = keyOf(hit.block.x, hit.block.y, hit.block.z);
         if (hold.key !== key) { hold.key = key; hold.time = 0; hold.noticeAt = 0; hold.failed = false; }
         if (hold.failed) return;
         // Od razu wiadomo, że się nie da (deszcz, mokro, wyłączone).
         if (hold.time === 0) {
             const weather = this.weather(hit.block.x + 0.5, hit.block.z + 0.5);
-            const problem = this.mode === 'off' ? 'Pożary są w tym świecie wyłączone' : game.net?.isClient ? 'Drzewo może podpalić tylko gospodarz gry'
-                : ignitionProblem(kind.tree, weather.days, weather.rain, weather.wetness);
+            let problem = this.mode === 'off' ? 'Pożary są w tym świecie wyłączone' : game.net?.isClient ? 'Ogień może podłożyć tylko gospodarz gry' : null;
+            if (!problem && kind) problem = ignitionProblem(kind.tree, weather.days, weather.rain, weather.wetness);
+            if (!problem && turf) {
+                const scan = scanGrass(game.world, Math.floor(turf.x / GRASS_PATCH), Math.floor(turf.z / GRASS_PATCH), turf.y);
+                problem = grassProblem(scan.fuel, this.dryness(turf.x + 0.5, turf.z + 0.5, weather), weather.rain);
+            }
             if (problem) { hold.failed = true; game.onNotice?.(problem); return; }
         }
         hold.time += dt;
         if (hold.time < LIGHT_SECONDS) {
             if (hold.time >= hold.noticeAt) {
                 hold.noticeAt = hold.time + 0.5;
-                game.onNotice?.(`Podpalanie pnia ${treeOf(kind.tree)}: ${Math.round(hold.time / LIGHT_SECONDS * 100)}% — trzymaj PPM`);
+                game.onNotice?.(`${kind ? `Podpalanie pnia ${treeOf(kind.tree)}` : 'Podpalanie trawy'}: ${Math.round(hold.time / LIGHT_SECONDS * 100)}% — trzymaj PPM`);
             }
             return;
         }
         hold.failed = true;
-        const result = this.ignite(hit.block.x, hit.block.y, hit.block.z, 'player');
+        const result = kind ? this.ignite(hit.block.x, hit.block.y, hit.block.z, 'player') : this.igniteGrass(turf.x, turf.y, turf.z, 'player');
         if (!result.ok) { if (result.reason) game.onNotice?.(result.reason); return; }
-        game.onNotice?.(result.tree.fate === 'survive' ? 'Drzewo się zajęło - ogień idzie dołem' : 'Drzewo się zajęło!');
+        game.onNotice?.(!kind ? 'Trawa się zajęła!' : result.tree.fate === 'survive' ? 'Drzewo się zajęło - ogień idzie dołem' : 'Drzewo się zajęło!');
         game.sounds?.play('sizzle', { position: { x: hit.block.x + 0.5, y: hit.block.y + 0.5, z: hit.block.z + 0.5 }, pitch: 0.7 });
     }
 
@@ -448,7 +835,7 @@ export class Wildfire {
         return Math.min(25, heat);
     }
 
-    dispose() { this.trees.clear(); this.flames.clear(); }
+    dispose() { this.trees.clear(); this.grass.clear(); this.flames.clear(); }
 
 }
 
@@ -456,6 +843,34 @@ export class Wildfire {
 export function restoreFlames(value) {
     if (!value || ![value.x, value.y, value.z].every(Number.isSafeInteger) || value.y < 0 || value.y >= CHUNK_HEIGHT) return null;
     const number = (v, min, max) => Math.max(min, Math.min(max, Number.isFinite(v) ? v : min));
-    return { x: value.x, y: value.y, z: value.z, radius: number(value.radius, 1, 12), height: number(value.height, 2, 64), left: number(value.left, 0, 120) };
+    return { x: value.x, y: value.y, z: value.z, radius: number(value.radius, 1, 12), height: number(value.height, 1, 64), left: number(value.left, 0, 120) };
+}
+
+// Zapis: drzewa czekające na liście - tylko poprawne wpisy.
+export function restoreScars(saved) {
+    const result = [];
+    for (const scar of Array.isArray(saved) ? saved.slice(-MAX_SCARS) : []) {
+        if (!scar || ![scar.x, scar.y, scar.z].every(Number.isSafeInteger) || scar.y < 0 || scar.y >= CHUNK_HEIGHT) continue;
+        if (typeof scar.species !== 'string' || !Number.isFinite(scar.day) || !Array.isArray(scar.leaves)) continue;
+        const leaves = [];
+        for (const group of scar.leaves) {
+            if (!Array.isArray(group) || !Number.isSafeInteger(group[0]) || group[0] <= 0 || !Array.isArray(group[1])) continue;
+            const cells = group[1].filter((value) => Number.isSafeInteger(value) && value >= 0 && value < (CHUNK_HEIGHT << 14));
+            if (cells.length > 0) leaves.push([group[0], cells]);
+        }
+        if (leaves.length > 0) result.push({ x: scar.x, y: scar.y, z: scar.z, species: scar.species, day: scar.day, leaves });
+    }
+    return result;
+}
+
+// Zapis: miejsca, gdzie wzejdą sadzonki.
+export function restoreSeedlings(saved) {
+    const result = [];
+    for (const seed of Array.isArray(saved) ? saved.slice(-MAX_SEEDLINGS) : []) {
+        if (!seed || ![seed.x, seed.y, seed.z].every(Number.isSafeInteger) || seed.y < 0 || seed.y >= CHUNK_HEIGHT) continue;
+        if (typeof seed.species !== 'string' || !Number.isFinite(seed.day)) continue;
+        result.push({ x: seed.x, y: seed.y, z: seed.z, species: seed.species, day: seed.day });
+    }
+    return result;
 }
 export const flamesSign = (flame) => `${flame.radius}:${flame.height}:${Math.ceil(flame.left / 10)}`;

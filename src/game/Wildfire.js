@@ -44,11 +44,26 @@
 //   - drzewo, które przeżyło (albo które ugasił deszcz), pamięta spalone
 //     liście (scars) i odzyskuje je wiosną,
 //   - po sośnie, sekwoi i eukaliptusie wschodzą sadzonki (seedlings).
-//   Scars i seedlings są w zapisie świata; płonące drzewa i płaty - nie.
+//   Scars i seedlings są w zapisie świata.
+//
+// 1.49.0 - OGIEŃ BEZ GRACZA (uproszczony) i wszystkie rośliny:
+//   - z trawą płonie każda roślina, która na niej stoi (także zioła,
+//     sadzonki i krzaki z owocami),
+//   - ogień, który wyszedł poza wczytany teren (albo którego gracz
+//     zostawił, odchodząc), nie czeka w miejscu: trafia na listę `away`.
+//     Gdy ten teren znów się wczyta, ogień dopala się tam SZYBKO (drzewo
+//     w 3 sekundy, płat trawy w 2) i od razu rozstrzyga, dokąd poszedł
+//     dalej - z szansą taką, jakby płonął cały swój czas. Gracz, który
+//     wraca, zastaje pogorzelisko albo końcówkę pożaru. Blisko gracza
+//     (LIVE_RANGE) ogień z listy płonie zwyczajnie.
+//     Wpisy: { t: 'tree' | 'grass' | 'front', x, y, z, reach, ... };
+//     'front' - spalone drzewo, którego sąsiedzi nie byli wczytani.
+//   - lista `away` jest w zapisie razem z tym, co płonie w chwili zapisu:
+//     po wczytaniu świata pożar trwa dalej.
 // ------------------------------------------------------------
 
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../config.js';
-import { getBlockId, getBlockDefinition, getBlockTypeById, blockExists, isSoilId, isSolidId, isLeavesId, isLiquidId, isPlantId } from '../blocks/BlockRegistry.js';
+import { getBlockId, getBlockTypeById, blockExists, isSoilId, isSolidId, isLeavesId, isLiquidId, isPlantId } from '../blocks/BlockRegistry.js';
 import {
     fireTraits, fateOf, burnSeconds, spreadChance, ignitionProblem, SURVIVOR_LOSS, SPREAD_RADIUS, WIND_REACH,
     RAIN_STOPS, FIRE_MODES, DEFAULT_FIRE_MODE, MAX_BURNING, REBURN_DAYS, CROWN_REACH, seasonFire, dampness,
@@ -83,6 +98,17 @@ export const GRASS_BLOCKS_PER_STEP = 60;
 const GRASS_STEP = 3;
 // Odrastanie i sadzonki: co tyle sekund gry.
 const HEAL_SECONDS = 2;
+// Ogień z listy `away` bliżej gracza niż tyle bloków płonie zwyczajnie,
+// dalej - szybko (gracz i tak go nie ogląda z bliska).
+export const LIVE_RANGE = 48;
+// Szybkie dopalanie: tyle sekund trwa drzewo i płat trawy.
+export const FAST_TREE_SECONDS = 3, FAST_GRASS_SECONDS = 2;
+// Najwyżej tyle wpisów czeka na liście i tyle wraca w jednym kroku.
+export const MAX_AWAY = 400;
+const AWAY_PER_STEP = 6;
+// Szansa przez cały czas palenia z szansy na sekundę (boost - ile razy
+// krócej trwa szybki ogień).
+const boosted = (chance, boost) => boost > 1 ? 1 - (1 - Math.min(1, Math.max(0, chance))) ** boost : chance;
 const WINTER = 3;
 
 const keyOf = (x, y, z) => `${x},${y},${z}`;
@@ -90,18 +116,13 @@ const patchKey = (px, pz) => `g:${px},${pz}`;
 const NEAR = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
-// Czy roślina spłonie razem z trawą: trawy, kwiaty i zioła do ścinania
-// oraz dzikie rośliny bez plonu. Sadzonki, uprawy i krzaki z owocami
-// zostają (to, co gracz posadził, nie idzie z dymem).
-const burnable = new Map();
+// Czy roślina spłonie razem z trawą: od 1.49.0 każda, która stoi na
+// trawie - trawy, kwiaty, zioła z paczek roślin, sadzonki, krzaki
+// z owocami (decyzja Kamila). Do 1.48.0 zostawało to, co daje plon albo
+// rośnie dalej. Pole (rozgrzebana ziemia) dalej się nie pali, więc
+// uprawy na polu są bezpieczne.
 export function burnsWithGrass(id) {
-    let value = burnable.get(id);
-    if (value === undefined) {
-        const definition = id ? getBlockDefinition(getBlockTypeById(id)) : null;
-        value = Boolean(definition) && isPlantId(id) && (definition.cut === true || (!definition.grows && !definition.harvest && definition.part !== 'sapling'));
-        burnable.set(id, value);
-    }
-    return value;
+    return id > 0 && isPlantId(id);
 }
 
 // Wierzch trawy w kolumnie (x, z) blisko wysokości yRef: y bloku trawy,
@@ -200,6 +221,9 @@ export class Wildfire {
         // Drzewa czekające na liście i miejsca, gdzie wzejdą sadzonki (w zapisie).
         this.scars = restoreScars(saved?.scars);
         this.seedlings = restoreSeedlings(saved?.seedlings);
+        // Ogień poza wczytanym terenem (w zapisie; po wczytaniu świata także
+        // to, co płonęło w chwili zapisu).
+        this.away = restoreAway(saved?.away);
         this.version = 0;
         // Wersja tego, co trafia do zapisu (ustawienie, scars, seedlings).
         this.settingsVersion = 0;
@@ -214,8 +238,27 @@ export class Wildfire {
         return {
             mode: this.mode,
             scars: this.scars.map((scar) => ({ x: scar.x, y: scar.y, z: scar.z, species: scar.species, day: scar.day, leaves: scar.leaves.map(([id, cells]) => [id, [...cells]]) })),
-            seedlings: this.seedlings.map((seed) => ({ ...seed }))
+            seedlings: this.seedlings.map((seed) => ({ ...seed })),
+            // To, co płonie teraz, po wczytaniu świata płonie dalej.
+            away: [
+                ...this.away.map((entry) => ({ ...entry })),
+                ...[...this.trees.values()].filter((burn) => !burn.ending).map((burn) => ({ t: 'tree', x: burn.x, y: burn.y, z: burn.z, reach: burn.reach })),
+                ...[...this.grass.values()].map((burn) => ({ t: 'grass', x: burn.px * GRASS_PATCH, y: burn.y - 1, z: burn.pz * GRASS_PATCH, reach: burn.reach }))
+            ].slice(-MAX_AWAY)
         };
+    }
+
+    // Czy (x, z) jest blisko gracza - tam ogień płonie zwyczajnie.
+    nearPlayer(x, z) {
+        const pos = this.game.player?.pos;
+        return !pos || Math.hypot(pos.x - x, pos.z - z) <= LIVE_RANGE;
+    }
+
+    // Ogień idzie tam, gdzie teren nie jest wczytany: wpis na później.
+    sendAway(entry) {
+        this.away.push(entry);
+        if (this.away.length > MAX_AWAY) this.away.splice(0, this.away.length - MAX_AWAY);
+        this.settingsVersion++;
     }
     changed() { this.version++; }
     // Ile wszystkiego płonie (drzewa i płaty trawy).
@@ -278,7 +321,8 @@ export class Wildfire {
     //   source - 'player', 'spread', 'command', później 'lightning'...
     //   reach  - ile płatów trawy ogień może jeszcze przejść od tego drzewa.
     // Zwraca { ok: true, tree } albo { ok: false, reason }.
-    ignite(x, y, z, source = 'player', force = false, reach = GRASS_REACH) {
+    //   fast   - szybkie dopalanie ognia, który płonął bez gracza.
+    ignite(x, y, z, source = 'player', force = false, reach = GRASS_REACH, fast = false) {
         const game = this.game, world = game.world;
         if (game.net?.isClient) return { ok: false, reason: 'Pożarem rządzi gospodarz gry' };
         if (this.mode === 'off' && !force) return { ok: false, reason: 'Pożary są w tym świecie wyłączone' };
@@ -310,7 +354,8 @@ export class Wildfire {
         const burn = {
             key, x: tree.base.x, y: tree.base.y, z: tree.base.z, species: tree.species, fate, width: tree.width,
             logs: tree.logs.map((cell) => ({ x: cell.x, y: cell.y, z: cell.z })), leaves,
-            time: 0, duration: burnSeconds(leaves.length), removed: 0, source,
+            time: 0, duration: fast ? FAST_TREE_SECONDS : burnSeconds(leaves.length), removed: 0, source,
+            boost: fast ? burnSeconds(leaves.length) / FAST_TREE_SECONDS : 1,
             target: Math.round(leaves.length * (fate === 'survive' ? SURVIVOR_LOSS : 1)),
             radius: Math.min(12, radius + 0.5), low, high, neighbours: null, ending: null,
             // Spalone liście (x, y, z, numer bloku - po kolei) i zasięg ognia w trawie.
@@ -319,6 +364,7 @@ export class Wildfire {
         this.trees.set(key, burn);
         this.showFlames(burn);
         this.version++;
+        this.settingsVersion++;
         game.achieve?.('treeIgnited', { species: tree.species, fate, source, burning: this.trees.size });
         return { ok: true, tree: burn };
     }
@@ -349,6 +395,45 @@ export class Wildfire {
             }
         }
         burn.neighbours = [...found.values()].sort((a, b) => a.distance - b.distance).slice(0, NEIGHBOUR_LIMIT);
+        // Część okolicy nie była wczytana - tam drzew nie widać.
+        burn.partial = !this.loaded(burn.x - reach, burn.z - reach, burn.x + reach, burn.z + reach);
+    }
+
+    // Ogień z listy `away` wraca tam, gdzie teren znów jest wczytany:
+    // blisko gracza płonie zwyczajnie, dalej dopala się szybko.
+    resumeAway() {
+        const game = this.game;
+        if (game.net?.isClient || this.away.length === 0) return 0;
+        let done = 0;
+        for (const entry of [...this.away]) {
+            if (done >= AWAY_PER_STEP) break;
+            const R = entry.t === 'grass' ? GRASS_PATCH + 1 : 13 + SPREAD_RADIUS;
+            if (!this.loaded(entry.x - R, entry.z - R, entry.x + R, entry.z + R)) continue;
+            const drop = () => { const index = this.away.indexOf(entry); if (index >= 0) this.away.splice(index, 1); this.settingsVersion++; };
+            const weather = this.weather(entry.x + 0.5, entry.z + 0.5);
+            // W deszczu ogień zgasł, zanim ktokolwiek wrócił.
+            if (weather.rain >= RAIN_STOPS || this.mode === 'off') { drop(); continue; }
+            const fast = !this.nearPlayer(entry.x, entry.z);
+            if (entry.t === 'front') {
+                drop(); done++;
+                const burn = { x: entry.x, y: entry.y, z: entry.z, logs: [], radius: entry.radius ?? 3, low: entry.y, high: entry.high ?? entry.y + 12, neighbours: null };
+                this.findNeighbours(burn);
+                for (const near of burn.neighbours) {
+                    if (this.trees.size >= MAX_BURNING) break;
+                    const chance = boosted(spreadChance({ species: near.species, dx: near.dx, dz: near.dz, distance: near.distance, crown: burn.radius, ...weather }), entry.seconds ?? 30);
+                    if (chance > 0 && this.random() < chance) this.ignite(near.x, near.y, near.z, 'spread', false, entry.reach, fast);
+                }
+                continue;
+            }
+            const result = entry.t === 'tree'
+                ? this.ignite(entry.x, entry.y, entry.z, 'spread', true, entry.reach, fast)
+                : this.igniteGrass(entry.x, entry.y, entry.z, 'spread', false, entry.reach, null, fast);
+            // Limit płonących naraz: wpis czeka na swoją kolej.
+            if (!result.ok && /udźwignie/.test(result.reason ?? '')) continue;
+            drop();
+            if (result.ok) done++;
+        }
+        return done;
     }
 
     // Gasi drzewo: zostaje, jakie jest. Żyje dalej, więc spalone liście
@@ -372,6 +457,7 @@ export class Wildfire {
     putOutAll() {
         for (const burn of [...this.trees.values()]) this.putOut(burn);
         for (const burn of [...this.grass.values()]) this.putOutGrass(burn);
+        if (this.away.length > 0) { this.away.length = 0; this.settingsVersion++; }
     }
 
     // ---------------- Sucha trawa ----------------
@@ -382,7 +468,7 @@ export class Wildfire {
     //   roll  - gdy podane: ogień zajmuje płat tylko z szansą
     //           roll × paliwo × suchość (przeskok z sąsiada albo z drzewa).
     // Zwraca { ok: true, grass } albo { ok: false, reason }.
-    igniteGrass(x, y, z, source = 'player', force = false, reach = GRASS_REACH, roll = null) {
+    igniteGrass(x, y, z, source = 'player', force = false, reach = GRASS_REACH, roll = null, fast = false) {
         const game = this.game, world = game.world;
         if (game.net?.isClient) return { ok: false, reason: 'Pożarem rządzi gospodarz gry' };
         if (this.mode === 'off' && !force) return { ok: false, reason: 'Pożary są w tym świecie wyłączone' };
@@ -403,11 +489,13 @@ export class Wildfire {
         const cells = scan.cells.map((cell) => ({ ...cell, order: this.random() })).sort((a, b) => a.order - b.order);
         const burn = {
             key, px, pz, x: x0 + 1, y: scan.y + 1, z: z0 + 1, cells, plants: scan.plants, fuel: scan.fuel,
-            time: 0, duration: grassBurnSeconds(scan.fuel), done: 0, reach: Math.max(0, reach), source, near: null, trunks: null
+            time: 0, duration: fast ? FAST_GRASS_SECONDS : grassBurnSeconds(scan.fuel), done: 0, reach: Math.max(0, reach), source, near: null, trunks: null,
+            boost: fast ? grassBurnSeconds(scan.fuel) / FAST_GRASS_SECONDS : 1
         };
         this.grass.set(key, burn);
         this.showGrassFlames(burn);
         this.version++;
+        this.settingsVersion++;
         game.achieve?.('grassIgnited', { source, burning: this.grass.size, fuel: scan.fuel });
         return { ok: true, grass: burn };
     }
@@ -422,6 +510,10 @@ export class Wildfire {
         const world = this.game.world;
         burn.near = [];
         for (const [dx, dz] of AROUND) {
+            const nx = (burn.px + dx) * GRASS_PATCH, nz = (burn.pz + dz) * GRASS_PATCH;
+            // Sąsiad poza wczytanym terenem: nie wiadomo, co tam rośnie -
+            // liczymy jak zwykłą łąkę, a prawdę sprawdzi się po wczytaniu.
+            if (!this.loaded(nx - 1, nz - 1, nx + GRASS_PATCH, nz + GRASS_PATCH)) { burn.near.push({ dx, dz, fuel: 0.7, y: burn.y - 1, away: true }); continue; }
             const scan = scanGrass(world, burn.px + dx, burn.pz + dz, burn.y - 1);
             if (scan.fuel > 0) burn.near.push({ dx, dz, fuel: scan.fuel, y: scan.y });
         }
@@ -446,8 +538,13 @@ export class Wildfire {
         let budget = GRASS_BLOCKS_PER_STEP;
         for (const burn of [...this.grass.values()]) {
             const x0 = burn.px * GRASS_PATCH, z0 = burn.pz * GRASS_PATCH;
-            // Daleko, poza wczytanym terenem: ogień czeka na gracza.
-            if (!this.loaded(x0 - 1, z0 - 1, x0 + GRASS_PATCH, z0 + GRASS_PATCH)) continue;
+            // Teren zniknął z pamięci (gracz odszedł): ogień dopali się,
+            // gdy teren wróci.
+            if (!this.loaded(x0 - 1, z0 - 1, x0 + GRASS_PATCH, z0 + GRASS_PATCH)) {
+                this.grass.delete(burn.key); this.flames.delete(burn.key); this.version++;
+                this.sendAway({ t: 'grass', x: x0, y: burn.y - 1, z: z0, reach: burn.reach });
+                continue;
+            }
             const weather = this.weather(x0 + 2, z0 + 2);
             if (weather.rain >= RAIN_STOPS) { this.putOutGrass(burn, true); game.achieve?.('fireRainedOut', { species: null, grass: true }); continue; }
             burn.time += seconds;
@@ -466,20 +563,22 @@ export class Wildfire {
                 // Sąsiednie płaty.
                 if (burn.reach > 0) for (const near of burn.near) {
                     if (near.done || this.grass.size >= MAX_GRASS) continue;
-                    const chance = grassSpreadChance({ fuel: near.fuel, dryness, dx: near.dx, dz: near.dz, wind: weather.wind });
+                    const chance = boosted(grassSpreadChance({ fuel: near.fuel, dryness, dx: near.dx, dz: near.dz, wind: weather.wind }), burn.boost);
                     if (!(chance > 0) || !(this.random() < chance)) continue;
                     near.done = true;
-                    const result = this.igniteGrass((burn.px + near.dx) * GRASS_PATCH, near.y, (burn.pz + near.dz) * GRASS_PATCH, 'spread', false, burn.reach - 1);
+                    const nx = (burn.px + near.dx) * GRASS_PATCH, nz = (burn.pz + near.dz) * GRASS_PATCH;
+                    if (near.away) { this.sendAway({ t: 'grass', x: nx, y: near.y, z: nz, reach: burn.reach - 1 }); continue; }
+                    const result = this.igniteGrass(nx, near.y, nz, 'spread', false, burn.reach - 1, null, burn.boost > 1 && !this.nearPlayer(nx, nz));
                     if (result.ok) game.achieve?.('grassSpread', { burning: this.grass.size });
                 }
                 // Drzewa w płacie: zajmują się od trawy pod sobą.
                 const wet = seasonFire(days) * dampness(weather.rain, weather.wetness);
                 for (const trunk of burn.trunks) {
                     if (trunk.done || this.trees.size >= MAX_BURNING) continue;
-                    if (!(this.random() < TREE_FROM_GRASS * fireTraits(trunk.species).ease * wet)) continue;
+                    if (!(this.random() < boosted(TREE_FROM_GRASS * fireTraits(trunk.species).ease * wet, burn.boost))) continue;
                     trunk.done = true;
-                    if (!this.loaded(trunk.x - SPREAD_AREA, trunk.z - SPREAD_AREA, trunk.x + SPREAD_AREA, trunk.z + SPREAD_AREA)) continue;
-                    const result = this.ignite(trunk.x, trunk.y, trunk.z, 'spread', false, burn.reach - 1);
+                    if (!this.loaded(trunk.x - SPREAD_AREA, trunk.z - SPREAD_AREA, trunk.x + SPREAD_AREA, trunk.z + SPREAD_AREA)) { this.sendAway({ t: 'tree', x: trunk.x, y: trunk.y, z: trunk.z, reach: burn.reach - 1 }); continue; }
+                    const result = this.ignite(trunk.x, trunk.y, trunk.z, 'spread', false, burn.reach - 1, burn.boost > 1 && !this.nearPlayer(trunk.x, trunk.z));
                     if (result.ok) game.achieve?.('treeFromGrass', { species: trunk.species });
                 }
             }
@@ -488,6 +587,7 @@ export class Wildfire {
                 this.flames.delete(burn.key);
                 this.burnt.set(burn.key, days + REBURN_DAYS);
                 this.version++;
+                this.settingsVersion++;
                 game.achieve?.('grassBurnt', { source: burn.source, cells: burn.cells.length });
             }
             else if (spreadNow) { this.showGrassFlames(burn); this.version++; }
@@ -620,9 +720,9 @@ export class Wildfire {
         this.updateHold(dt, holding);
         const passed = Math.max(0, Number.isFinite(dt) ? dt : 0);
         // Odrastanie: rzadko, i tylko gdy jest co odrastać.
-        if (this.scars.length > 0 || this.seedlings.length > 0) {
+        if (this.scars.length > 0 || this.seedlings.length > 0 || this.away.length > 0) {
             this.heal += passed;
-            if (this.heal >= HEAL_SECONDS) { this.heal = 0; this.healStep(); }
+            if (this.heal >= HEAL_SECONDS) { this.heal = 0; this.healStep(); this.resumeAway(); }
         }
         if (this.burning === 0) { this.pending = 0; return; }
         this.pending += passed;
@@ -645,8 +745,13 @@ export class Wildfire {
         const ash = getBlockId(ASH), charred = getBlockId(CHARRED);
 
         for (const burn of [...this.trees.values()]) {
-            // Daleko, poza wczytanym terenem: drzewo czeka na gracza.
-            if (!this.treeLoaded(burn)) continue;
+            // Teren zniknął z pamięci (gracz odszedł): drzewo dopali się,
+            // gdy teren wróci (do 1.48.0 czekało w miejscu).
+            if (!this.treeLoaded(burn)) {
+                this.trees.delete(burn.key); this.flames.delete(burn.key); this.version++;
+                if (!burn.ending) this.sendAway({ t: 'tree', x: burn.x, y: burn.y, z: burn.z, reach: burn.reach });
+                continue;
+            }
             const weather = this.weather(burn.x + 0.5, burn.z + 0.5);
             // Deszcz gasi płonące drzewa.
             if (weather.rain >= RAIN_STOPS && !burn.ending) { this.putOut(burn, true); game.achieve?.('fireRainedOut', { species: burn.species }); continue; }
@@ -662,22 +767,23 @@ export class Wildfire {
                 }
                 // Ogień schodzi na trawę pod drzewem (1.48.0): raz na kilka
                 // sekund próbuje płatu gdzieś pod koroną.
-                if (spreadNow && burn.reach > 0 && this.grass.size < MAX_GRASS && this.random() < 0.25) {
+                if (spreadNow && burn.reach > 0 && this.grass.size < MAX_GRASS && this.random() < boosted(0.25, burn.boost)) {
                     const reach = Math.min(4, burn.radius), angle = this.random() * Math.PI * 2, distance = this.random() * reach;
-                    this.igniteGrass(burn.x + Math.round(Math.cos(angle) * distance), burn.y - 1, burn.z + Math.round(Math.sin(angle) * distance),
-                        'spread', false, burn.reach - 1, GRASS_FROM_TREE / 0.25);
+                    const gx = burn.x + Math.round(Math.cos(angle) * distance), gz = burn.z + Math.round(Math.sin(angle) * distance);
+                    this.igniteGrass(gx, burn.y - 1, gz, 'spread', false, burn.reach - 1, GRASS_FROM_TREE / 0.25, burn.boost > 1 && !this.nearPlayer(gx, gz));
                 }
                 // Ogień przeskakuje na sąsiadów.
                 if (spreadNow && this.trees.size < MAX_BURNING) {
                     if (!burn.neighbours) this.findNeighbours(burn);
                     for (const near of burn.neighbours) {
                         if (near.done) continue;
-                        // (Sąsiad przy granicy wczytanego terenu - jeszcze nie.)
-                        if (!this.loaded(near.x - SPREAD_AREA, near.z - SPREAD_AREA, near.x + SPREAD_AREA, near.z + SPREAD_AREA)) continue;
-                        const chance = spreadChance({ species: near.species, dx: near.dx, dz: near.dz, distance: near.distance, crown: burn.radius, ...weather });
+                        const chance = boosted(spreadChance({ species: near.species, dx: near.dx, dz: near.dz, distance: near.distance, crown: burn.radius, ...weather }), burn.boost);
                         if (chance > 0 && this.random() < chance) {
                             near.done = true;
-                            const result = this.ignite(near.x, near.y, near.z, 'spread', false, burn.reach);
+                            // Sąsiad przy granicy wczytanego terenu zajmie się, gdy
+                            // teren wokół niego się wczyta (całe drzewo naraz).
+                            if (!this.loaded(near.x - SPREAD_AREA, near.z - SPREAD_AREA, near.x + SPREAD_AREA, near.z + SPREAD_AREA)) { this.sendAway({ t: 'tree', x: near.x, y: near.y, z: near.z, reach: burn.reach }); break; }
+                            const result = this.ignite(near.x, near.y, near.z, 'spread', false, burn.reach, burn.boost > 1 && !this.nearPlayer(near.x, near.z));
                             if (result.ok) game.achieve?.('fireSpread', { from: burn.species, to: near.species, burning: this.trees.size });
                             break;
                         }
@@ -716,6 +822,9 @@ export class Wildfire {
                 this.trees.delete(burn.key);
                 this.burnt.set(burn.key, days + REBURN_DAYS);
                 this.version++;
+                this.settingsVersion++;
+                // Sąsiedzi za granicą wczytanego terenu: sprawdzi się ich później.
+                if (burn.partial) this.sendAway({ t: 'front', x: burn.x, y: burn.y, z: burn.z, reach: burn.reach, radius: burn.radius, high: burn.high, seconds: Math.round(burn.duration * burn.boost) });
                 // Przeżyło - liście odrosną wiosną; sosna, sekwoja i eukaliptus
                 // zostawiają po sobie siew.
                 if (burn.fate === 'survive') this.scar(burn);
@@ -836,6 +945,8 @@ export class Wildfire {
     }
 
     dispose() { this.trees.clear(); this.grass.clear(); this.flames.clear(); }
+    // Ile ognia czeka poza wczytanym terenem.
+    get waiting() { return this.away.length; }
 
 }
 
@@ -859,6 +970,20 @@ export function restoreScars(saved) {
             if (cells.length > 0) leaves.push([group[0], cells]);
         }
         if (leaves.length > 0) result.push({ x: scar.x, y: scar.y, z: scar.z, species: scar.species, day: scar.day, leaves });
+    }
+    return result;
+}
+
+// Zapis: ogień poza wczytanym terenem.
+export function restoreAway(saved) {
+    const result = [];
+    for (const entry of Array.isArray(saved) ? saved.slice(-MAX_AWAY) : []) {
+        if (!entry || !['tree', 'grass', 'front'].includes(entry.t)) continue;
+        if (![entry.x, entry.y, entry.z].every(Number.isSafeInteger) || entry.y < 0 || entry.y >= CHUNK_HEIGHT) continue;
+        const number = (value, min, max, fallback) => Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
+        const clean = { t: entry.t, x: entry.x, y: entry.y, z: entry.z, reach: Math.round(number(entry.reach, 0, GRASS_REACH, 0)) };
+        if (entry.t === 'front') Object.assign(clean, { radius: number(entry.radius, 1, 12, 3), high: Math.round(number(entry.high, entry.y, CHUNK_HEIGHT - 1, entry.y + 12)), seconds: Math.round(number(entry.seconds, 1, 60, 30)) });
+        result.push(clean);
     }
     return result;
 }

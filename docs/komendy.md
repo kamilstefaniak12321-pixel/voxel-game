@@ -109,7 +109,7 @@ Współrzędne można podawać względem gracza: `~` (tu, gdzie stoję),
 | `/kolysanie pogoda` | wraca do wiatru z pogody |
 | `/pozar` | pożar (1.43.0, trawa i odrastanie od 1.48.0 - `docs/pozar.md`): ustawienie świata, ile drzew i płatów trawy płonie, co sprzyja ogniowi, suchość trawy tam, gdzie stoisz, ile drzew czeka na liście i ile sadzonek ma wzejść, co stałoby się z drzewem albo trawą pod celownikiem |
 | `/pozar podpal` | zapala drzewo albo trawę pod celownikiem - od razu i bez względu na pogodę |
-| `/pozar zgas` | gasi wszystkie płonące drzewa i trawę |
+| `/pozar zgas` | gasi wszystkie płonące drzewa i trawę, także ogień czekający poza wczytanym terenem (od 1.49.0) |
 | `/pozar odrosnij` | po pożarze wszystko od razu: drzewa odzyskują liście, sadzonki wschodzą, spalona ziemia do 48 bloków od gracza zarasta (od 1.48.0) |
 | `/pozar ustaw <wylaczone\|gracz\|pelne>` | pożary w tym świecie: wyłączone, tylko od gracza albo pełne |
 | `/pozar daj` | starter ognia |

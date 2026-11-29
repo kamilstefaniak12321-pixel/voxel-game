@@ -168,7 +168,7 @@ export const GUIDE = [
             'Deszcz gasi płonące drzewa, a na mokrej ziemi po deszczu ogień ledwo się trzyma. Pas bez drzew go zatrzymuje. Baobab nie zapali się nigdy.',
             'Sucha trawa płonie płatami: rośliny znikają, zostaje czarna spalona ziemia. W gęstej trawie latem ogień idzie sam; zimą, po deszczu i w rzadkiej trawie gaśnie po kilku krokach.',
             'Trawa zapala drzewa, które w niej stoją, a płonące drzewo - trawę pod sobą. Ogień w trawie zatrzymują woda, piasek, skała, goła ziemia i ściółka w lesie.',
-            'Budowle nie płoną - ogień bierze tylko żywe drzewa i dziką trawę. Sadzonki, uprawy, zioła i krzaki z owocami zostają.',
+            'Budowle nie płoną - ogień bierze żywe drzewa i trawę ze wszystkim, co na niej rośnie: zioła, sadzonki, krzaki. Uprawy na polu są bezpieczne. Ogień pali się też z dala od gracza.',
             'Zwęglony pień jest kruchy: wyłamany daje węgiel drzewny (czarny barwnik). Popiół z ziemi nawozi jak kompost.',
             'Spalona ziemia po kilku dniach zarasta trawą (wiosną szybciej, zimą wcale) i jest żyzna jak czarnoziem.',
             'Drzewo, które przeżyło pożar, wiosną odzyskuje liście. Przy spalonej sośnie, sekwoi i eukaliptusie wschodzą sadzonki.'

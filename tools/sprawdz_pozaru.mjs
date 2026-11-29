@@ -348,9 +348,12 @@ const events = (game, name) => game.events.filter(([event]) => event === name).m
     check(fire.trees.size === 1 && [...fire.trees.values()][0].x < 100, 'Gaśnie tylko drzewo w deszczu');
 }
 
-// 1.43.1: drzewo poza wczytanym terenem czeka, nie płonie "na niby".
+// 1.43.1: drzewo poza wczytanym terenem nie płonie "na niby".
+// 1.49.0: nie czeka też w miejscu - trafia na listę `away` i dopala się
+// szybko, gdy teren wróci (tools/sprawdz_pozaru_trawy.mjs).
 {
     const game = makeGame(), { fire, world } = game;
+    game.player = { pos: { x: 500, y: BASE, z: 0 } };
     plant(world, 'birch', 0, 0);
     const before = census(world, 'birch');
     const result = fire.ignite(0, BASE + 1, 0);
@@ -360,27 +363,32 @@ const events = (game, name) => game.events.filter(([event]) => event === name).m
     // Gracz odchodzi daleko - chunki z drzewem znikają z pamięci.
     world.getChunk = () => null;
     run(fire, result.tree.duration + 20);
-    equal([fire.trees.size, result.tree.time], [1, 4], 'Poza wczytanym terenem drzewo czeka');
+    equal([fire.trees.size, fire.flames.size, fire.away.length, fire.away[0].t], [0, 0, 1, 'tree'], 'Poza wczytanym terenem drzewo schodzi z listy płonących na listę czekających');
     equal(census(world, 'birch'), early, 'Bloki nietknięte');
     equal(events(game, 'treeBurnt').length, 0, 'Nie trafia na listę spalonych');
-    // Gracz wraca.
+    equal(fire.resumeAway(), 0, 'Póki terenu nie ma, nic się nie dzieje');
+    // Teren wraca (gracz dalej niż 48 bloków): drzewo dopala się szybko.
     world.getChunk = () => ({});
-    run(fire, result.tree.duration + 20);
+    equal([fire.resumeAway(), fire.trees.size, fire.away.length], [1, 1, 0], 'Teren wczytany - ogień wraca');
+    check([...fire.trees.values()][0].duration === W.FAST_TREE_SECONDS, 'Daleko od gracza dopala się szybko');
+    run(fire, W.FAST_TREE_SECONDS + 6);
     const after = census(world, 'birch');
-    equal([fire.trees.size, after.logs, after.leaves], [0, 0, 0], 'Po powrocie dopala się naprawdę');
+    equal([fire.trees.size, after.logs, after.leaves], [0, 0, 0], 'Po chwili drzewa nie ma');
     check(after.ash > 0 && before.logs > 0, 'Zostaje popiół');
-    // Sąsiad przy granicy wczytanego terenu jeszcze się nie zajmuje
-    // (los zawsze sprzyja ogniowi - bez tej granicy zająłby się od razu).
-    plant(world, 'spruce', 40, 0, 3);
-    plant(world, 'spruce', 46, 0, 4);
+    // Sąsiad przy granicy wczytanego terenu zajmuje się dopiero, gdy teren
+    // wokół niego się wczyta (los zawsze sprzyja ogniowi).
+    plant(world, 'spruce', 30, 0, 3);
+    plant(world, 'spruce', 38, 0, 4);
     fire.random = () => 0;
-    fire.ignite(40, BASE + 1, 0, 'command', true);
+    fire.ignite(30, BASE + 1, 0, 'command', true);
     world.getChunk = (cx) => (cx >= 3 ? null : {});
     run(fire, 3);
-    check(fire.trees.size === 1 && !events(game, 'treeIgnited').some((data) => data.source === 'spread'), 'Sąsiad za granicą wczytanego terenu czeka');
+    const spruces = () => events(game, 'treeIgnited').filter((data) => data.source === 'spread' && data.species === 'spruce').length;
+    check(fire.trees.size === 1 && spruces() === 0, 'Sąsiad za granicą wczytanego terenu jeszcze nie płonie');
+    check(fire.away.some((entry) => entry.t === 'tree' && entry.x === 38), 'Ale ogień już na niego przeskoczył - czeka na teren');
     world.getChunk = () => ({});
-    run(fire, 3);
-    check(events(game, 'treeIgnited').some((data) => data.source === 'spread'), 'Teren wczytany - ogień przeskakuje');
+    fire.resumeAway();
+    check(spruces() === 1, 'Teren wczytany - sąsiad płonie');
 }
 
 // Limit płonących drzew, ustawienie świata, gość.
@@ -390,13 +398,13 @@ const events = (game, name) => game.events.filter(([event]) => event === name).m
     let lit = 0;
     for (let i = 0; i < F.MAX_BURNING + 2; i++) if (fire.ignite(i * 30, BASE + 1, 500).ok) lit++;
     equal([lit, fire.trees.size], [F.MAX_BURNING, F.MAX_BURNING], 'Najwyżej tyle drzew naraz');
-    check(fire.setMode('off') && fire.trees.size === 0 && fire.flames.size === 0 && fire.settingsVersion === 1, 'Wyłączenie gasi wszystko');
+    check(fire.setMode('off') && fire.trees.size === 0 && fire.flames.size === 0 && fire.settingsVersion > 0, 'Wyłączenie gasi wszystko');
     plant(world, 'birch', 0, 0);
     check(!fire.ignite(0, BASE + 1, 0).ok && fire.ignite(0, BASE + 1, 0).reason.includes('wyłączone'), 'Wyłączone: nic nie płonie');
     check(fire.ignite(0, BASE + 1, 0, 'command', true).ok, 'Komenda podpala mimo ustawienia');
     fire.putOutAll();
     check(!fire.setMode('off') && !fire.setMode('bzdura') && fire.setMode('full') && fire.mode === 'full', 'Zmiana ustawienia');
-    equal(fire.getState(), { mode: 'full', scars: [], seedlings: [] }, 'Zapis: ustawienie (i od 1.48.0 to, co odrasta - tu nic)');
+    equal(fire.getState(), { mode: 'full', scars: [], seedlings: [], away: [] }, 'Zapis: ustawienie (i od 1.48.0 to, co odrasta, od 1.49.0 to, co płonie - tu nic)');
     equal([new W.Wildfire(game, { mode: 'full' }).mode, new W.Wildfire(game, { mode: 'x' }).mode, new W.Wildfire(game, null).mode, new W.Wildfire(game, { mode: 'toString' }).mode],
         ['full', 'player', 'player', 'player'], 'Odczyt ustawienia');
     const guest = makeGame();

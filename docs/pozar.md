@@ -1,7 +1,8 @@
-# Pożar (1.43.0, 1.48.0)
+# Pożar (1.43.0, 1.48.0, 1.49.0)
 
 Część E projektu drewna ([drewno.md](drewno.md), rozdział 7).
-**1.43.0: płonące drzewa. 1.48.0: sucha trawa i odrastanie po pożarze.**
+**1.43.0: płonące drzewa. 1.48.0: sucha trawa i odrastanie po pożarze.
+1.49.0: płonie każda roślina na trawie, a ogień pali się też bez gracza.**
 Ogień z natury (piorun, iskry z ogniska, meteoryt) - w następnej wersji.
 
 ![Pożar](pozar-1430.jpg)
@@ -54,10 +55,11 @@ a potem zostaje po nim **spalona ziemia**.
 
 ![Płonąca łąka i pogorzelisko po półtorej minuty](pozar-trawa-1480.jpg)
 
-- **Co płonie**: bloki trawy i to, co na nich rośnie dziko - trawy,
-  paprocie, kwiaty, wrzos, trzcina, suche gałęzie. **Zostają** sadzonki
-  drzew, uprawy, zioła i krzaki z owocami - to, co ma plon albo rośnie
-  dalej. Pole (rozgrzebana ziemia) się nie pali.
+- **Co płonie**: bloki trawy i **każda roślina, która na nich stoi**
+  (od 1.49.0, decyzja Kamila): trawy, paprocie, kwiaty, zioła z paczek
+  roślin, sadzonki drzew, krzaki z owocami, suche gałęzie. W 1.48.0
+  zostawało to, co daje plon albo rośnie dalej. Pole (rozgrzebana
+  ziemia) się nie pali - uprawy na polu są bezpieczne.
 - **Paliwo** płatu: ile z 16 pól to trawa i ile stoi na niej roślin (6
   i więcej to pełne paliwo). Sama murawa bez roślin pali się słabo.
 - **Suchość trawy** = pora roku (jak przy drzewach: lato ×1,3, zima
@@ -86,12 +88,36 @@ zimą pożar to 1-8 płatów; latem zwykle kilka-kilkanaście, ale co któryś
 raz ogień rozlewa się po całej gęstej trawie w zasięgu (ok. 300 płatów,
 ok. 5000 bloków, półtorej minuty).
 
+## Ogień bez gracza (1.49.0)
+
+Do 1.48.0 ogień, od którego gracz odszedł, **czekał w miejscu**, aż gracz
+wróci. Teraz pali się dalej - w uproszczony sposób:
+
+- Gra trzyma w pamięci tylko teren wokół gracza. Gdy płonące drzewo albo
+  płat trawy z niego wypada - albo gdy ogień przeskakuje na sąsiada,
+  którego teren nie jest wczytany - trafia na **listę ognia poza
+  terenem** (`away`, najwyżej 400 wpisów).
+- Gdy ten teren znów się wczyta (gracz wraca albo przechodzi obok), ogień
+  z listy **dopala się szybko**: drzewo w 3 sekundy, płat trawy w 2.
+  Dokąd poszedł dalej, rozstrzyga się od razu, z taką szansą, jakby płonął
+  cały swój zwykły czas. Kolejne drzewa i płaty też dopalają się szybko,
+  więc pożar w kilka-kilkanaście sekund dochodzi tam, dokąd doszedłby
+  sam. Gracz zastaje pogorzelisko albo końcówkę pożaru.
+- Bliżej niż 48 bloków od gracza ogień z listy płonie **zwyczajnie** -
+  nic nie znika mu sprzed oczu.
+- Jeśli w chwili powrotu pada tam deszcz, ogień z listy gaśnie.
+- Zasięg ognia w trawie (64 bloki od zapłonu) liczy się dalej.
+- **Lista jest w zapisie świata razem z tym, co płonie w chwili zapisu**:
+  po wyjściu z gry w trakcie pożaru i powrocie ogień płonie dalej.
+- `/pozar` pokazuje, ile ognia czeka poza terenem; `/pozar zgas` gasi
+  także ten.
+
 ## Bezpieczniki
 
 - **Budowle nie płoną.** Ogień bierze tylko żywe drzewa (pień z koroną,
-  stojący na ziemi - to samo rozpoznanie, co przy ścinaniu) i dziką
-  trawę. Ściana z pni, deski, płoty, leżące pnie, skrzynie, pola,
-  sadzonki i uprawy - nic z tego.
+  stojący na ziemi - to samo rozpoznanie, co przy ścinaniu) i trawę
+  z tym, co na niej rośnie. Ściana z pni, deski, płoty, leżące pnie,
+  skrzynie, pola i uprawy na polach - nic z tego.
 - **Ustawienie świata**: `/pozar ustaw wylaczone | gracz | pelne`.
   Nowy świat ma „tylko od gracza". „Pełne" doda pożary z natury, gdy te
   wejdą do gry - na razie działa tak samo.
@@ -185,10 +211,21 @@ celownikiem; `/pozar podpal`, `/pozar zgas`, `/pozar odrosnij`,
   w starych światach klasycznych jest wszędzie taki sam (0,6).
 - **Sawanna pali się słabiej niż gęsta łąka**: jest suchsza, ale trawa
   rośnie tam rzadziej, a liczy się jedno i drugie.
-- **Zioła z paczek roślin zostają na pogorzelisku** (nie płoną, bo dają
-  plon) - na czarnej ziemi stoją nietknięte kwiaty.
+- **Wszystko, co rośnie na trawie, płonie** - także sadzonki i krzaki
+  posadzone przez gracza na bloku trawy. Bezpieczne jest pole i to, co
+  stoi na ziemi innej niż trawa. Krzewy jagodowe z pniem i liśćmi (te
+  duże) nie są roślinami na trawie - zostają.
 - **Zarośnięta łąka jest rzadsza niż przed pożarem**: kępa wschodzi na 4
-  z 10 bloków, kwiaty nie wracają same.
+  z 10 bloków; kwiaty i zioła nie wracają same.
+- **Ogień bez gracza to uproszczenie**: poza wczytanym terenem czas dla
+  ognia stoi, a wynik powstaje dopiero, gdy teren się wczyta - według
+  pogody z tej chwili, nie z chwili pożaru. Spalona ziemia zaczyna
+  zarastać dopiero wtedy. Jeśli gracz nigdy tam nie wróci, wpis czeka
+  (najstarsze przepadają powyżej 400).
+- W grze ze znajomymi „blisko gracza" liczy się od gospodarza - gość
+  stojący przy ogniu z listy zobaczy szybkie dopalanie.
+- Drzewo odesłane na listę w połowie pożaru po powrocie płonie od nowa
+  (liście spalone wcześniej już nie odrosną wiosną).
 - **Daleki teren nie wie o pożarze**: wypalona plama z daleka (poza
   wczytanymi chunkami) wygląda jak zwykła trawa.
 - **Liście odrastają tylko, gdy gracz jest w pobliżu wiosną** (teren musi
@@ -199,10 +236,6 @@ celownikiem; `/pozar podpal`, `/pozar zgas`, `/pozar odrosnij`,
   ziemi ani sąsiednich drzew. Nocą pożar widać, lecz otoczenie zostaje
   ciemne.
 - **Brak dźwięku ognia** (jest tylko syk przy zapłonie i gaszeniu).
-- **Płonący ogień nie jest w zapisie**: po wyjściu ze świata w trakcie
-  pożaru drzewa i trawa zostają takie, jakie były (np. drzewo w połowie
-  bez liści - takie liście już nie odrosną), a ogień jest zgaszony.
-  Zapisuje się ustawienie i to, co ma odrosnąć.
 - **Ustawienia świata nie ma w menu** tworzenia świata - tylko komenda.
 - **Biom się nie liczy wprost**: „las deszczowy", „sawanna latem" to na
   razie tylko gatunki drzew, pora roku i mokra ziemia. Od 1.43.1
@@ -210,11 +243,9 @@ celownikiem; `/pozar podpal`, `/pozar zgas`, `/pozar odrosnij`,
   gdzie stał gracz: deszcz nad graczem gasił wszystkie pożary naraz).
   Mokra ziemia pochodzi z mapy pogody o oczkach 128 bloków, więc jest
   zgrubna. Udział śniegu w opadzie liczy się jak przy graczu.
-- **Daleko od gracza ogień czeka** (od 1.43.1): drzewo, którego teren nie
-  jest wczytany, nie płonie dalej, nie przeskakuje i nie gaśnie, aż
-  gracz wróci; sąsiad przy granicy wczytanego terenu (12 bloków) się
-  nie zajmuje. Do 1.43.0 ogień płonął tam „na niby" i drzewo zostawało
-  nietknięte. Płomienie takiego drzewa wiszą w miejscu bez zmian.
+- Do 1.43.0 ogień poza wczytanym terenem płonął „na niby" (drzewo
+  zostawało nietknięte), od 1.43.1 do 1.48.0 czekał w miejscu; od 1.49.0
+  - rozdział „Ogień bez gracza".
 - **Zwęglonego pnia nie ścina się jak drzewa** - wyłamuje się go kłoda
   po kłodzie. Wysoki kikut zostaje w powietrzu, jeśli wyłamać dół.
 - **Zwęglone gałęzie**: cały szkielet drzewa (także konary) zostaje

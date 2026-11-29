@@ -11,6 +11,40 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.49.0 - Pożar: każda roślina i ogień bez gracza
+
+PR #203. Dwie zmiany na prośbę Kamila po 1.48.0 (`docs/pozar.md`).
+
+### Dla gracza
+- **Z trawą płonie każda roślina, która na niej stoi** - także zioła
+  z paczek roślin, sadzonki drzew i krzaki z owocami. W 1.48.0 zostawało
+  to, co daje plon albo rośnie dalej. Uprawy na polu (rozgrzebanej ziemi)
+  są dalej bezpieczne.
+- **Ogień pali się też bez gracza.** Do 1.48.0 pożar, od którego gracz
+  odszedł, czekał w miejscu. Teraz, gdy teren się znów wczyta, ogień
+  dopala się tam w kilka sekund i od razu idzie tam, dokąd doszedłby sam
+  - gracz zastaje pogorzelisko albo końcówkę pożaru. Bliżej niż 48 bloków
+  od gracza płonie zwyczajnie.
+- **Pożar jest w zapisie**: po wyjściu z gry w trakcie pożaru i powrocie
+  ogień płonie dalej.
+- `/pozar` pokazuje, ile ognia czeka poza wczytanym terenem; `/pozar
+  zgas` gasi także ten.
+
+### Pod spodem
+- `game/Wildfire.js`: lista `away` (drzewo, płat trawy, front spalonego
+  drzewa), `sendAway`, `resumeAway`, szybkie dopalanie (`boost`),
+  `LIVE_RANGE`; `burnsWithGrass` - każda roślina.
+- Testy: `tools/sprawdz_pozaru_trawy.mjs`, `tools/sprawdz_pozaru.mjs`.
+
+### Luki
+- To uproszczenie: poza wczytanym terenem czas dla ognia stoi, a wynik
+  powstaje, gdy teren się wczyta - według pogody z tej chwili. Jeśli
+  gracz tam nie wróci, wpis czeka (najwyżej 400).
+- Płoną też sadzonki i krzaki posadzone przez gracza na bloku trawy.
+- W grze ze znajomymi „blisko gracza" liczy się od gospodarza.
+- Sprawdzone w testach i w grze w Chrome bez karty graficznej; nie na
+  telefonie i nie w grze dwóch osób.
+
 ## 1.48.0 - Pożar: sucha trawa i odrastanie
 
 PR #202. Część E2a projektu drewna (`docs/drewno.md`, `docs/pozar.md`).

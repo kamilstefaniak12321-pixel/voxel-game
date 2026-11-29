@@ -124,7 +124,7 @@ check(F.MAX_BURNING >= 20 && F.MAX_BURNING <= 60 && F.DEFAULT_FIRE_MODE === 'pla
     const { gridResult } = await import('../src/crafting/Crafting.js');
     const result = gridResult([{ type: 'charcoal', count: 1 }, null, null, null]);
     equal([result?.type, result?.count], ['dye_black', 2], 'Węgiel: czarny barwnik');
-    check(read('docs/numery-blokow.md').includes('16303-16304'), 'Numery zapisane w docs/numery-blokow.md');
+    check(read('docs/numery-blokow.md').includes('zwęglony pień 16303, popiół 16304'), 'Numery zapisane w docs/numery-blokow.md');
     const manifest = JSON.parse(read('assets/textures/atlas.json'));
     const tiles = manifest.tiles ?? manifest;
     for (const tile of ['charred_log_side', 'charred_log_top', 'ash_layer', 'charcoal', 'ash']) check(tiles[tile], `Tekstura ${tile}`);
@@ -396,7 +396,7 @@ const events = (game, name) => game.events.filter(([event]) => event === name).m
     check(fire.ignite(0, BASE + 1, 0, 'command', true).ok, 'Komenda podpala mimo ustawienia');
     fire.putOutAll();
     check(!fire.setMode('off') && !fire.setMode('bzdura') && fire.setMode('full') && fire.mode === 'full', 'Zmiana ustawienia');
-    equal(fire.getState(), { mode: 'full' }, 'Zapis: samo ustawienie');
+    equal(fire.getState(), { mode: 'full', scars: [], seedlings: [] }, 'Zapis: ustawienie (i od 1.48.0 to, co odrasta - tu nic)');
     equal([new W.Wildfire(game, { mode: 'full' }).mode, new W.Wildfire(game, { mode: 'x' }).mode, new W.Wildfire(game, null).mode, new W.Wildfire(game, { mode: 'toString' }).mode],
         ['full', 'player', 'player', 'player'], 'Odczyt ustawienia');
     const guest = makeGame();
@@ -476,7 +476,7 @@ const events = (game, name) => game.events.filter(([event]) => event === name).m
     const flame = [...game.fire.flames.values()][0];
     equal(W.restoreFlames(JSON.parse(JSON.stringify(flame))), flame, 'Płomienie przechodzą przez sieć');
     equal([W.restoreFlames(null), W.restoreFlames({ x: 1.5, y: 2, z: 3 }), W.restoreFlames({ x: 1, y: -2, z: 3 })], [null, null, null], 'Śmieci odpadają');
-    equal(W.restoreFlames({ x: 1, y: 2, z: 3, radius: 999, height: NaN, left: -5 }), { x: 1, y: 2, z: 3, radius: 12, height: 2, left: 0 }, 'Wartości przycięte');
+    equal(W.restoreFlames({ x: 1, y: 2, z: 3, radius: 999, height: NaN, left: -5 }), { x: 1, y: 2, z: 3, radius: 12, height: 1, left: 0 }, 'Wartości przycięte');
     const version = game.fire.version; systems.wildfire.changed();
     equal(game.fire.version, version + 1, 'Zmiana z sieci podbija wersję');
 }

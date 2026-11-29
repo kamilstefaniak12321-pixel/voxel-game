@@ -2,7 +2,7 @@
 
 > Ta strona jest generowana z kodu gry (`python tools/wiki.py`) - nie zmieniaj jej ręcznie, zmiany przepadną przy następnym generowaniu.
 
-Wersja gry **1.47.0** - 169 osiągnięć. Księga osiągnięć: klawisz **L**. Uwaga, spoilery: sekretne osiągnięcia są tu opisane (w grze widać tylko „???”).
+Wersja gry **1.48.0** - 173 osiągnięć. Księga osiągnięć: klawisz **L**. Uwaga, spoilery: sekretne osiągnięcia są tu opisane (w grze widać tylko „???”).
 
 
 ## Zwykłe (10 pkt)
@@ -89,6 +89,7 @@ Wersja gry **1.47.0** - 169 osiągnięć. Księga osiągnięć: klawisz **L**. U
 | <img src="ikony/fire_starter.png" width="32" height="32" alt=""> | **Nie baw się zapałkami** *(sekret)* | Podpal drzewo starterem ognia. | „Mama mówiła. Las też by powiedział, gdyby umiał.” |
 | <img src="ikony/charcoal.png" width="32" height="32" alt=""> | **Czarne złoto** | Wyłam węgiel drzewny ze zwęglonego pnia. | „Brudzi ręce, ale przyda się nie raz.” |
 | <img src="ikony/ash.png" width="32" height="32" alt=""> | **Z popiołów** | Użyźnij ziemię popiołem po spalonym drzewie. | „Las oddaje, co wziął ogień. Trochę to trwa.” |
+| <img src="ikony/tall_grass.png" width="32" height="32" alt=""> | **Wypalanie traw** *(sekret)* | Podpal suchą trawę starterem ognia. | „Dziadek tak robił co wiosnę. Dziadek nie miał racji.” |
 | <img src="ikony/pitch_glue.png" width="32" height="32" alt=""> | **Na słowo honoru** | Napraw zużytą siekierę smołą klejącą. | „Trzyma. Nie pytaj jak długo.” |
 | <img src="ikony/tea_willow.png" width="32" height="32" alt=""> | **Apteka nad rzeką** | Wypij napar z kory wierzbowej. | „Gorzkie jak lekarstwo. Bo to jest lekarstwo.” |
 | <img src="ikony/stick.png" width="32" height="32" alt=""> | **Do ostatniego ciosu** | Zużyj siekierę tak, żeby pękła w ręce. | „Został patyk. Połowa nowej siekiery.” |
@@ -133,6 +134,9 @@ Wersja gry **1.47.0** - 169 osiągnięć. Księga osiągnięć: klawisz **L**. U
 | <img src="ikony/palm_sap.png" width="32" height="32" alt=""> | **Piwniczka lasu** | Wypij sok brzozowy, klonowy, palmowy i wodę z baobabu. | „Cztery drzewa, cztery smaki, jeden kubek.” |
 | <img src="ikony/charcoal.png" width="32" height="32" alt=""> | **To się wymknęło spod kontroli** *(sekret)* | Niech ogień sam przeskoczy z drzewa na drzewo, aż zapłonie pięć naraz. | „Jedno drzewo to eksperyment. Pięć to już pożar.” |
 | <img src="ikony/ash.png" width="32" height="32" alt=""> | **Niebo posprzątało** | Bądź przy tym, jak deszcz gasi płonące drzewo. | „Najtańsza straż pożarna na świecie.” |
+| <img src="ikony/fire_starter.png" width="32" height="32" alt=""> | **Jak po sznurku** *(sekret)* | Niech ogień sam idzie po trawie, aż zapłonie dziesięć płatów naraz. | „Trawa nie pyta, dokąd wieje wiatr. Ona to wie.” |
+| <img src="ikony/oak_sapling.png" width="32" height="32" alt=""> | **Zielone znowu** | Doczekaj wiosny przy drzewie, które przeżyło pożar: odzyska spalone liście. | „Gruba kora, krótka pamięć. Drzewo już nie pamięta, kto trzymał starter.” |
+| <img src="ikony/pine_sapling.png" width="32" height="32" alt=""> | **Las po lesie** | Bądź przy tym, jak na pogorzelisku wschodzi sadzonka sosny, sekwoi albo eukaliptusa. | „Szyszki otwierają się w ogniu. Niektórzy czekają na pożar całe życie.” |
 | <img src="ikony/latex.png" width="32" height="32" alt=""> | **Jak z gęsi woda** | Wetrzyj lateks w ubranie na stole krawieckim. | „Pachnie dziwnie. Za to rzeka przestała być problemem.” |
 | <img src="ikony/dragon_blood.png" width="32" height="32" alt=""> | **Krew smoka** | Zbierz smoczą krew z nacięcia w pniu draceny. | „Smok nie ucierpiał. To tylko drzewo z dobrym marketingiem.” |
 | <img src="ikony/axe_granite.png" width="32" height="32" alt=""> | **Twarda sztuka** | Zetnij drzewo o najtwardszym drewnie: akację, namorzyn albo oliwkę. Bierze je tylko siekiera z bazaltu albo granitu. | „Kamienna tylko by się wyszczerbiła.” |

@@ -3,7 +3,12 @@
 Rysowane tutaj (16 x 16):
   - charred_log_side, charred_log_top - zwęglony pień: spękany węgiel,
   - ash_layer  - płaska warstwa popiołu na ziemi (z przezroczystością),
-  - charcoal, ash - ikony przedmiotów.
+  - charcoal, ash - ikony przedmiotów,
+  - burnt_ground_top, burnt_ground_side (1.48.0) - spalona ziemia:
+    wierzch to zwęglona darń z popiołem, bok to ziemia gry z czarnym
+    rantem tam, gdzie blok trawy ma zielony,
+  - burnt_ground_green_top (1.48.0) - ta sama ziemia, gdy zarasta:
+    między zwęgloną darnią pierwsze zielone źdźbła.
 
 Kafelki trafiają do arkusza w wolne miejsca atlasu
 (tools/niskie_tekstury.py).
@@ -18,6 +23,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from niskie_tekstury import install  # noqa: E402
+from atlasy import ROOT, MANIFEST  # noqa: E402
 
 COAL = [(22, 20, 21), (30, 28, 29), (40, 37, 38), (52, 49, 50)]
 CRACK = (10, 9, 10)
@@ -79,6 +85,66 @@ def ash_layer():
     return image
 
 
+SCORCH = [(26, 22, 20), (36, 30, 26), (48, 39, 32), (62, 50, 40)]
+
+
+def game_tile(name):
+    """Kafelek gry (16 x 16) z arkusza - do tekstur, które mają do niego pasować."""
+    import json
+    data = json.loads(MANIFEST.read_text(encoding='utf-8'))
+    region = data['regions'][name]
+    with Image.open(ROOT / 'assets/textures' / data['sheets'][region['sheet']]['file']) as sheet:
+        return sheet.convert('RGBA').crop((region['x'], region['y'], region['x'] + 16, region['y'] + 16))
+
+
+def burnt_ground_top():
+    rng = random.Random(4801)
+    image = Image.new('RGBA', (16, 16))
+    for x in range(16):
+        for y in range(16):
+            tone = rng.choice([0, 0, 1, 1, 1, 2, 2, 3])
+            image.putpixel((x, y), SCORCH[tone] + (255,))
+    # Zwęglone źdźbła: krótkie czarne kreski.
+    for _ in range(14):
+        x, y = rng.randrange(16), rng.randrange(16)
+        for step in range(rng.choice([1, 2, 2, 3])):
+            image.putpixel(((x + step) % 16, y), CRACK + (255,))
+    # Płatki popiołu.
+    for _ in range(11):
+        image.putpixel((rng.randrange(16), rng.randrange(16)), rng.choice(ASHES[:3]) + (255,))
+    return image
+
+
+SHOOTS = [(74, 142, 52), (98, 168, 62), (124, 190, 78)]
+
+
+def burnt_ground_green_top():
+    rng = random.Random(4803)
+    image = burnt_ground_top()
+    # Pierwsze źdźbła: pojedyncze i podwójne zielone piksele.
+    for _ in range(26):
+        x, y = rng.randrange(16), rng.randrange(16)
+        image.putpixel((x, y), rng.choice(SHOOTS) + (255,))
+        if rng.random() < 0.45:
+            image.putpixel((x, (y + 1) % 16), SHOOTS[0] + (255,))
+    return image
+
+
+def burnt_ground_side():
+    rng = random.Random(4802)
+    dirt, grass = game_tile('dirt'), game_tile('grass_side')
+    image = dirt.copy()
+    for x in range(16):
+        for y in range(16):
+            # Tam, gdzie blok trawy ma darń, tu jest zwęglona.
+            if grass.getpixel((x, y)) != dirt.getpixel((x, y)):
+                image.putpixel((x, y), SCORCH[rng.choice([0, 0, 1, 1, 2])] + (255,))
+            elif y < 6 and rng.random() < 0.12:
+                # Sadza osypuje się trochę niżej.
+                image.putpixel((x, y), SCORCH[rng.choice([1, 2])] + (255,))
+    return image
+
+
 def shape(rows, tones):
     image = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
     for y, row in enumerate(rows):
@@ -131,6 +197,9 @@ def textures():
         'charred_log_side': charred_side(),
         'charred_log_top': charred_top(),
         'ash_layer': ash_layer(),
+        'burnt_ground_top': burnt_ground_top(),
+        'burnt_ground_side': burnt_ground_side(),
+        'burnt_ground_green_top': burnt_ground_green_top(),
         'charcoal': shape(CHARCOAL, {'o': (10, 9, 10), 'd': COAL[0], 'm': COAL[2], 'l': COAL[3], 'h': GLINT, 'c': CRACK}),
         'ash': shape(PILE, {'o': (84, 82, 80), 'd': ASHES[4], 'm': ASHES[0], 'l': ASHES[1], 'h': ASHES[3]}),
     }

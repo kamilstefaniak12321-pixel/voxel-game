@@ -17,7 +17,7 @@
     "rosliny": {
       "file": "rosliny.png",
       "width": 256,
-      "height": 784
+      "height": 816
     },
     "przedmioty": {
       "file": "przedmioty.png",
@@ -9969,6 +9969,27 @@
       "y": 768,
       "width": 16,
       "height": 16
+    },
+    "burnt_ground_top": {
+      "sheet": "rosliny",
+      "x": 0,
+      "y": 784,
+      "width": 16,
+      "height": 16
+    },
+    "burnt_ground_side": {
+      "sheet": "rosliny",
+      "x": 16,
+      "y": 784,
+      "width": 16,
+      "height": 16
+    },
+    "burnt_ground_green_top": {
+      "sheet": "rosliny",
+      "x": 0,
+      "y": 800,
+      "width": 16,
+      "height": 16
     }
   },
   "aliases": {
@@ -18109,6 +18130,21 @@
       "x": 23,
       "y": 97,
       "region": "ash"
+    },
+    "burnt_ground_top": {
+      "x": 24,
+      "y": 97,
+      "region": "burnt_ground_top"
+    },
+    "burnt_ground_side": {
+      "x": 25,
+      "y": 97,
+      "region": "burnt_ground_side"
+    },
+    "burnt_ground_green_top": {
+      "x": 26,
+      "y": 97,
+      "region": "burnt_ground_green_top"
     }
   }
 }

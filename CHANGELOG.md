@@ -11,6 +11,45 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.50.0 - Pożar: ogień z natury
+
+PR #204. Etap E2b projektu drewna (`docs/pozar.md`, `docs/drewno.md`).
+
+### Dla gracza
+- **Nowe światy mają pożary pełne** - ogień bierze się także z natury.
+  Przy tworzeniu świata jest przycisk *Pożary*: pełne, tylko od gracza,
+  wyłączone. **Światy założone wcześniej zostają, jak były** („tylko od
+  gracza"); zmienia to `/pozar ustaw pelne`.
+- **Piorun** może zapalić najwyższe drzewo w pobliżu uderzenia albo
+  trawę. W deszczu nic się nie zajmie, więc dzieje się to na skraju
+  burzy - rzadko.
+- **Iskry z ogniska**: w suszę i przy wietrze polano, które strzela
+  iskrami (modrzew najbardziej, świerk i eukaliptus mniej, liściaste
+  wcale), może zapalić trawę albo drzewo 2-6 bloków z wiatrem.
+  **Bezpieczne ognisko** stoi na kamieniu, piasku albo żwirze - albo
+  w kręgu z kamieni (6 z 8 pól wokół). Gra ostrzega, gdy ognisko jest
+  groźne.
+- **Meteoryt** zapala drzewa i trawę do 12 bloków od krateru.
+- Osiągnięcia: *Jak grom z jasnego nieba*, *Gwiazda, która parzy*
+  i jedno sekretne.
+- Komendy: `/pozar piorun [sila]`, `/pozar iskra`, `/pozar meteor`;
+  `/pozar` z ogniskiem pod celownikiem mówi, czy stoi bezpiecznie.
+
+### Technicznie
+- `Wildfire`: `lightning`, `campfireSafe`, `sparkRisk`, `campfireSparks`,
+  `meteor`; liczby w `fireTraits.js` (`sparkChance`, `LIGHTNING_*`,
+  `SPARK_*`, `STONE_RING`, `METEOR_*`, `NEW_WORLD_FIRE_MODE`).
+- `createWorldInfo` zapisuje `wildfire.mode` nowego świata; zapis bez
+  tej wartości czyta się dalej jako „tylko od gracza".
+- Test `tools/sprawdz_pozaru_natury.mjs`.
+
+### Luki
+- Pożar od pioruna jest rzadki (burza i deszcz chodzą razem) - częstość
+  w długiej grze nie zmierzona. Pioruny biją tylko wokół gracza.
+- Krąg z kamieni liczony zgrubnie; iskra to losowanie, nie lot - ściana
+  jej nie zatrzyma. Ogniska w terenie niewczytanym nie sypią iskrami.
+- Nie sprawdzone na telefonie ani w grze ze znajomymi.
+
 ## 1.49.0 - Pożar: każda roślina i ogień bez gracza
 
 PR #203. Dwie zmiany na prośbę Kamila po 1.48.0 (`docs/pozar.md`).

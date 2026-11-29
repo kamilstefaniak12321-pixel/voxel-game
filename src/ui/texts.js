@@ -59,6 +59,14 @@ export const TEXTS = {
         creative: 'Wszystkie bloki bez końca (E - ekwipunek), latanie: dwa razy Spacja.',
         developer: 'Do testowania gry: jak kreatywny, a do tego sceny testowe (pauza - Sceny testowe albo /scena), stała pora dnia jednym kliknięciem i plac testowy.'
     },
+    // Pożary w nowym świecie (1.50.0, docs/pozar.md).
+    fireMode: (name) => `Pożary: ${name}`,
+    fireModes: { full: 'pełne', player: 'tylko od gracza', off: 'wyłączone' },
+    fireModeNotes: {
+        full: 'Ogień bierze się też z natury: od pioruna, iskier z ogniska i meteorytu. Płoną drzewa i trawa, budowle nie. Po pożarze przyroda odrasta.',
+        player: 'Płonie tylko to, co sam podpalisz (i co się od tego zajmie). Piorun, iskry z ogniska i meteoryt niczego nie zapalą.',
+        off: 'Nic nie płonie - drzew ani trawy nie da się podpalić.'
+    },
     createWorld: 'Utwórz świat',
     cancel: 'Anuluj',
     defaultWorldName: (number) => `Świat ${number}`,

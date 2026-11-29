@@ -531,7 +531,7 @@ Każda część to osobna wersja, grywalna sama.
 | E1 | **Pożar: płonące drzewa** - **1.43.0, w grze** | ogień chodzi po drzewach, popiół, zwęglony kikut albo przeżycie, wiatr, deszcz, pora roku, węgiel drzewny ([pozar.md](pozar.md)) |
 | E2a | **Pożar: trawa i odrastanie** - **1.48.0, w grze** | sucha trawa płonie płatami, spalona ziemia zarasta, liście wracają wiosną, sosna, sekwoja i eukaliptus wysiewają się po pożarze ([pozar.md](pozar.md)) |
 | E2a+ | **Pożar bez gracza** - **1.49.0, w grze** | płonie każda roślina na trawie; ogień pali się dalej poza wczytanym terenem i jest w zapisie ([pozar.md](pozar.md)) |
-| E2b | **Pożar: natura** | piorun, iskry z ogniska, meteoryt; ustawienie pożarów przy tworzeniu świata |
+| E2b | **Pożar: natura** - **1.50.0, w grze** | piorun, iskry z ogniska (bezpieczne: kamień, piasek, krąg z kamieni), meteoryt; nowe światy mają pożary pełne, wybór przy tworzeniu świata ([pozar.md](pozar.md)) |
 | F | **Metal meteorytowy** | węgiel drzewny, dymarka, narzędzia z meteorytu, olbrzymy |
 
 A jest najbezpieczniejsza (nie zmienia sposobu gry, od razu daje

@@ -1936,8 +1936,8 @@ export const WORLD_COMMANDS = [
     {
         name: 'pozar',
         aliases: ['ogien', 'plomien'],
-        usage: '/pozar | /pozar podpal | /pozar zgas | /pozar odrosnij | /pozar ustaw <wylaczone|gracz|pelne> | /pozar daj',
-        description: 'Pożar (1.43.0; trawa i odrastanie od 1.48.0; ogień bez gracza od 1.49.0): bez słowa - ustawienie świata, ile drzew i płatów trawy płonie i ile ognia czeka poza wczytanym terenem, co sprzyja ogniowi (pora roku, deszcz, mokra ziemia, wiatr, suchość trawy w tym miejscu), ile drzew czeka na liście i ile sadzonek ma wzejść, i co stałoby się z drzewem albo trawą pod celownikiem; "podpal" - zapala drzewo albo trawę pod celownikiem bez czekania i bez względu na pogodę; "zgas" - gasi wszystko; "odrosnij" - od razu: liście wracają, sadzonki wschodzą, spalona ziemia w pobliżu zarasta; "ustaw" - pożary w tym świecie: wylaczone, gracz (tylko to, co podpali gracz) albo pelne; "daj" - starter ognia.',
+        usage: '/pozar | /pozar podpal | /pozar piorun [sila] | /pozar iskra | /pozar meteor | /pozar zgas | /pozar odrosnij | /pozar ustaw <wylaczone|gracz|pelne> | /pozar daj',
+        description: 'Pożar (1.43.0; trawa i odrastanie od 1.48.0; ogień bez gracza od 1.49.0): bez słowa - ustawienie świata, ile drzew i płatów trawy płonie i ile ognia czeka poza wczytanym terenem, co sprzyja ogniowi (pora roku, deszcz, mokra ziemia, wiatr, suchość trawy w tym miejscu), ile drzew czeka na liście i ile sadzonek ma wzejść, i co stałoby się z drzewem albo trawą pod celownikiem; "podpal" - zapala drzewo albo trawę pod celownikiem bez czekania i bez względu na pogodę; "zgas" - gasi wszystko; "odrosnij" - od razu: liście wracają, sadzonki wschodzą, spalona ziemia w pobliżu zarasta; "piorun" - piorun bije w miejsce pod celownikiem (albo w gracza) i zapala najwyższe drzewo w pobliżu albo trawę, jeśli pogoda pozwala ("sila" - bez względu na pogodę); "iskra" - z ogniska pod celownikiem leci iskra; "meteor" - ogień jak od meteorytu wokół miejsca pod celownikiem; "ustaw" - pożary w tym świecie: wylaczone, gracz (tylko to, co podpali gracz) albo pelne (także piorun, iskry z ogniska i meteoryt); "daj" - starter ognia.',
 
         run(args, { game }) {
 
@@ -1964,7 +1964,36 @@ export const WORLD_COMMANDS = [
                 const mode = modes[simplify(args[1] ?? '')];
                 if (!mode) throw new CommandError('Użycie: /pozar ustaw wylaczone | gracz | pelne');
                 fire.setMode(mode);
-                return `Pożary w tym świecie: ${FIRE_MODES[mode]}.${mode === 'full' ? ' (Pożarów z natury - pioruna, iskier - jeszcze nie ma; na razie działa jak „tylko od gracza".)' : ''}`;
+                return `Pożary w tym świecie: ${FIRE_MODES[mode]}.${mode === 'full' ? ' Ogień bierze się też od pioruna, iskier z ogniska i meteorytu.' : ''}`;
+            }
+            // Ogień z natury na życzenie (1.50.0) - działa przy każdym ustawieniu poza wyłączonym.
+            if (['piorun', 'lightning'].includes(word)) {
+                if (fire.mode === 'off') throw new CommandError('Pożary są w tym świecie wyłączone.');
+                const spot = hit ?? { x: Math.floor(game.player.pos.x), z: Math.floor(game.player.pos.z) };
+                const force = ['sila', 'force', 'na'].includes(simplify(args[1] ?? ''));
+                const mode = fire.mode, random = fire.random;
+                // Bez losu; pogoda decyduje, chyba że "sila".
+                fire.mode = 'full'; fire.random = () => 0;
+                let result;
+                try { result = fire.lightning(spot.x, spot.z, force) ?? { ok: false, reason: 'Teren wokół nie jest wczytany' }; }
+                finally { fire.mode = mode; fire.random = random; }
+                const what = result.target === 'tree' ? 'najwyższe drzewo w pobliżu' : 'trawę';
+                return result.ok ? `Piorun uderzył w ${spot.x}, ${spot.z} i zapalił ${what}.` : `Piorun uderzył w ${spot.x}, ${spot.z}, ale nic się nie zajęło (${(result.reason ?? 'nie ma tu czego palić').toLowerCase()}).`;
+            }
+            if (['iskra', 'iskry', 'spark'].includes(word)) {
+                const campfire = hit ? game.campfires?.get(hit) : null;
+                if (!campfire) throw new CommandError('Wyceluj w ognisko.');
+                const safe = fire.campfireSafe(campfire);
+                const result = fire.campfireSparks(campfire, 1, true);
+                const info = safe ? ` (Zwykle iskry stąd nie polecą: ognisko ${safe}.)` : '';
+                if (!result) return `Iskra poleciała poza wczytany teren.${info}`;
+                return (result.ok ? `Iskra z ogniska zapaliła ${result.target === 'tree' ? 'drzewo' : 'trawę'}.` : `Iskra spadła i zgasła (${(result.reason ?? 'nie było czego zapalić').toLowerCase()}).`) + info;
+            }
+            if (['meteor', 'meteoryt'].includes(word)) {
+                if (fire.mode === 'off') throw new CommandError('Pożary są w tym świecie wyłączone.');
+                const spot = hit ?? { x: Math.floor(game.player.pos.x), y: Math.floor(game.player.pos.y), z: Math.floor(game.player.pos.z) };
+                const done = fire.meteor(spot.x, spot.y, spot.z, true);
+                return `Ogień jak od meteorytu w ${spot.x}, ${spot.z}: zajęło się drzew ${done.trees}, płatów trawy ${done.grass}.`;
             }
             if (['podpal', 'zapal', 'ignite'].includes(word)) {
                 if (!hit) throw new CommandError('Wyceluj w pień albo liście drzewa, albo w trawę.');
@@ -1981,7 +2010,7 @@ export const WORLD_COMMANDS = [
                 return `Płonie trawa: płat ${GRASS_PATCH} × ${GRASS_PATCH}, pól z trawą ${result.grass.cells.length}, roślin ${result.grass.plants}, paliwo ${result.grass.fuel.toFixed(2)}, ${Math.round(result.grass.duration)} s. ` +
                     `Dalej pójdzie sama, jeśli jest sucho (najwyżej ${GRASS_REACH} płatów od tego miejsca).`;
             }
-            if (word) throw new CommandError('Użycie: /pozar | /pozar podpal | /pozar zgas | /pozar odrosnij | /pozar ustaw <wylaczone|gracz|pelne> | /pozar daj');
+            if (word) throw new CommandError('Użycie: /pozar | /pozar podpal | /pozar piorun [sila] | /pozar iskra | /pozar meteor | /pozar zgas | /pozar odrosnij | /pozar ustaw <wylaczone|gracz|pelne> | /pozar daj');
 
             const pos = game.player.pos;
             const weather = fire.weather(pos.x, pos.z);
@@ -1994,6 +2023,11 @@ export const WORLD_COMMANDS = [
                     const traits = fireTraits(kind.tree), problem = ignitionProblem(kind.tree, weather.days, weather.rain, weather.wetness);
                     target = ` Pod celownikiem: ${treeOf(kind.tree)} - łatwość zapłonu ×${traits.ease}, cienki pień: ${{ ash: 'popiół', char: 'zwęglony kikut', survive: 'przeżywa' }[traits.fate]}; ` +
                         `${problem ? `teraz się nie zajmie (${problem.toLowerCase()})` : 'teraz da się podpalić'}.`;
+                }
+                else if (game.campfires?.get(hit)) {
+                    const campfire = game.campfires.get(hit), safe = fire.campfireSafe(campfire), risk = fire.sparkRisk(campfire);
+                    target = ` Pod celownikiem: ognisko - ${safe ? `bezpieczne (${safe})` : 'stoi na ziemi, bez kręgu z kamieni'}; ` +
+                        `${risk > 0 ? `teraz iskra leci średnio co ${Math.round(1 / risk)} s${fire.mode === 'full' ? '' : ' (ale pożary nie są pełne)'}` : 'teraz iskry nie lecą (drewno bez iskier, za mało wiatru, za mokro, nie płonie albo bezpieczne miejsce)'}.`;
                 }
                 else if (turf) {
                     const scan = scanGrass(game.world, Math.floor(turf.x / GRASS_PATCH), Math.floor(turf.z / GRASS_PATCH), turf.y);

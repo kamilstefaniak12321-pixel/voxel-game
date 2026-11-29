@@ -1,3 +1,4 @@
+import { NEW_WORLD_FIRE_MODE } from '../blocks/fireTraits.js';
 import { TEXTS } from './texts.js';
 import { loadTextureRegionURL } from '../rendering/TextureSheets.js';
 import { diagnosticsPanel } from './DiagnosticsPanel.js';
@@ -605,6 +606,26 @@ export class Menu {
         });
 
 
+        // Pożary w tym świecie (1.50.0): pełne, tylko od gracza, wyłączone.
+        // Potem da się to zmienić komendą /pozar ustaw.
+
+        const fireModes = Object.keys(TEXTS.fireModes);
+
+        let fireMode = NEW_WORLD_FIRE_MODE;
+
+        const fireNote = el('p', 'menu-note', TEXTS.fireModeNotes[fireMode]);
+
+        const fireButton = button(TEXTS.fireMode(TEXTS.fireModes[fireMode]), () => {
+
+            fireMode = fireModes[(fireModes.indexOf(fireMode) + 1) % fireModes.length];
+
+            fireButton.textContent = TEXTS.fireMode(TEXTS.fireModes[fireMode]);
+
+            fireNote.textContent = TEXTS.fireModeNotes[fireMode];
+
+        });
+
+
         const buttons = el('div', 'menu-row');
 
         const createButton = button(TEXTS.createWorld, () => {});
@@ -617,7 +638,7 @@ export class Menu {
         );
 
 
-        form.append(nameLabel, seedLabel, modeButton, modeNote, terrainButton, terrainNote, buttons);
+        form.append(nameLabel, seedLabel, modeButton, modeNote, terrainButton, terrainNote, fireButton, fireNote, buttons);
 
 
         // Enter w polu tekstowym też tworzy świat.
@@ -630,7 +651,7 @@ export class Menu {
                 nameInput.value.trim() ||
                 TEXTS.defaultWorldName(number);
 
-            this.handlers.createWorld(name, seedInput.value, terrain, gameMode);
+            this.handlers.createWorld(name, seedInput.value, terrain, gameMode, fireMode);
 
         });
 

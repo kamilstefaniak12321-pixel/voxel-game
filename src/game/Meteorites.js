@@ -921,6 +921,10 @@ export class Meteorites {
 
         this.game.achieve?.('meteorImpact', { distance });
 
+        // Od meteorytu zajmują się drzewa i trawa wokół krateru (1.50.0 -
+        // tylko przy pełnych pożarach; w świecie gościa rządzi gospodarz).
+        if (!meteor.remote) this.game.wildfire?.meteor(x, bottom, z);
+
     }
 
 

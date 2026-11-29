@@ -63,14 +63,16 @@
 // ------------------------------------------------------------
 
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../config.js';
-import { getBlockId, getBlockTypeById, blockExists, isSoilId, isSolidId, isLeavesId, isLiquidId, isPlantId } from '../blocks/BlockRegistry.js';
+import { getBlockId, getBlockTypeById, getBlockDefinition, blockExists, isSoilId, isSolidId, isLeavesId, isLiquidId, isPlantId } from '../blocks/BlockRegistry.js';
 import {
     fireTraits, fateOf, burnSeconds, spreadChance, ignitionProblem, SURVIVOR_LOSS, SPREAD_RADIUS, WIND_REACH,
     RAIN_STOPS, FIRE_MODES, DEFAULT_FIRE_MODE, MAX_BURNING, REBURN_DAYS, CROWN_REACH, seasonFire, dampness,
     GRASS_PATCH, MAX_GRASS, GRASS_REACH, TREE_FROM_GRASS, GRASS_FROM_TREE, grassFuel, grassDryness, grassBurnSeconds,
     grassSpreadChance, grassProblem, seedlingsOf, canRegrow, SEEDLING_DAYS, SEEDLING_RADIUS, REGROW_PER_STEP, MAX_SCARS, MAX_SEEDLINGS,
-    REGROWTH_SPROUT, REGROWTH_PLANTS
+    REGROWTH_SPROUT, REGROWTH_PLANTS, LIGHTNING_IGNITES, LIGHTNING_RADIUS, sparkChance, SPARK_REACH, STONE_RING,
+    METEOR_FIRE_RADIUS, METEOR_TREE, METEOR_GRASS_TRIES
 } from '../blocks/fireTraits.js';
+import { woodTraits } from '../blocks/woodTraits.js';
 import { treeParts } from '../blocks/trees.js';
 import { seasonAt } from '../sky/Seasons.js';
 import { scanTree, fallingLeaves, treeKind } from './TreeScan.js';
@@ -231,6 +233,8 @@ export class Wildfire {
         this.second = 0;
         this.heal = 0;
         this.hold = { key: null, time: 0, noticeAt: 0 };
+        // Ogniska, przy których gracz dostał już ostrzeżenie o iskrach.
+        this.warned = new WeakSet();
         this.random = Math.random;
     }
 
@@ -592,6 +596,127 @@ export class Wildfire {
             }
             else if (spreadNow) { this.showGrassFlames(burn); this.version++; }
         }
+    }
+
+    // ---------------- Ogień z natury (1.50.0) ----------------
+
+    // Czy w tym świecie ogień bierze się też z natury.
+    get natural() { return this.mode === 'full' && !this.game.net?.isClient; }
+
+    // Najwyższe drzewo w promieniu `radius` od (x, z): { x, y, z } jego
+    // najwyższego bloku albo null. ground - wysokość ziemi w tym miejscu.
+    tallestTree(x, z, ground, radius = LIGHTNING_RADIUS) {
+        const world = this.game.world;
+        let best = null;
+        for (let dx = -radius; dx <= radius; dx++) for (let dz = -radius; dz <= radius; dz++) {
+            if (dx * dx + dz * dz > radius * radius) continue;
+            for (let y = Math.min(CHUNK_HEIGHT - 1, ground + 70); y >= Math.max(1, ground - 6); y--) {
+                const id = world.getBlockId(x + dx, y, z + dz);
+                if (id === 0) continue;
+                if (treeKind(id) && (!best || y > best.y)) best = { x: x + dx, y, z: z + dz };
+                break;
+            }
+        }
+        return best;
+    }
+
+    // Piorun uderzył w ziemię w (x, z). force - bez losu i bez względu na
+    // pogodę i ustawienie (/pozar piorun). Zwraca wynik zapłonu albo null.
+    lightning(x, z, force = false) {
+        const game = this.game, world = game.world;
+        if (!force && !this.natural) return null;
+        x = Math.floor(x); z = Math.floor(z);
+        const R = LIGHTNING_RADIUS + SPREAD_AREA;
+        if (!this.loaded(x - R, z - R, x + R, z + R)) return null;
+        if (!force && !(this.random() < LIGHTNING_IGNITES)) return null;
+        const ground = world.getGroundY(x, z);
+        const tree = this.tallestTree(x, z, ground);
+        let result = tree ? this.ignite(tree.x, tree.y, tree.z, 'lightning', force) : null, target = 'tree';
+        // Drzewo się nie zajęło (krzak, baobab, mokre) - zostaje trawa.
+        if (!result?.ok) {
+            const grass = this.igniteGrass(x, ground - 1, z, 'lightning', force);
+            if (grass.ok || !result) { result = grass; target = 'grass'; }
+        }
+        if (result.ok) game.achieve?.('lightningFire', { tree: target === 'tree', species: result.tree?.species ?? null, distance: this.playerDistance(x, z) });
+        return { ...result, target };
+    }
+
+    playerDistance(x, z) {
+        const pos = this.game.player?.pos;
+        return pos ? Math.hypot(pos.x - x, pos.z - z) : Infinity;
+    }
+
+    // Czy ognisko stoi bezpiecznie: nie na ziemi (kamień, piasek, żwir...)
+    // albo w kręgu z kamieni. Zwraca powód słowami albo null (iskry groźne).
+    campfireSafe(fire) {
+        const world = this.game.world;
+        if (!isSoilId(world.getBlockId(fire.x, fire.y - 1, fire.z))) return 'stoi nie na ziemi';
+        let stones = 0;
+        for (const [dx, dz] of AROUND) {
+            const id = world.getBlockId(fire.x + dx, fire.y, fire.z + dz);
+            if (id !== 0 && isSolidId(id) && getBlockDefinition(getBlockTypeById(id))?.sound === 'stone') stones++;
+        }
+        return stones >= STONE_RING ? 'stoi w kręgu z kamieni' : null;
+    }
+
+    // Szansa na sekundę, że z ogniska poleci iskra (0 - bezpieczne).
+    sparkRisk(fire) {
+        if (fire.phase !== 'burning' || !fire.logs?.length) return 0;
+        const weather = this.weather(fire.x + 0.5, fire.z + 0.5);
+        const sparks = woodTraits(fire.logs[fire.logs.length - 1].wood).sparks ?? 0;
+        const chance = sparkChance({ sparks, wind: weather.wind?.speed ?? 0, dryness: this.dryness(fire.x + 0.5, fire.z + 0.5, weather), rain: fire.rain ?? weather.rain });
+        return chance > 0 && !this.campfireSafe(fire) ? chance : 0;
+    }
+
+    // Płonące ognisko (game/Campfires.js woła co klatkę): iskra z wiatrem.
+    // force - iskra leci teraz (/pozar iskra). Zwraca wynik zapłonu albo null.
+    campfireSparks(fire, dt, force = false) {
+        const game = this.game, world = game.world;
+        if (!force && !this.natural) return null;
+        const risk = force ? 1 : this.sparkRisk(fire);
+        if (!(risk > 0)) return null;
+        // Ostrzeżenie raz na ognisko, gdy gracz stoi obok.
+        if (!force && !this.warned.has(fire) && this.playerDistance(fire.x, fire.z) < 8) {
+            this.warned.add(fire);
+            game.onNotice?.('Sucho i wieje - iskry z tego ogniska mogą zapalić okolicę. Bezpieczne jest ognisko na kamieniu, piasku albo w kręgu z kamieni.');
+        }
+        if (!force && !(this.random() < risk * Math.max(0, dt))) return null;
+        const wind = game.weather?.wind, speed = wind?.speed > 0.2 ? wind.speed : 0;
+        const angle = (speed ? Math.atan2(wind.z, wind.x) : this.random() * Math.PI * 2) + (this.random() - 0.5) * 0.7;
+        const distance = SPARK_REACH[0] + this.random() * (SPARK_REACH[1] - SPARK_REACH[0]);
+        const x = fire.x + Math.round(Math.cos(angle) * distance), z = fire.z + Math.round(Math.sin(angle) * distance);
+        if (!this.loaded(x - SPREAD_AREA, z - SPREAD_AREA, x + SPREAD_AREA, z + SPREAD_AREA)) return null;
+        // Iskra spada na drzewo (liście albo pień w tej kolumnie) albo w trawę.
+        let result = null;
+        for (let y = fire.y + 8; y >= fire.y - 2 && !result; y--) if (treeKind(world.getBlockId(x, y, z))) result = { ...this.ignite(x, y, z, 'campfire'), target: 'tree' };
+        result ??= { ...this.igniteGrass(x, fire.y - 1, z, 'campfire'), target: 'grass' };
+        if (result.ok) {
+            game.achieve?.('sparkFire', { target: result.target, wood: fire.logs[fire.logs.length - 1]?.wood ?? null });
+            if (this.playerDistance(fire.x, fire.z) < 24) game.onNotice?.(result.target === 'tree' ? 'Iskra z ogniska zapaliła drzewo!' : 'Iskra z ogniska zapaliła trawę!');
+        }
+        return result;
+    }
+
+    // Meteoryt uderzył w (x, y, z): zapala drzewa i trawę wokół krateru.
+    // Zwraca { trees, grass } - ile się zajęło.
+    meteor(x, y, z, force = false) {
+        if (!force && !this.natural) return { trees: 0, grass: 0 };
+        const R = METEOR_FIRE_RADIUS + SPREAD_AREA;
+        if (!this.loaded(x - R, z - R, x + R, z + R)) return { trees: 0, grass: 0 };
+        let trees = 0, grass = 0;
+        const burn = { x, y, z, logs: [], radius: CROWN_REACH, low: y, high: y + 30, neighbours: null };
+        this.findNeighbours(burn);
+        for (const near of burn.neighbours) {
+            if (near.distance > METEOR_FIRE_RADIUS || !(this.random() < METEOR_TREE)) continue;
+            if (this.ignite(near.x, near.y, near.z, 'meteor').ok) trees++;
+        }
+        for (let k = 0; k < METEOR_GRASS_TRIES; k++) {
+            const angle = this.random() * Math.PI * 2, distance = 6 + this.random() * (METEOR_FIRE_RADIUS - 6);
+            const gx = x + Math.round(Math.cos(angle) * distance), gz = z + Math.round(Math.sin(angle) * distance);
+            if (this.igniteGrass(gx, this.game.world.getGroundY(gx, gz) - 1, gz, 'meteor').ok) grass++;
+        }
+        if (trees + grass > 0) this.game.achieve?.('meteorFire', { trees, grass });
+        return { trees, grass };
     }
 
     // ---------------- Po pożarze ----------------

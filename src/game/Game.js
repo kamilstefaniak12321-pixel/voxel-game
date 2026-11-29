@@ -1311,6 +1311,9 @@ export class Game extends GameInteraction {
 
         for (const strike of thunder.started) {
             this.thunderAudio.play(strike, this.shelterCover);
+            // Piorun, który bije w ziemię, może zapalić drzewo albo trawę
+            // (1.50.0 - tylko przy pełnych pożarach, tylko u gospodarza).
+            if (strike.ground) this.wildfire?.lightning(strike.x, strike.z);
         }
 
         this.lightning.update(thunder.order, camera,

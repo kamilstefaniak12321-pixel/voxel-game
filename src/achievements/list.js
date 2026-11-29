@@ -1291,6 +1291,36 @@ export const ACHIEVEMENTS = [
         icon: 'pine_sapling',
         on: 'fireSeedling'
     },
+    // Pożar: ogień z natury (1.50.0).
+    {
+        id: 'lightning_fire',
+        tier: 'rare',
+        title: 'Jak grom z jasnego nieba',
+        task: 'Bądź nie dalej niż 150 bloków, gdy piorun zapali drzewo albo trawę.',
+        comment: 'Burza przyszła bokiem, deszcz nie zdążył. Tak zaczyna się większość pożarów na świecie.',
+        icon: 'charcoal',
+        on: 'lightningFire',
+        when: (data) => data.distance <= 150
+    },
+    {
+        id: 'spark_fire',
+        tier: 'common',
+        title: 'Od iskry do pożaru',
+        task: 'Niech iskra z twojego ogniska zapali trawę albo drzewo.',
+        comment: 'Następnym razem: kamień, piasek albo krąg z kamieni. Harcerze wiedzą.',
+        icon: 'larch_log',
+        secret: true,
+        on: 'sparkFire'
+    },
+    {
+        id: 'meteor_fire',
+        tier: 'rare',
+        title: 'Gwiazda, która parzy',
+        task: 'Niech meteoryt zapali las albo trawę wokół krateru.',
+        comment: 'Życzenie wypowiedziane. Las miał inne.',
+        icon: 'meteorite',
+        on: 'meteorFire'
+    },
     // Dary pnia, druga połowa (1.42.0).
     {
         id: 'axe_glued',

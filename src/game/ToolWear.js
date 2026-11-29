@@ -15,7 +15,7 @@
 import { getBlockDefinition } from '../blocks/BlockRegistry.js';
 import { woodTraits } from '../blocks/woodTraits.js';
 import { fuelName } from './CampfireState.js';
-import { isWearing, toolHardness, canCut, wearPerChop, conditionOf, wearStage, maxWoodHardness, rockWord, rocksFor } from '../items/toolWear.js';
+import { isWearing, toolHardness, canCut, canCutWidth, wearPerChop, conditionOf, wearStage, maxWoodHardness, rockWord, rocksFor } from '../items/toolWear.js';
 import { onSawhorses } from './Sawhorses.js';
 
 // Bez kozłów leżący pień zużywa siekierę tyle razy szybciej.
@@ -34,9 +34,14 @@ export class ToolWear {
 
     // Czy siekierą w ręce da się ściąć drzewo tego gatunku. Zwraca
     // podpowiedź dla gracza albo null (da się).
-    cutCheck(species) {
+    // width - grubość pnia w blokach (olbrzymy bierze tylko metal, 1.51.0).
+    cutCheck(species, width = 1) {
         const type = this.game.selectedBlock;
         if (!this.active || !isWearing(type)) return null;
+        if (!canCutWidth(type, width)) {
+            return `Pień ${width} × ${width} to olbrzym (${fuelName(species)}) - siekiera z ${rockWord(type)} go nie weźmie. ` +
+                'Potrzeba siekiery z metalu meteorytowego: meteoryt, węgiel drzewny i dymarka.';
+        }
         const wood = woodTraits(species).hardness;
         if (canCut(type, wood)) return null;
         const hardness = toolHardness(type);

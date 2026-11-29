@@ -1,4 +1,4 @@
-# Paczka tekstur - szablon (Various Roots 1.42.0)
+# Paczka tekstur - szablon (Various Roots 1.51.0)
 
 Oryginalne tekstury gry, każda w osobnym pliku. Zrób z nich własną paczkę:
 
@@ -75,6 +75,7 @@ w grze (`/tekstury lista` - czego brakuje w paczce).
 | `bloki/axe_basalt.png` | Siekiera bazaltowa |
 | `bloki/axe_granite.png` | Siekiera granitowa |
 | `bloki/axe_limestone.png` | Siekiera wapienna |
+| `bloki/axe_meteoric.png` | Siekiera meteorytowa |
 | `bloki/axe_sandstone.png` | Siekiera piaskowcowa |
 | `bloki/axe_slate.png` | Siekiera łupkowa |
 | `bloki/bald_cypress/leaves.png` | Igliwie cypryśnika |
@@ -139,6 +140,11 @@ w grze (`/tekstury lista` - czego brakuje w paczce).
 | `bloki/blackberry.png` | Jeżyny |
 | `bloki/blackberry_bush_few.png` | - |
 | `bloki/blackberry_bush_full.png` | - |
+| `bloki/bloomery_bottom.png` | - |
+| `bloki/bloomery_side.png` | Dymarka |
+| `bloki/bloomery_side_lit.png` | Dymarka (płonie) |
+| `bloki/bloomery_top.png` | Dymarka |
+| `bloki/bloomery_top_lit.png` | Dymarka (płonie) |
 | `bloki/blueberry.png` | Borówki |
 | `bloki/blueberry_bush.png` | - |
 | `bloki/blueberry_bush_few.png` | - |
@@ -160,6 +166,9 @@ w grze (`/tekstury lista` - czego brakuje w paczce).
 | `bloki/bristlecone/stripped_side.png` | Okorowany pień sosny ościstej, Leżący pień sosny ościstej (okorowany) |
 | `bloki/bristlecone/stripped_top.png` | Okorowany pień sosny ościstej, Leżący pień sosny ościstej (okorowany) |
 | `bloki/bristlecone_bark.png` | Kora sosny ościstej |
+| `bloki/burnt_ground_green_top.png` | Spalona ziemia (zarasta) |
+| `bloki/burnt_ground_side.png` | Spalona ziemia, Spalona ziemia (zarasta) |
+| `bloki/burnt_ground_top.png` | Spalona ziemia |
 | `bloki/bush_leaves.png` | - |
 | `bloki/bush_sapling.png` | - |
 | `bloki/campfire_rotten.png` | - |
@@ -462,6 +471,7 @@ w grze (`/tekstury lista` - czego brakuje w paczce).
 | `bloki/knife_basalt.png` | Nóż bazaltowy |
 | `bloki/knife_granite.png` | Nóż granitowy |
 | `bloki/knife_limestone.png` | Nóż wapienny |
+| `bloki/knife_meteoric.png` | Nóż meteorytowy |
 | `bloki/knife_sandstone.png` | Nóż piaskowcowy |
 | `bloki/knife_slate.png` | Nóż łupkowy |
 | `bloki/konar.png` | Konar |
@@ -561,6 +571,7 @@ w grze (`/tekstury lista` - czego brakuje w paczce).
 | `bloki/maple_bark.png` | Kora klonu |
 | `bloki/maple_sap.png` | Sok klonowy |
 | `bloki/maple_syrup.png` | Syrop klonowy |
+| `bloki/meteoric_iron.png` | Kęs metalu meteorytowego |
 | `bloki/meteorite.png` | Meteoryt |
 | `bloki/mob_hedgehog_albino.png` | - |
 | `bloki/mob_hedgehog_brown.png` | - |
@@ -827,6 +838,7 @@ w grze (`/tekstury lista` - czego brakuje w paczce).
 | `bloki/pickaxe_basalt.png` | Kilof bazaltowy |
 | `bloki/pickaxe_granite.png` | Kilof granitowy |
 | `bloki/pickaxe_limestone.png` | Kilof wapienny |
+| `bloki/pickaxe_meteoric.png` | Kilof meteorytowy |
 | `bloki/pickaxe_sandstone.png` | Kilof piaskowcowy |
 | `bloki/pickaxe_slate.png` | Kilof łupkowy |
 | `bloki/pine_bark.png` | Kora sosny |
@@ -925,6 +937,7 @@ w grze (`/tekstury lista` - czego brakuje w paczce).
 | `bloki/shovel_basalt.png` | Łopata bazaltowa |
 | `bloki/shovel_granite.png` | Łopata granitowa |
 | `bloki/shovel_limestone.png` | Łopata wapienna |
+| `bloki/shovel_meteoric.png` | Łopata meteorytowa |
 | `bloki/shovel_sandstone.png` | Łopata piaskowcowa |
 | `bloki/shovel_slate.png` | Łopata łupkowa |
 | `bloki/shrub_aronia_flower.png` | Kwiaty aronii |

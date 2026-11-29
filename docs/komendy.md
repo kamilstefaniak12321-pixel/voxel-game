@@ -107,6 +107,12 @@ Współrzędne można podawać względem gracza: `~` (tu, gdzie stoję),
 | `/kolysanie` | kołysanie drzew na wietrze (1.40.0, `docs/kolysanie.md`): z jaką siłą teraz się kołyszą |
 | `/kolysanie <0-100>` | ustawia siłę kołysania na stałe (100 - wichura, 0 - drzewa stoją) |
 | `/kolysanie pogoda` | wraca do wiatru z pogody |
+| `/metal` | metal meteorytowy (1.51.0 - `docs/metal.md`): zasady i to, co pod celownikiem - stos drewna (okrycie mielerza, ile wyszłoby węgla, czego brakuje) albo dymarka (wsad, postęp) |
+| `/metal daj` | meteoryt, 8 kawałków węgla drzewnego, dymarka i starter ognia |
+| `/metal kes` | kęs metalu meteorytowego i 3 patyki |
+| `/metal narzedzia` | siekiera, kilof, łopata i nóż z metalu |
+| `/metal mielerz` | stos drewna pod celownikiem od razu wypala się na węgiel drzewny (bez okrywania) |
+| `/metal wytop` | dymarka pod celownikiem od razu kończy wytop (wsad dokłada się sam) |
 | `/pozar` | pożar (1.43.0, trawa i odrastanie od 1.48.0 - `docs/pozar.md`): ustawienie świata, ile drzew i płatów trawy płonie, co sprzyja ogniowi, suchość trawy tam, gdzie stoisz, ile drzew czeka na liście i ile sadzonek ma wzejść, co stałoby się z drzewem albo trawą pod celownikiem; z ogniskiem pod celownikiem - czy stoi bezpiecznie i jak często leci iskra (od 1.50.0) |
 | `/pozar podpal` | zapala drzewo albo trawę pod celownikiem - od razu i bez względu na pogodę |
 | `/pozar zgas` | gasi wszystkie płonące drzewa i trawę, także ogień czekający poza wczytanym terenem (od 1.49.0) |

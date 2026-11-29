@@ -72,6 +72,10 @@ import { treeOf } from '../game/TreeTaps.js';
 import { FIRE_MODES, MAX_BURNING, MAX_GRASS, GRASS_PATCH, GRASS_REACH, fireTraits, ignitionProblem, seasonFire, dampness, grassProblem, grassBurnSeconds } from '../blocks/fireTraits.js';
 import { scanGrass } from '../game/Wildfire.js';
 import { treeKind } from '../game/TreeScan.js';
+import { ORE, COAL, INGOT, BLOOMERY, BLOOM_COAL, BLOOM_SECONDS, BLOOM_HEAT, LIGHT_SECONDS, KILN_MIN_LOGS, KILN_SECONDS, KILN_SIDES, METAL_HARDNESS,
+    METAL_CHOP_POWER, METAL_DIG_SPEED, GIANT_WIDTH, METAL_TOOL_KINDS, metalToolType, coalYield } from '../items/metal.js';
+import { kilnCover, kilnProblem } from '../game/Woodpiles.js';
+import { isBloomery } from '../game/Bloomeries.js';
 import { LOW_PLANTS, LOW_PLANT_NAMES, SPHAGNUM, lowPlantType, lowPlantInfo, LOW_STAGE_SECONDS, LOW_PLANT_FIRST_ID, LOW_PLANT_END_ID } from '../blocks/lowPlants.js';
 import { VINES, VINE_NAMES, VINE_FIRST_ID, VINE_END_ID, VINE_STAGE_SECONDS, vineType, vineInfoById } from '../blocks/vines.js';
 import { MOUNT_OFFSET } from '../game/VineGrowth.js';
@@ -1930,6 +1934,69 @@ export const WORLD_COMMANDS = [
             return `Drzewa kołyszą się z siłą ${Math.round(strength * 100)}%${game.treeWindOverride != null ? ' (ustawioną komendą)' : ` (wiatr ${speed.toFixed(1)})`}. ` +
                 `Mocno: palma, brzoza, osika, eukaliptus, świerk, jodła, modrzew; ledwo: dąb, buk, oliwka, akacja, cedr; baobab, sekwoja, puchowiec i banian stoją.${off}`;
 
+        }
+    },
+
+    {
+        name: 'metal',
+        aliases: ['dymarka', 'mielerz'],
+        usage: '/metal | /metal daj | /metal kes | /metal narzedzia | /metal mielerz | /metal wytop',
+        description: 'Metal meteorytowy (1.51.0, docs/metal.md): bez słowa - zasady i to, co pod celownikiem (stos drewna: czy da się z niego zrobić mielerz, ile wyjdzie węgla; dymarka: wsad i postęp). "daj" - meteoryt, 8 węgla drzewnego, dymarka i starter ognia; "kes" - kęs metalu i patyki; "narzedzia" - cztery narzędzia z metalu; "mielerz" - stos pod celownikiem od razu wypala się na węgiel (bez okrywania); "wytop" - dymarka pod celownikiem od razu kończy wytop (wsad dokłada się sam).',
+
+        run(args, { game }) {
+
+            const word = simplify(args[0] ?? '');
+            const hit = game.currentHit?.hit ? game.currentHit.block : null;
+            const piles = game.woodpiles, bloomeries = game.bloomeries;
+
+            if (['daj', 'give'].includes(word)) {
+                for (const [type, count] of [[ORE, 1], [COAL, BLOOM_COAL], [BLOOMERY, 1], ['fire_starter', 1]]) game.inventory.add(type, count);
+                return `Dano: meteoryt, ${BLOOM_COAL} kawałków węgla drzewnego, dymarkę i starter ognia. Postaw dymarkę, włóż meteoryt i węgiel (PPM), rozpal starterem (trzymaj PPM ${LIGHT_SECONDS} s).`;
+            }
+            if (['kes', 'kesy', 'ingot'].includes(word)) {
+                game.inventory.add(INGOT, 1); game.inventory.add('stick', 3);
+                return 'Dano kęs metalu meteorytowego i 3 patyki - starczy na jedno narzędzie.';
+            }
+            if (['narzedzia', 'tools'].includes(word)) {
+                for (const tool of METAL_TOOL_KINDS) game.inventory.add(metalToolType(tool), 1);
+                return 'Dano siekierę, kilof, łopatę i nóż z metalu meteorytowego.';
+            }
+            if (['mielerz', 'kiln', 'wegiel'].includes(word)) {
+                const pile = hit?.type === WOODPILE ? piles.get(hit) : null;
+                if (!pile) throw new CommandError('Wyceluj w stos drewna (kucnij i PPM polanem w ziemię, potem dokładaj polana).');
+                if (!pile.kiln) {
+                    const problem = piles.lightKiln(pile, true);
+                    if (problem) throw new CommandError(problem + '.');
+                }
+                const logs = pile.logs.length;
+                pile.kiln.time = KILN_SECONDS;
+                const coal = piles.finishKiln(pile);
+                return `Mielerz wypalony od razu: ${coal} kawałków węgla drzewnego z ${logs} polan. Zabierz je pustą ręką.`;
+            }
+            if (['wytop', 'smelt', 'top'].includes(word)) {
+                if (!hit || !isBloomery(hit.type)) throw new CommandError('Wyceluj w dymarkę (/metal daj).');
+                const bloomery = bloomeries.at(hit);
+                if (bloomery.phase === 'done') return 'W tej dymarce już czeka kęs metalu - wyjmij go pustą ręką.';
+                if (bloomery.phase !== 'burning') bloomeries.light(bloomery, true);
+                bloomeries.finish(bloomery);
+                return 'Wytop skończony od razu: w dymarce jest kęs metalu meteorytowego. Wyjmij go pustą ręką.';
+            }
+            if (word) throw new CommandError('Użycie: ' + this.usage);
+
+            const lines = [`Metal meteorytowy: twardość ${METAL_HARDNESS} (granit 7). Siekiera tnie każde drewno ${METAL_CHOP_POWER} razy szybciej, nie zużywa się i jako jedyna bierze pnie ${GIANT_WIDTH} × ${GIANT_WIDTH} i grubsze; kilof i łopata kopią ${METAL_DIG_SPEED} razy szybciej.`,
+                `Mielerz: stos od ${KILN_MIN_LOGS} polan, okryty z góry i z ${KILN_SIDES} boków, tli się ${KILN_SECONDS / 60} min. Dymarka: meteoryt i ${BLOOM_COAL} kawałków węgla drzewnego, wytop ${BLOOM_SECONDS / 60} min (${BLOOM_HEAT}°).`];
+            if (hit?.type === WOODPILE) {
+                const pile = piles.get(hit);
+                if (pile?.kiln || pile?.coal > 0) lines.push(`Pod celownikiem: ${piles.description(pile)}.`);
+                else if (pile) {
+                    const cover = kilnCover(game.world, pile), problem = kilnProblem(game.world, pile);
+                    lines.push(`Pod celownikiem: stos ${pile.logs.length} polan, okrycie: góra ${cover.top ? 'jest' : 'brak'}, boki ${cover.sides}/4. ` +
+                        (pile.logs.length ? `Wyszłoby z niego ${coalYield(pile.logs)} kawałków węgla drzewnego. ` : '') + (problem ? `${problem}.` : 'Można podpalać starterem ognia.'));
+                }
+            }
+            else if (hit && isBloomery(hit.type)) lines.push(`Pod celownikiem: ${bloomeries.description(bloomeries.at(hit))}.`);
+            else lines.push('Wyceluj w stos drewna albo dymarkę, żeby zobaczyć ich stan.');
+            return lines.join('\n');
         }
     },
 

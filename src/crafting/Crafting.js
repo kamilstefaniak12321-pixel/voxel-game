@@ -429,7 +429,8 @@ export function recipesFor(type) {
 const materialToolRecipes = new Map();
 function materialToolRecipe(type) {
     const info = stoneToolInfo(type);
-    if (!info || info.stone === 'stone') return null;
+    // (Narzędzia z metalu mają własne przepisy - recipes.js.)
+    if (!info || info.stone === 'stone' || info.stone === 'meteoric') return null;
     if (!materialToolRecipes.has(type)) {
         const base = RECIPES.find(recipe => recipe.id === info.tool);
         const recipe = { ...base, id: type, result: [type, 1], key: { ...base.key, R: info.stone } };

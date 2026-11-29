@@ -2,7 +2,7 @@
 
 > Ta strona jest generowana z kodu gry (`python tools/wiki.py`) - nie zmieniaj jej ręcznie, zmiany przepadną przy następnym generowaniu.
 
-Wersja gry **1.50.0** - 176 osiągnięć. Księga osiągnięć: klawisz **L**. Uwaga, spoilery: sekretne osiągnięcia są tu opisane (w grze widać tylko „???”).
+Wersja gry **1.51.0** - 181 osiągnięć. Księga osiągnięć: klawisz **L**. Uwaga, spoilery: sekretne osiągnięcia są tu opisane (w grze widać tylko „???”).
 
 
 ## Zwykłe (10 pkt)
@@ -91,6 +91,8 @@ Wersja gry **1.50.0** - 176 osiągnięć. Księga osiągnięć: klawisz **L**. U
 | <img src="ikony/ash.png" width="32" height="32" alt=""> | **Z popiołów** | Użyźnij ziemię popiołem po spalonym drzewie. | „Las oddaje, co wziął ogień. Trochę to trwa.” |
 | <img src="ikony/tall_grass.png" width="32" height="32" alt=""> | **Wypalanie traw** *(sekret)* | Podpal suchą trawę starterem ognia. | „Dziadek tak robił co wiosnę. Dziadek nie miał racji.” |
 | <img src="ikony/larch_log.png" width="32" height="32" alt=""> | **Od iskry do pożaru** *(sekret)* | Niech iskra z twojego ogniska zapali trawę albo drzewo. | „Następnym razem: kamień, piasek albo krąg z kamieni. Harcerze wiedzą.” |
+| <img src="ikony/charcoal.png" width="32" height="32" alt=""> | **Węglarz** | Wypal węgiel drzewny w mielerzu: stos co najmniej 8 polan okryj ziemią i podpal starterem ognia. | „Cztery minuty dymu i drewno, które pali się goręcej niż drewno.” |
+| <img src="ikony/ash.png" width="32" height="32" alt=""> | **Poszło z dymem** *(sekret)* | Zostaw tlący się mielerz odkryty, aż drewno spłonie na popiół. | „Mielerz to nie ognisko. Teraz już wiesz.” |
 | <img src="ikony/pitch_glue.png" width="32" height="32" alt=""> | **Na słowo honoru** | Napraw zużytą siekierę smołą klejącą. | „Trzyma. Nie pytaj jak długo.” |
 | <img src="ikony/tea_willow.png" width="32" height="32" alt=""> | **Apteka nad rzeką** | Wypij napar z kory wierzbowej. | „Gorzkie jak lekarstwo. Bo to jest lekarstwo.” |
 | <img src="ikony/stick.png" width="32" height="32" alt=""> | **Do ostatniego ciosu** | Zużyj siekierę tak, żeby pękła w ręce. | „Został patyk. Połowa nowej siekiery.” |
@@ -140,6 +142,8 @@ Wersja gry **1.50.0** - 176 osiągnięć. Księga osiągnięć: klawisz **L**. U
 | <img src="ikony/pine_sapling.png" width="32" height="32" alt=""> | **Las po lesie** | Bądź przy tym, jak na pogorzelisku wschodzi sadzonka sosny, sekwoi albo eukaliptusa. | „Szyszki otwierają się w ogniu. Niektórzy czekają na pożar całe życie.” |
 | <img src="ikony/charcoal.png" width="32" height="32" alt=""> | **Jak grom z jasnego nieba** | Bądź nie dalej niż 150 bloków, gdy piorun zapali drzewo albo trawę. | „Burza przyszła bokiem, deszcz nie zdążył. Tak zaczyna się większość pożarów na świecie.” |
 | <img src="ikony/meteorite.png" width="32" height="32" alt=""> | **Gwiazda, która parzy** | Niech meteoryt zapali las albo trawę wokół krateru. | „Życzenie wypowiedziane. Las miał inne.” |
+| <img src="ikony/meteoric_iron.png" width="32" height="32" alt=""> | **Żelazo z nieba** | Wytop kęs metalu z meteorytu w dymarce. | „Leciało miliardy lat. Topiło się trzy minuty.” |
+| <img src="ikony/axe_meteoric.png" width="32" height="32" alt=""> | **Koniec epoki kamienia** | Zrób narzędzie z metalu meteorytowego. | „Kamienna siekiera patrzy na to z wyrzutem.” |
 | <img src="ikony/latex.png" width="32" height="32" alt=""> | **Jak z gęsi woda** | Wetrzyj lateks w ubranie na stole krawieckim. | „Pachnie dziwnie. Za to rzeka przestała być problemem.” |
 | <img src="ikony/dragon_blood.png" width="32" height="32" alt=""> | **Krew smoka** | Zbierz smoczą krew z nacięcia w pniu draceny. | „Smok nie ucierpiał. To tylko drzewo z dobrym marketingiem.” |
 | <img src="ikony/axe_granite.png" width="32" height="32" alt=""> | **Twarda sztuka** | Zetnij drzewo o najtwardszym drewnie: akację, namorzyn albo oliwkę. Bierze je tylko siekiera z bazaltu albo granitu. | „Kamienna tylko by się wyszczerbiła.” |
@@ -183,6 +187,7 @@ Wersja gry **1.50.0** - 176 osiągnięć. Księga osiągnięć: klawisz **L**. U
 
 | | Tytuł | Jak zdobyć | Komentarz |
 |---|---|---|---|
+| <img src="ikony/sequoia_log.png" width="32" height="32" alt=""> | **Olbrzym padł** | Zetnij olbrzyma - drzewo o pniu 3 × 3 albo grubszym. Weźmie go tylko siekiera z metalu meteorytowego. | „Rosło tysiąc lat. Ziemia zadrżała tylko raz.” |
 | <img src="ikony/kino.png" width="32" height="32" alt=""> | **Każde drzewo coś daje** | Zbierz z nacięć wszystkie dary: żywicę, cztery napoje, gumę, lateks, smoczą krew i czerwoną żywicę. | „Dziewięć darów. Wystarczyło ładnie poprosić. Nożem.” |
 | <img src="ikony/basalt.png" width="32" height="32" alt=""> | **Otchłań** | Zanurkuj 50 bloków pod powierzchnię wody - w głębokim oceanie (w światach sprzed 1.47.0 morza są na to za płytkie). | „Tu na dole nawet cisza jest mokra.” |
 | <img src="ikony/snow.png" width="32" height="32" alt=""> | **Korona gór** | Stań na górskim szczycie wyżej niż 300 bloków (w światach sprzed 1.47.0 góry są na to za niskie). | „Powietrze rzadkie, widok gęsty od wrażeń.” |

@@ -18,6 +18,7 @@
 // ------------------------------------------------------------
 
 import { stoneToolInfo } from './stoneTools.js';
+import { METAL, METAL_HARDNESS, METAL_WORD, GIANT_WIDTH } from './metal.js';
 
 // Twardość skały, z której jest głowica.
 export const ROCK_HARDNESS = { sandstone: 2, limestone: 3, slate: 4, stone: 5, basalt: 6, granite: 7 };
@@ -42,6 +43,8 @@ export function isWearing(type) {
 // Twardość narzędzia albo null, gdy to nie narzędzie ze skały.
 export function toolHardness(type) {
     const info = stoneToolInfo(type);
+    // Metal meteorytowy (1.51.0, items/metal.js) - twardszy od każdej skały.
+    if (info?.stone === METAL) return METAL_HARDNESS;
     return info ? ROCK_HARDNESS[info.stone] ?? ROCK_HARDNESS.stone : null;
 }
 
@@ -54,6 +57,13 @@ export function maxWoodHardness(hardness) {
 export function canCut(type, wood) {
     const hardness = toolHardness(type);
     return hardness === null || wood <= maxWoodHardness(hardness);
+}
+
+// Czy siekiera `type` weźmie pień o grubości `width` bloków: olbrzymy
+// (3 × 3 i grubsze) tylko metal (1.51.0).
+export function canCutWidth(type, width) {
+    const hardness = toolHardness(type);
+    return hardness === null || width < GIANT_WIDTH || hardness >= METAL_HARDNESS;
 }
 
 // Ile stanu (0-1) zabiera siekierze o twardości `tool` jeden cios
@@ -110,6 +120,7 @@ const ROCK_WORDS = { sandstone: 'piaskowca', limestone: 'wapienia', slate: 'łup
 // "z granitu" - do komunikatów.
 export function rockWord(type) {
     const info = stoneToolInfo(type);
+    if (info?.stone === METAL) return METAL_WORD;
     return info ? ROCK_WORDS[info.stone] ?? ROCK_WORDS.stone : '';
 }
 
@@ -126,6 +137,7 @@ export function rocksFor(wood) {
 export function wearNotes(type, item = null) {
     if (!isWearing(type)) return [];
     const hardness = toolHardness(type), condition = conditionOf(item?.type === type ? item : null);
+    if (hardness >= METAL_HARDNESS) return [`Twardość ${hardness}: tnie każde drewno, także olbrzymy (pień 3 × 3 i grubszy), trzy razy szybciej`, 'Nie zużywa się'];
     const notes = [`Twardość ${hardness}: tnie drewno do twardości ${maxWoodHardness(hardness)}, bez zużycia do ${Math.floor(hardness / NO_WEAR_RATIO)}`];
     notes.push(condition >= 0.995 ? 'Stan: nowa' : `Stan: ${Math.max(1, Math.round(condition * 100))}% - ${STAGE_WORDS[wearStage(condition)]}`);
     return notes;

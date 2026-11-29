@@ -525,14 +525,14 @@ Każda część to osobna wersja, grywalna sama.
 | B1 | **Ścinanie** - **1.36.0, w grze** | drzewo-byt, ciosy i karb, upadek od gracza, leżący pień, konary, gracz pod drzewem ([scinanie.md](scinanie.md)) |
 | B2 | **Powalone drzewa** - **1.37.0, w grze** | stare pnie w lesie jako pierwsze drewno (rozdział 9), spróchniałe drewno i próchno, gołą ręką już się nie zetnie, nowy samouczek ([powalone-drzewa.md](powalone-drzewa.md)) |
 | B3 | **Kozły** - **1.38.0, w grze** | kozioł z 3 konarów na obu końcach pnia: 3 razy szybsze cięcie, łupanie na opał kucając ([kozly.md](kozly.md)) |
-| C | **Narzędzia i kołysanie** | twardość skał, widoczne zużycie, kołysanie drzew |
+| C | **Narzędzia i kołysanie** - **1.39.0 i 1.40.0, w grze** | twardość skał, zużycie siekiery ([narzedzia.md](narzedzia.md)), kołysanie drzew ([kolysanie.md](kolysanie.md)) |
 | D1 | **Dary pnia: żywica i soki** - **1.41.0, w grze** | nacinanie nożem, żywica z iglastych, sok brzozowy, klonowy i palmowy, woda z baobabu do kubka, syrop klonowy ([dary-pnia.md](dary-pnia.md)) |
 | D2 | **Dary pnia: reszta** - **1.42.0, w grze** | guma, lateks, smocza krew, czerwona żywica, garbnik, napar z kory wierzby; smoła klejąca (naprawa siekiery), lateks na ubraniu ([dary-pnia.md](dary-pnia.md)) |
 | E1 | **Pożar: płonące drzewa** - **1.43.0, w grze** | ogień chodzi po drzewach, popiół, zwęglony kikut albo przeżycie, wiatr, deszcz, pora roku, węgiel drzewny ([pozar.md](pozar.md)) |
 | E2a | **Pożar: trawa i odrastanie** - **1.48.0, w grze** | sucha trawa płonie płatami, spalona ziemia zarasta, liście wracają wiosną, sosna, sekwoja i eukaliptus wysiewają się po pożarze ([pozar.md](pozar.md)) |
 | E2a+ | **Pożar bez gracza** - **1.49.0, w grze** | płonie każda roślina na trawie; ogień pali się dalej poza wczytanym terenem i jest w zapisie ([pozar.md](pozar.md)) |
 | E2b | **Pożar: natura** - **1.50.0, w grze** | piorun, iskry z ogniska (bezpieczne: kamień, piasek, krąg z kamieni), meteoryt; nowe światy mają pożary pełne, wybór przy tworzeniu świata ([pozar.md](pozar.md)) |
-| F | **Metal meteorytowy** | węgiel drzewny, dymarka, narzędzia z meteorytu, olbrzymy |
+| F | **Metal meteorytowy** - **1.51.0, w grze** | węgiel drzewny z mielerza, dymarka, kęs metalu, cztery narzędzia z meteorytu, olbrzymy tylko siekierą z metalu ([metal.md](metal.md)) |
 
 A jest najbezpieczniejsza (nie zmienia sposobu gry, od razu daje
 głębię), dlatego jest podzielona na trzy mniejsze wersje - każdą da się

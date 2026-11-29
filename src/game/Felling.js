@@ -30,6 +30,7 @@
 import { getBlockDefinition, getBlockTypeById, getLoot, getHarvest, getDropType } from '../blocks/BlockRegistry.js';
 import { getTool } from '../items/ItemRegistry.js';
 import { woodTraits } from '../blocks/woodTraits.js';
+import { chopPower, isMetalTool } from '../items/metal.js';
 import { FallingTreeRenderer } from '../rendering/FallingTreeRenderer.js';
 import {
     scanTree, fallingLeaves, fellPlan, logSpecies, chopsNeeded, sidesNeeded, sideLimit,
@@ -126,7 +127,7 @@ export class Felling {
         if (!scan || !scan.living || scan.blocked || scan.prop) return false;
 
         // Za miękka siekiera na to drewno (1.39.0, ToolWear.js).
-        const tooSoft = game.toolWear?.cutCheck(scan.species);
+        const tooSoft = game.toolWear?.cutCheck(scan.species, scan.trunk ? scan.width : 1);
         if (tooSoft) {
             if (pressed) { this.noticeAt = -Infinity; this.notice(tooSoft); }
             return true;
@@ -162,8 +163,11 @@ export class Felling {
                 : 'Z tej strony karb jest już głęboki - tnij z następnej');
             return true;
         }
-        notch.hits[side]++;
-        notch.total++;
+        // Siekiera z metalu meteorytowego: cios liczy się potrójnie (1.51.0).
+        const power = chopPower(game.selectedBlock);
+        const added = Math.min(power, notch.limit - notch.hits[side]);
+        notch.hits[side] += added;
+        notch.total += added;
         // Cios zużywa siekierę (liczone przed nim - po ciosie może jej nie być).
         const wear = game.toolWear?.forChop(scan.species) ?? 0;
         notch.version++;
@@ -173,7 +177,7 @@ export class Felling {
         if (notch.total >= notch.needed) {
             this.notches.delete(scan.key);
             this.target = null;
-            this.fell(scan, direction);
+            this.fell(scan, direction).metal = isMetalTool(game.selectedBlock);
         }
         if (wear > 0) game.toolWear.apply(wear);
         return true;
@@ -377,7 +381,7 @@ export class Felling {
         }
 
         game.achieve?.('treeFelled', { species, width: scan.width, height: scan.top, logs: scan.falling.length, length: plan.length,
-            pieces: plan.pieces, crushed, hardness: woodTraits(species).hardness });
+            pieces: plan.pieces, crushed, hardness: woodTraits(species).hardness, metal: fall.metal === true });
         if (crushed) game.blackout?.start(wake);
         return !this.placeSome(fall);
     }

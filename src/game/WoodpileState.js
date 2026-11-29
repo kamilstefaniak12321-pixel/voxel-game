@@ -7,6 +7,11 @@
 // 4 polana); wet - wilgotność polana 0-1 (items/moisture.js), suche
 // polano pola nie ma. axis - w którą stronę leżą polana.
 //
+// Mielerz (1.51.0, items/metal.js, docs/metal.md): stos okryty ziemią
+// i podpalony tli się - wpis ma wtedy pole kiln: { time, open } (sekundy
+// tlenia i z tego odkryty). Gdy skończy, polan nie ma, a w polu coal
+// jest liczba kawałków węgla drzewnego do zabrania.
+//
 // Polana na stosie schną jak na powietrzu (game/WoodDrying.js) i nie
 // zajmują ekwipunku. Pod dachem nie mokną.
 // ------------------------------------------------------------
@@ -33,6 +38,12 @@ export function restoreWoodpile(value) {
     pile.logs = (Array.isArray(value.logs) ? value.logs : []).slice(0, WOODPILE_CAPACITY)
         .filter((log) => log && isFuelWood(log.wood))
         .map((log) => ({ wood: log.wood, ...wetField(clamp01(log.wet)) }));
+    const coal = Math.floor(Number(value.coal));
+    if (coal > 0 && pile.logs.length === 0) pile.coal = Math.min(WOODPILE_CAPACITY, coal);
+    if (value.kiln && pile.logs.length > 0) {
+        const number = (n) => Math.max(0, Number.isFinite(n) ? n : 0);
+        pile.kiln = { time: number(value.kiln.time), open: number(value.kiln.open) };
+    }
     return pile;
 }
 
@@ -40,7 +51,7 @@ export const pileRoom = (pile) => WOODPILE_CAPACITY - pile.logs.length;
 
 // Dokłada do `count` polan; zwraca, ile się zmieściło.
 export function addLogs(pile, wood, count = 1, wet = 0) {
-    if (!isFuelWood(wood)) return 0;
+    if (!isFuelWood(wood) || pile.kiln || pile.coal > 0) return 0;
     const added = Math.max(0, Math.min(Math.floor(count), pileRoom(pile)));
     for (let i = 0; i < added; i++) pile.logs.push({ wood, ...wetField(clamp01(wet)) });
     return added;
@@ -51,7 +62,7 @@ export function addLogs(pile, wood, count = 1, wet = 0) {
 // to średnia zdjętych (pole fresh to suchość, items/moisture.js).
 export function takeLogs(pile, count = 1) {
     const top = pile.logs.at(-1);
-    if (!top || !(count >= 1)) return null;
+    if (!top || !(count >= 1) || pile.kiln) return null;
     let taken = 0, wet = 0;
     while (taken < count && pile.logs.length > 0 && pile.logs.at(-1).wood === top.wood) {
         wet += pile.logs.pop().wet ?? 0;
@@ -76,6 +87,7 @@ function stackOf(wood, count, wet) {
 // Co wypada z rozebranego stosu: polana gatunkami, wilgotność - średnia.
 export function woodpileDrops(pile) {
     if (!pile) return [];
+    if (pile.coal > 0) return [{ type: 'charcoal', count: pile.coal }];
     const groups = new Map();
     for (const log of pile.logs) {
         const group = groups.get(log.wood) ?? { count: 0, wet: 0 };
@@ -92,5 +104,5 @@ export function pileWet(pile) {
 
 // Podpis zawartości (obraz, gra ze znajomymi): gatunki i wilgotność co ćwierć.
 export function pileSign(pile) {
-    return `${pile.axis}:${pile.logs.map((log) => `${log.wood}${Math.round((log.wet ?? 0) * 4)}`).join(',')}`;
+    return `${pile.axis}:${pile.logs.map((log) => `${log.wood}${Math.round((log.wet ?? 0) * 4)}`).join(',')}${pile.kiln ? ':kiln' : ''}${pile.coal > 0 ? `:coal${pile.coal}` : ''}`;
 }

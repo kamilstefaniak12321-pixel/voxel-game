@@ -1,5 +1,7 @@
 // Appearance only: every stone keeps the same tool speed and interactions.
 // Existing item names remain the ordinary-stone variants for old saves.
+import { METAL_TOOL_ITEMS } from './metal.js';
+
 export const STONE_TOOL_MATERIALS = Object.freeze([
     { stone: 'stone', label: 'kamień', texture: 'stone', adjective: ['kamienna', 'kamienny'] },
     { stone: 'granite', label: 'granit', texture: 'granite', adjective: ['granitowa', 'granitowy'] },
@@ -31,7 +33,9 @@ export const STONE_TOOL_ITEMS = Object.freeze(Object.fromEntries(
 
 export function stoneToolInfo(type) {
     if (STONE_TOOL_KINDS.includes(type)) return { tool: type, stone: 'stone' };
-    const item = Object.hasOwn(STONE_TOOL_ITEMS, type ?? '') ? STONE_TOOL_ITEMS[type] : null;
+    // Narzędzia z metalu meteorytowego (1.51.0, items/metal.js): stone 'meteoric'.
+    const item = Object.hasOwn(STONE_TOOL_ITEMS, type ?? '') ? STONE_TOOL_ITEMS[type]
+        : Object.hasOwn(METAL_TOOL_ITEMS, type ?? '') ? METAL_TOOL_ITEMS[type] : null;
     return item ? { tool: item.tool, stone: item.stone } : null;
 }
 

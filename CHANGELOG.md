@@ -11,6 +11,41 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.51.0 - Metal meteorytowy
+
+PR #205. Część F projektu drewna (`docs/metal.md`, `docs/drewno.md`).
+
+### Dla gracza
+- **Mielerz**: stos co najmniej 8 polan, okryty blokiem z góry i z trzech
+  boków, podpalony starterem ognia (PPM 3 s) tli się 4 minuty i zostawia
+  **węgiel drzewny**. Twarde, suche drewno daje więcej (najwięcej
+  namorzyn). Odkryty mielerz spala się jak ognisko.
+- **Dymarka** (2 gliny i 2 suche cegły): meteoryt i 8 kawałków węgla
+  drzewnego, rozpalona starterem ognia po 3 minutach daje **kęs metalu
+  meteorytowego**. Drewno do niej nie wejdzie.
+- **Narzędzia z metalu**: siekiera, kilof, łopata i nóż - z jednego kęsa
+  jedno. Nie zużywają się; siekiera tnie każde drewno trzy razy szybciej,
+  kilof i łopata kopią dwa razy szybciej niż kamienne.
+- **Olbrzymy**: drzewo o pniu 3 × 3 i grubszym (stara sekwoja, puchowiec)
+  ścina tylko siekiera z metalu. Do 1.50.0 brała je każda.
+- Osiągnięcia: *Węglarz*, *Żelazo z nieba*, *Koniec epoki kamienia*,
+  *Olbrzym padł* i jedno sekretne. Nowy rozdział poradnika.
+- Komenda `/metal` (`daj`, `kes`, `narzedzia`, `mielerz`, `wytop`).
+
+### Technicznie
+- `items/metal.js` (zasady), `game/Bloomeries.js`, `BloomeryState.js`;
+  mielerz w `Woodpiles.js` (pola `kiln`, `coal`).
+- Bloki 16307 (dymarka) i 16308 (płonąca dymarka).
+- Dymarki w zapisie świata i w `StateSync`.
+- Test `tools/sprawdz_metalu.mjs`, tekstury `tools/metal_tekstury.py`.
+
+### Luki
+- Mielerz i dymarka nie mają własnego obrazu ognia (dym ogniska, dwie
+  tekstury bloku); nie grzeją i nie zapalają okolicy.
+- Okrycie mielerza liczone zgrubnie; dymarki nie trzeba suszyć.
+- Jedno uderzenie meteorytu zostawia 1-4 bloki - czasem kilka narzędzi.
+- Nie sprawdzone na telefonie ani w grze ze znajomymi.
+
 ## 1.50.0 - Pożar: ogień z natury
 
 PR #204. Etap E2b projektu drewna (`docs/pozar.md`, `docs/drewno.md`).

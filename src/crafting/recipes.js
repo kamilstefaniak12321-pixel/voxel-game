@@ -277,6 +277,7 @@ import { FIRE_WOODS, fuelType } from '../game/CampfireState.js';
 import { CHEST_KINDS } from '../blocks/chest.js';
 import { WOODS } from '../blocks/woods.js';
 import { TEAS } from '../items/foods.js';
+import { BLOOMERY, INGOT, metalToolType } from '../items/metal.js';
 import { CLAY_TYPES, CUPS, DRY_SECONDS, wetCup, wetBrick, dryBrick, brickBlock } from '../items/clay.js';
 import { WET_POT, WET_BOWL } from '../items/cookingData.js';
 import { EFFECTS } from '../items/effects.js';
@@ -494,6 +495,30 @@ export const RECIPES = [
         pattern: ['.R', 'S.'],
         key: { R: '#rock', S: 'stick' },
         note: 'Ścina trawę, kwiaty i zioła - gołą ręką nic z nich nie zostaje. PPM na kwitnącej roślinie: bierzesz kwiaty, łodyga zostaje i kwitnie od nowa. Wygląd ostrza zależy od użytej skały.'
+    },
+
+
+    // METAL METEORYTOWY (1.51.0, items/metal.js, docs/metal.md): dymarka
+    // z gliny i narzędzia z kęsa metalu - jeden kęs to jedno narzędzie.
+    ...CLAY_TYPES.map((clay) => ({
+        id: clay === 'clay' ? BLOOMERY : `${BLOOMERY}_${clay}`, result: [BLOOMERY, 1], ingredients: [clay, clay, dryBrick(clay), dryBrick(clay)],
+        note: 'Piec z gliny i suchych cegieł do wytopu metalu. Włóż meteoryt i 8 kawałków węgla drzewnego (PPM), rozpal starterem ognia (trzymaj PPM) - po 3 minutach wyjmiesz kęs metalu.'
+    })),
+    {
+        id: metalToolType('axe'), result: [metalToolType('axe'), 1], pattern: ['MS', '.S'], key: { M: INGOT, S: 'stick' },
+        note: 'Tnie każde drewno trzy razy szybciej, nie zużywa się i jako jedyna ścina olbrzymy - drzewa o pniu 3 × 3 i grubszym (sekwoja, puchowiec).'
+    },
+    {
+        id: metalToolType('pickaxe'), result: [metalToolType('pickaxe'), 1], pattern: ['MS', 'SS'], key: { M: INGOT, S: 'stick' },
+        note: 'Skały kopie się dwa razy szybciej niż kamiennym kilofem.'
+    },
+    {
+        id: metalToolType('shovel'), result: [metalToolType('shovel'), 1], pattern: ['M', 'S'], key: { M: INGOT, S: 'stick' },
+        note: 'Ziemię, piasek, żwir i błoto kopie się dwa razy szybciej niż kamienną łopatą.'
+    },
+    {
+        id: metalToolType('knife'), result: [metalToolType('knife'), 1], pattern: ['.M', 'S.'], key: { M: INGOT, S: 'stick' },
+        note: 'Nóż z metalu meteorytowego: robi wszystko to, co kamienny.'
     },
 
 

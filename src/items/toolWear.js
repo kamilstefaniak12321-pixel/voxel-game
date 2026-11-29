@@ -107,6 +107,54 @@ export function wearStage(condition) {
 }
 export const STAGE_WORDS = { whole: 'cała', chipped: 'wyszczerbiona', cracked: 'pęknięta' };
 
+// Ikonka zużytej siekiery (1.51.1): 'axe_granite@chipped' / '@cracked' -
+// rysuje je ui/BlockIcons.js z ikonki całej. Cała - sam typ.
+export const WORN_STAGES = ['chipped', 'cracked'];
+export const wornIconKey = (type, stage) => `${type}@${stage}`;
+export function iconKeyOf(item) {
+    if (!item || !isWearing(item.type)) return item?.type ?? null;
+    const stage = wearStage(conditionOf(item));
+    return stage === 'whole' ? item.type : wornIconKey(item.type, stage);
+}
+
+// Piksele ikonki (RGBA, size × size) zużytej siekiery: wyszczerbiona traci
+// kilka pikseli ostrza, pęknięta ma jeszcze ciemną rysę przez głowicę.
+// Głowica to szare piksele, których nie ma trzonek (jak w
+// rendering/StoneToolTextures.js) - dla metalu też chłodne.
+export function wornIconPixels(source, size, stage) {
+    const result = new Uint8ClampedArray(source);
+    const head = [];
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const i = (y * size + x) * 4, r = source[i], g = source[i + 1], b = source[i + 2];
+        if (!source[i + 3] || r > g + 12 || g > b + 12) continue;
+        head.push([x, y]);
+    }
+    if (head.length < 6) return result;
+    const cx = head.reduce((sum, p) => sum + p[0], 0) / head.length, cy = head.reduce((sum, p) => sum + p[1], 0) / head.length;
+    const unit = Math.max(1, Math.round(size / 16));
+    const isHead = new Set(head.map(([x, y]) => y * size + x));
+    // Szczerby: piksele głowicy najdalej od jej środka (krawędź ostrza).
+    const edge = head.filter(([x, y]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => !isHead.has((y + dy) * size + x + dx)))
+        .sort((a, b) => Math.hypot(b[0] - cx, b[1] - cy) - Math.hypot(a[0] - cx, a[1] - cy));
+    const chips = stage === 'cracked' ? 5 : 3;
+    for (let k = 0, made = 0; k < edge.length && made < chips * unit * unit; k += 2) {
+        result[(edge[k][1] * size + edge[k][0]) * 4 + 3] = 0;
+        made++;
+    }
+    if (stage === 'cracked') {
+        // Rysa: łamana przez środek głowicy.
+        for (const [x, y] of head) {
+            const along = x - cx + (y - cy);
+            const zig = Math.round((x - cx) - (y - cy) + (Math.floor((along + size) / (2 * unit)) % 2 ? unit : 0));
+            if (Math.abs(zig) >= unit) continue;
+            const i = (y * size + x) * 4;
+            if (!result[i + 3]) continue;
+            result[i] = Math.round(result[i] * 0.28); result[i + 1] = Math.round(result[i + 1] * 0.26); result[i + 2] = Math.round(result[i + 2] * 0.3);
+        }
+    }
+    return result;
+}
+
 // Pasek pod ikonką: szary (cała) → pomarańczowy → czerwony; nowa bez paska.
 export function wearBar(item) {
     if (!item || !isWearing(item.type)) return null;

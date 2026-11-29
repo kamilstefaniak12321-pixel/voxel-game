@@ -176,7 +176,7 @@ const setup = (items, { mode = 'adventure', yaw = 0 } = {}) => {
 };
 
 {
-    const t = setup([makeItem('oak_firewood', 20, 0.4), makeItem('birch_firewood', 6), null, makeItem('stone', 4)]);
+    const t = setup([makeItem('oak_firewood', 20, 0.4), makeItem('birch_firewood', 6), null, makeItem('oak_planks', 4)]);
     // Bez kucnięcia stos nie powstaje (polano zakłada wtedy ognisko).
     check(t.click(t.ground, 0, false) === false && t.piles.piles.size === 0 && t.count('oak_firewood') === 20, 'Bez kucnięcia: to nie stos');
     check(t.click(t.ground, 3, true) === false, 'Kamień ze stosem nie ma nic wspólnego');

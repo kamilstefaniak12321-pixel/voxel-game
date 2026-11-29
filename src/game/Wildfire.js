@@ -69,7 +69,7 @@ import {
     RAIN_STOPS, FIRE_MODES, DEFAULT_FIRE_MODE, MAX_BURNING, REBURN_DAYS, CROWN_REACH, seasonFire, dampness,
     GRASS_PATCH, MAX_GRASS, GRASS_REACH, TREE_FROM_GRASS, GRASS_FROM_TREE, grassFuel, grassDryness, grassBurnSeconds,
     grassSpreadChance, grassProblem, seedlingsOf, canRegrow, SEEDLING_DAYS, SEEDLING_RADIUS, REGROW_PER_STEP, MAX_SCARS, MAX_SEEDLINGS,
-    REGROWTH_SPROUT, REGROWTH_PLANTS, LIGHTNING_IGNITES, LIGHTNING_RADIUS, sparkChance, SPARK_REACH, STONE_RING,
+    REGROWTH_SPROUT, REGROWTH_PLANTS, LIGHTNING_IGNITES, LIGHTNING_RADIUS, LIGHTNING_GRACE, sparkChance, SPARK_REACH, STONE_RING,
     METEOR_FIRE_RADIUS, METEOR_TREE, METEOR_GRASS_TRIES
 } from '../blocks/fireTraits.js';
 import { woodTraits } from '../blocks/woodTraits.js';
@@ -631,7 +631,9 @@ export class Wildfire {
         if (!force && !(this.random() < LIGHTNING_IGNITES)) return null;
         const ground = world.getGroundY(x, z);
         const tree = this.tallestTree(x, z, ground);
-        let result = tree ? this.ignite(tree.x, tree.y, tree.z, 'lightning', force) : null, target = 'tree';
+        // Piorun zapala drzewo bez względu na deszcz i wilgoć (baobabu nie).
+        let result = tree ? this.ignite(tree.x, tree.y, tree.z, 'lightning', true) : null, target = 'tree';
+        if (result?.ok && this.weather(x + 0.5, z + 0.5).rain >= RAIN_STOPS) result.tree.grace = LIGHTNING_GRACE;
         // Drzewo się nie zajęło (krzak, baobab, mokre) - zostaje trawa.
         if (!result?.ok) {
             const grass = this.igniteGrass(x, ground - 1, z, 'lightning', force);
@@ -879,7 +881,9 @@ export class Wildfire {
             }
             const weather = this.weather(burn.x + 0.5, burn.z + 0.5);
             // Deszcz gasi płonące drzewa.
-            if (weather.rain >= RAIN_STOPS && !burn.ending) { this.putOut(burn, true); game.achieve?.('fireRainedOut', { species: burn.species }); continue; }
+            // (Drzewo trafione piorunem płonie w deszczu jeszcze chwilę - grace.)
+            if (burn.grace > 0) burn.grace -= seconds;
+            if (weather.rain >= RAIN_STOPS && !burn.ending && !(burn.grace > 0)) { this.putOut(burn, true); game.achieve?.('fireRainedOut', { species: burn.species }); continue; }
 
             if (!burn.ending) {
                 burn.time += seconds;

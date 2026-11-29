@@ -41,6 +41,12 @@ function covers(id) {
     return Boolean(definition) && definition.sound !== 'wood' && !definition.tree && definition.model !== 'structure';
 }
 
+// Czy przedmiot w ręce to blok, którym da się okryć mielerz.
+export function coverBlock(type) {
+    const id = type ? getBlockId(type) : 0;
+    return Boolean(id) && covers(id);
+}
+
 // Okrycie stosu: { top, sides, ok } - blok nad stosem i ile boków zakrytych.
 export function kilnCover(world, pile) {
     const top = covers(world.getBlockId(pile.x, pile.y + 1, pile.z));
@@ -113,7 +119,7 @@ export class Woodpiles {
             // bierze się węgiel.
             if (pile.kiln) { this.notice(this.description(pile)); return true; }
             if (pile.coal > 0) {
-                if (type) { if (crouching && type !== STARTER && !wood) return false; this.notice(this.description(pile)); return true; }
+                if (type) { if ((crouching || coverBlock(type)) && type !== STARTER && !wood) return false; this.notice(this.description(pile)); return true; }
                 const want = crouching ? pile.coal : 1;
                 const taken = Math.min(want, Math.max(0, inventory.room('charcoal')));
                 if (taken === 0) { this.notice('Ekwipunek pełny'); return true; }
@@ -154,7 +160,9 @@ export class Woodpiles {
                 this.notice(pile.logs.length ? this.description(pile) : 'Stos pusty - rozbij go albo dołóż polana');
             }
             // Z kucnięciem i blokiem w ręce - blok staje obok (jak przy skrzyni).
-            else if (crouching) return false;
+            // Blok, którym okrywa się mielerz (ziemia, piasek, kamień), staje
+            // na stosie i przy nim także bez kucania (1.51.1).
+            else if (crouching || coverBlock(type)) return false;
             else this.notice(this.description(pile));
             return true;
         }
@@ -222,7 +230,7 @@ export class Woodpiles {
             if (!pile.kiln) continue;
             if (!world.getChunk(world.toChunkCoord(pile.x), world.toChunkCoord(pile.z))) continue;
             const covered = kilnCover(world, pile).ok;
-            if (smoke && Math.random() < seconds * (covered ? 1.2 : 5)) {
+            if (smoke && Math.random() < seconds * (covered ? 3.5 : 6)) {
                 game.campfires?.renderer?.emit({ x: pile.x, y: pile.y + (covered ? 1.45 : 0.4), z: pile.z }, !covered && Math.random() < 0.3, null, 0.8);
             }
             // Czas liczy gospodarz (jak schnięcie stosów) - gość dostaje wynik.

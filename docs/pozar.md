@@ -128,11 +128,18 @@ liczy się wcale - robi to gospodarz.
 - **6 na 10** takich piorunów próbuje coś zapalić: najwyższe drzewo
   w promieniu **5 bloków** od uderzenia (jego czubek), a gdy drzewa nie
   ma - trawę w miejscu uderzenia.
-- Dalej zwykłe zasady: **w deszczu nic się nie zajmie**, mokre drzewo
-  i mokra trawa opierają się, baobab nie płonie. Burza i deszcz chodzą
-  w grze razem, więc pożar od pioruna zdarza się na skraju burzy
-  i w „suchej burzy" - rzadko, i tak ma być.
+- **Drzewo trafione piorunem zajmuje się zawsze** (od 1.51.1) - także
+  w deszczu i mokre; tylko baobab nie. W deszczu płonie **25 sekund**,
+  potem deszcz je gasi; ogień w deszczu się nie szerzy. Trafione drzewo
+  traci dół korony albo - cienkie - spala się, zależnie od tego, ile
+  zdąży.
+- **Trawa** słucha zwykłych zasad: w deszczu i na mokrym się nie zajmie.
+  Prawdziwy pożar od pioruna zdarza się więc na skraju burzy.
 - Piorun w teren niewczytany niczego nie zapala.
+- **Jak często** (pomiar w grze, 1.51.1): w 160 minutach burzy nad
+  graczem było 47 błyskawic, z tego 16 w ziemię, a 1 w teren wczytany
+  (zasięg widzenia 96 bloków). Trafione drzewo to rzadki widok - raz na
+  burzę albo rzadziej.
 
 ### Iskry z ogniska
 
@@ -260,9 +267,9 @@ leci z niego iskra. Trzy ostatnie działają przy każdym ustawieniu poza
 
 ## Luki
 
-- **Pożar od pioruna jest rzadki**: burza i deszcz chodzą razem, więc
-  piorun zapala tylko na skraju burzy albo gdy deszcz jeszcze nie doszedł.
-  Jak często wychodzi to w długiej grze - nie zmierzone.
+- **Pożar od pioruna jest rzadki**: mało piorunów bije w ziemię blisko
+  gracza (liczby w rozdziale o piorunie), a w deszczu trafione drzewo
+  płonie tylko chwilę i ogień się nie szerzy.
 - **Pioruny biją tylko wokół gracza** (tam, gdzie widać błyskawice) -
   daleka burza niczego nie zapali.
 - **Krąg z kamieni liczy się zgrubnie**: 6 z 8 pól wokół ogniska, pełne

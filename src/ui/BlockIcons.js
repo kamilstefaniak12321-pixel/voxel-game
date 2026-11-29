@@ -19,6 +19,7 @@ import { pixelPlantIconPixels } from './PixelPlantIcon.js';
 import { modelIconPixels } from './ModelIcon.js';
 import { getItemModel as getFruitItemModel } from '../rendering/ItemGeometry.js';
 import { getTorchInfo } from '../blocks/torches.js';
+import { isWearing, WORN_STAGES, wornIconKey, wornIconPixels } from '../items/toolWear.js';
 import { getTorchFaces } from '../rendering/TorchGeometry.js';
 import { loadTextureRegionURL } from '../rendering/TextureSheets.js';
 import { installUiTextureSheets } from './UiTextureSheets.js';
@@ -268,7 +269,10 @@ async function iconCacheKey() {
 
 // Ile ikonek ma być (każdy blok i każdy przedmiot ma swoją).
 function expectedIconNames() {
-    return new Set([...Object.keys(BLOCK_TYPES), ...Object.keys(ITEM_TYPES)]);
+    // (Od 1.51.1 także ikonki zużytych siekier - po dwie na siekierę.)
+    const worn = Object.keys(ITEM_TYPES).filter((type) => isWearing(type) && ATLAS_TILES[ITEM_TYPES[type].icon])
+        .flatMap((type) => WORN_STAGES.map((stage) => wornIconKey(type, stage)));
+    return new Set([...Object.keys(BLOCK_TYPES), ...Object.keys(ITEM_TYPES), ...worn]);
 }
 
 // Zapis: lista różnych obrazków i dla każdej nazwy numer obrazka
@@ -504,6 +508,29 @@ async function drawBlockIcons() {
     for (const [type, item] of Object.entries(ITEM_TYPES)) {
         const fruit = getFruitItemModel(type);
         icons.set(type, fruit ? modelIcon(fruit.faces, fruit.texture) : flatIcon(atlas, item.icon));
+    }
+
+    // Zużyte siekiery (1.51.1, items/toolWear.js): wyszczerbiona i pęknięta
+    // ikonka powstaje z ikonki całej.
+    for (const [type, item] of Object.entries(ITEM_TYPES)) {
+        const tile = isWearing(type) ? ATLAS_TILES[item.icon] : null;
+        if (!tile) continue;
+        const small = document.createElement('canvas');
+        small.width = small.height = T;
+        const pen = small.getContext('2d', { willReadFrequently: true });
+        pen.drawImage(atlas, tile.x * T, tile.y * T, T, T, 0, 0, T, T);
+        const source = pen.getImageData(0, 0, T, T);
+        for (const stage of WORN_STAGES) {
+            const worn = pen.createImageData(T, T);
+            worn.data.set(wornIconPixels(source.data, T, stage));
+            pen.putImageData(worn, 0, 0);
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = ICON_SIZE;
+            const ctx = canvas.getContext('2d');
+            ctx.imageSmoothingEnabled = smooth;
+            ctx.drawImage(small, 0, 0, T, T, 0, 0, ICON_SIZE, ICON_SIZE);
+            icons.set(wornIconKey(type, stage), canvas.toDataURL());
+        }
     }
 
 

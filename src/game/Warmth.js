@@ -57,10 +57,13 @@ export const BLOCKS_MAX = 12;
 export const WET_CLOTHES = 0.3;
 const SCAN = Math.ceil(TORCH_REACH);
 
+export const BLOOMERY_HEAT = 12;
 // Bloki, które grzeją: numer -> ciepło tuż obok (°C).
 const HEAT_BLOCKS = new Map();
 for (const type of ['lamp', 'lamp_red', 'lamp_green', 'lamp_blue', 'lamp_purple']) HEAT_BLOCKS.set(getBlockId(type), TORCH_HEAT);
 HEAT_BLOCKS.set(getBlockId('meteorite'), 4);
+// Płonąca dymarka (1.51.1, items/metal.js) grzeje jak dobre ognisko z bliska.
+HEAT_BLOCKS.set(getBlockId('bloomery_lit'), BLOOMERY_HEAT);
 
 export function blockHeat(id) {
     // (Od 1.35.0: przygasająca pochodnia grzeje o połowę słabiej, ogarek wcale.)

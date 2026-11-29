@@ -297,6 +297,9 @@ export const NEW_WORLD_FIRE_MODE = 'full';
 // decyduje pogoda), i jak daleko od miejsca uderzenia szuka drzewa.
 export const LIGHTNING_IGNITES = 0.6;
 export const LIGHTNING_RADIUS = 5;
+// Drzewo trafione piorunem zajmuje się także w deszczu i na mokro (1.51.1)
+// - deszcz gasi je dopiero po tylu sekundach. Ogień w deszczu się nie szerzy.
+export const LIGHTNING_GRACE = 25;
 
 // Iskry z ogniska. sparks - iskry drewna 0-3 (blocks/woodTraits.js),
 // wind - wiatr (bloki/s), dryness - suchość trawy w tym miejscu.

@@ -84,9 +84,10 @@ w ręce, `daj [skała]`, `stan <procent>`.
 
 ## Luki
 
-- **Trzy wyglądy siekiery** (ikonka i w dłoni: cała, wyszczerbiona,
-  pęknięta) - na razie jest tylko pasek i komunikaty. Ikonki rzeczy są
-  rysowane raz na rodzaj, nie na stan stosu.
+- **Trzy wyglądy siekiery**: od 1.51.1 ikonka w ekwipunku i na pasku ma
+  trzy stany - cała, wyszczerbiona (brak kilku pikseli ostrza), pęknięta
+  (rysa przez głowicę). **W dłoni** i w skrzyni siekiera wygląda zawsze
+  jak cała.
 - **Kilof, łopata i nóż** nie mają jeszcze twardości ani zużycia.
 - **Metal meteorytowy** wszedł w 1.51.0 ([metal.md](metal.md)): twardość
   20, bez zużycia, trzy razy szybsze cięcie, jedyny na olbrzymy (pień

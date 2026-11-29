@@ -308,11 +308,12 @@ Jaskinie, rudy i warstwy skał, wodospady, klify nadmorskie, pory roku.
   większe niż chunk (rzeki, drzewa) liczymy tak, żeby każdy chunk
   dostał ten sam wynik dla wspólnych miejsc.
 - **Typy terenu**: generator klasyczny już się nie zmienia. Realistyczny
-  zmienia się z każdym etapem - w istniejących światach realistycznych
-  niezmienione chunki dostaną nowy kształt, a zmienione przez gracza
-  zostają (na ich brzegach mogą być uskoki). Gdy generator będzie
-  gotowy, zamrozimy jego wersję (jak klasyczny) i dalsze zmiany pójdą
-  do nowego typu.
+  zmieniał się z każdym etapem - w istniejących światach realistycznych
+  niezmienione chunki dostawały nowy kształt, a zmienione przez gracza
+  zostawały (na ich brzegach mogą być uskoki). Od 1.45.0 większa zmiana
+  kształtu to nowy profil liczb i nowy typ terenu (`shapes.js`): dawny
+  teren realistyczny (morze 48, góry do 128) został przy swoich liczbach,
+  a nowe światy dostają teren 346 (`docs/teren-346.md`).
 - **Wydajność**: realistyczny liczy ~3 µs na kolumnę, wygenerowanie
   chunka to ~1 ms razem ze skałami (klasyczny ~0,5 ms), w lesie z
   drzewami ~2 ms (drzewa z okolicy są pamiętane - sąsiednie chunki
@@ -323,9 +324,10 @@ Jaskinie, rudy i warstwy skał, wodospady, klify nadmorskie, pory roku.
   był gotowy w kilku ms (`/wydajnosc`, `/wydajnosc test`).
 - **Profile terenu** (od 1.45.0, `src/world/terrain/shapes.js`):
   generator realistyczny ma dwa zestawy liczb - `legacy` (ten plik,
-  `TerrainShape.js`: morze 48, teren do 128 - światy *Realistyczny*)
-  i `tall` (`TerrainShapeTall.js`: morze 96, góry do ok. 320 - typ
-  *Realistyczny 346*, na razie próbny). Geology, Biomes, Rivers
+  `TerrainShape.js`: morze 48, teren do 128 - typ *Realistyczny
+  (dawny)*, światy sprzed 1.47.0) i `tall` (`TerrainShapeTall.js`: morze
+  96, góry do ok. 320, biomy 3 razy większe - typ *Realistyczny*, od
+  1.47.0 domyślny dla nowych światów). Geology, Biomes, Rivers
   i Forests czytają liczby z `generator.shape` i poziom morza
   z `generator.seaLevel`; granice biomów, lasu, skał, śniegu i klimatu
   porównują wysokość przeliczoną na skalę starego terenu

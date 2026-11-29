@@ -2102,8 +2102,23 @@ export class RealisticGenerator {
     // Miejsce startu nowego świata: najbliższy suchy, niezbyt stromy
     // ląd na nizinie, nie przy pniu drzewa (szukamy coraz dalej od
     // podanego punktu).
+    //
+    // Teren 346 (shape.SPAWN_TEMPERATURE): najpierw tylko w umiarkowanym
+    // klimacie - nie w mrozie i nie na pustyni; dopiero gdy takiego
+    // miejsca nie ma w zasięgu, gdziekolwiek.
 
     findSpawn(x0, z0) {
+
+        const climate = this.shape.SPAWN_TEMPERATURE;
+
+        return (climate && this.searchSpawn(x0, z0, climate)) ??
+            this.searchSpawn(x0, z0, null) ??
+            { x: x0, z: z0 };
+
+    }
+
+
+    searchSpawn(x0, z0, climate) {
 
         for (let radius = 0; radius <= 4096; radius += 24) {
 
@@ -2115,6 +2130,18 @@ export class RealisticGenerator {
 
                 const x = Math.round(x0 + Math.cos(angle) * radius);
                 const z = Math.round(z0 + Math.sin(angle) * radius);
+
+                // Klimat jest tani (samo pole) - sprawdzamy go przed terenem.
+
+                if (climate) {
+
+                    const warmth = this.temperatureAt(x, z);
+
+                    if (warmth < climate[0] || warmth > climate[1]) {
+                        continue;
+                    }
+
+                }
 
                 const sample = this.compute(x, z);
 
@@ -2141,7 +2168,7 @@ export class RealisticGenerator {
 
         }
 
-        return { x: x0, z: z0 };
+        return null;
 
     }
 

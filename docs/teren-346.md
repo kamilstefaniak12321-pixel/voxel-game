@@ -1,9 +1,10 @@
 # Teren 346 - wyższy świat i większe biomy (projekt)
 
 > **Stan: projekt uzgodniony z Kamilem 28.11.2026.** Etap 1 - wersja
-> 1.44.0 (PR #198, wydana). Etap 2 - wersja 1.45.0 (PR #199): teren 346
-> jako próbny typ terenu. Chmury między górami - wersja 1.46.0. Dalej:
-> etap 3 (biomy 3 razy większe) - w osobnym PR.
+> 1.44.0 (PR #198, wydana). Etap 2 - wersja 1.45.0 (PR #199, wydana):
+> teren 346 jako próbny typ terenu. Chmury między górami - wersja 1.46.0
+> (PR #200, wydana). Etap 3 - wersja 1.47.0 (PR #201): biomy 3 razy
+> większe, teren 346 jest terenem nowych światów.
 
 ## Co ustaliliśmy
 
@@ -47,12 +48,11 @@ zmienia - to fundament pod etap 2.
 
 ## Etap 2 - teren 346 (1.45.0)
 
-Nowy typ terenu **„Realistyczny 346 (próbny)”** (`realistic-346`,
-`world/terrain/generators.js`). Na razie tylko w trybie programisty
-(Menu → nowy świat → tryb *Programista* → typ terenu), bo w etapie 3
-(biomy 3 razy większe) teren jeszcze się zmieni - nowe kawałki próbnego
-świata nie pasowałyby wtedy do starych. W etapie 3 teren 346 stanie się
-domyślny dla nowych światów, dostępny w każdym trybie.
+Nowy typ terenu `realistic-346` (`world/terrain/generators.js`).
+W 1.45.0 i 1.46.0 był próbny - **„Realistyczny 346 (próbny)”**, tylko
+w trybie programisty - bo w etapie 3 teren miał się jeszcze zmienić. Od
+1.47.0 to zwykły **„Realistyczny”**: domyślny dla nowych światów,
+w każdym trybie gry (etap 3 niżej).
 
 - **Ten sam generator, inny profil.** Generator realistyczny czyta
   wszystkie liczby kształtu terenu z `generator.shape`
@@ -133,11 +133,78 @@ płyną nad nimi. Opis techniczny: `docs/pogoda.md` (Chmury).
   `tools/sprawdz_chmury_gory_webgl.mjs` (wieża na placu testowym ginie
   w chmurze, wystaje nad morze chmur, mgła w chmurze).
 
-## Etap 3 - biomy 3 razy większe (plan)
+## Etap 3 - biomy 3 razy większe (1.47.0)
 
-- Pola klimatu (temperatura, wilgotność), lasów, mokradeł i poszarpania
-  granic biomów - skala ×3 w nowym generatorze.
-- Mapa, `/biom znajdz`, osiągnięcia za biomy - sprawdzić zasięgi wyszukiwania.
+Teren 346 dostał trzy razy większe biomy i stał się terenem nowych
+światów. Liczby: `TerrainShapeTall.js`; test: `tools/sprawdz_biomy_x3.mjs`.
+
+![Mapa biomów 12 × 12 km, ten sam seed: przed (1.46.0) i po (1.47.0)](biomy-x3-1470.jpg)
+
+- **Skale pól razy trzy**: klimat (temperatura 3200 → 9600 bloków,
+  wilgotność 1900 → 5700), plamy lasów i łąk (190 → 570), plamy rodzajów
+  lasu (420 → 1260) i mokradeł (90 → 270). Progi zostają - lasu, łąk
+  i każdego biomu jest w świecie tyle samo co przedtem (sprawdzone na
+  sześciu seedach, 48 × 48 km: udziały różnią się o ułamki procenta),
+  zmienia się tylko wielkość plam.
+- **Co z tego wychodzi.** Typowy płat lasu jednego rodzaju ma ok.
+  350-600 bloków (przedtem ok. 180-330), łąki ok. 1000 (przedtem ok.
+  500-700). To ok. 2 razy w każdą stronę (4 razy większa powierzchnia),
+  a nie 3: lasy i łąki dalej przecinają rzeki z mokradłami, jeziora, góry
+  i brzegi morza, które zostały tej samej wielkości. Blisko połowa
+  długości lasów leży teraz w odcinkach po 400 bloków i więcej (w dawnym
+  terenie ok. 7%). Inny klimat jest daleko: półpustynia, sawanna i las
+  deszczowy zwykle 3-7 km od startu, czasem ok. 10 km (przedtem 1-3 km);
+  wszystkie biomy lądowe mieszczą się zwykle w promieniu 6-8 km od startu
+  (przedtem ok. 2,5 km; 20 seedów). Góry ze śniegiem są zwykle ok.
+  kilometra od startu.
+- **Granice biomów** są przesuwane szumem trzy razy dalej (do 30 bloków)
+  i trzy razy większymi falami; trzecia oktawa szumu (`edgeOctaves`)
+  zostawia drobne strzępy przy samej granicy. Plamy kosodrzewiny - dwa
+  razy większe.
+- **Pasma gór i równiny** są o ponad połowę rozleglejsze (skala
+  wypiętrzenia 1500 → 2400, erozji 650 → 1000): gór jest tyle samo
+  (ok. 10-14% świata, szczyty dalej do ok. 320), ale w mniejszej liczbie
+  większych pasm. Kontynenty, kotliny, płaskowyże, wzgórza, rzeki
+  i jeziora - bez zmian.
+- **Bez zmian zostają** plamy gatunków w lesie (w dużym lesie dalej
+  przeplatają się dęby z lipami), kępy kwiatów, trawa, krzaki, wydmy.
+- **Start w umiarkowanym klimacie** (`SPAWN_TEMPERATURE`): nowy świat
+  zaczyna się tam, gdzie ciepło klimatu jest między -0,3 a 0,2 - nie
+  w mrozie i nie na pustyni, bo przy tak dużych strefach szłoby się
+  stamtąd kilka kilometrów. Na 300 seedach: start zwykle kilkadziesiąt
+  bloków od środka świata (mediana 48), w co dziesiątym świecie dalej niż
+  480, najdalej 1,5 km; przedtem 23% światów zaczynało poza tym
+  przedziałem. Gdy takiego miejsca nie ma w promieniu 4 km - gdziekolwiek,
+  jak dawniej.
+- **Teren nowych światów.** `realistic-346` nazywa się teraz
+  *Realistyczny* i jest domyślny w każdym trybie gry. Dawny teren
+  (`realistic`) nazywa się *Realistyczny (dawny)* - światy sprzed 1.47.0
+  zostają na nim blok w blok (test `tools/sprawdz_swiat_346.mjs`), nowy
+  świat z nim da się założyć tylko w trybie programisty. Tło menu zostaje
+  na dawnym terenie (ustawione widoki).
+- **Komendy.** `/biom znajdz` szuka w terenie 346 trzy razy dalej
+  (domyślnie 9000 bloków, najwyżej 24 000); krok szukania rośnie
+  z odległością, więc trwa to sekundy. `/biom rozmiar` - jak daleko
+  sięga biom, w którym stoisz. `/teren profil` mówi, jak duże są biomy.
+  `/mapa ... 128` - mapa ok. 24 × 24 km, na której widać strefy klimatu.
+- **Osiągnięcie** *Puszcza* - 400 bloków pieszo w głąb lasu.
+- **Gra ze znajomymi**: protokół 3 - gra 1.46 i 1.47 nie zagrają razem
+  (gość buduje teren u siebie z ziarna; w starszej grze teren 346 miałby
+  inne biomy niż u gospodarza).
+- **Rzeki w wysokich górach** (obejrzane): wodospady są 1,5-2 razy
+  częstsze niż w dawnym terenie i wyższe - zwykle 7-8 bloków, co dziesiąty
+  ponad 15, najwyższe ok. 40 (w dawnym: zwykle 7, najwyższe ok. 20). Na
+  stromych zboczach rzeka schodzi kaskadą kilku wodospadów pod rząd.
+  Zostaje tak.
+- **Próbne światy z 1.45.0 i 1.46.0** (teren *Realistyczny 346 (próbny)*):
+  numer terenu jest ten sam, więc nowe kawałki takiego świata mają już
+  nowe biomy i pasma gór, a kawałki zmienione wcześniej przez gracza
+  zostają - na ich brzegach będą uskoki. Menu to zapowiadało.
+
+Od 1.47.0 teren 346 jest w zwykłych światach graczy. Zmiana jego liczb
+zmienia niezapisane kawałki tych światów - większe zmiany kształtu terenu
+powinny wchodzić jako nowy profil (`shapes.js`) i nowy typ terenu, tak jak
+teraz dawny teren został przy swoim.
 
 ## Luki i rzeczy do sprawdzenia
 
@@ -155,12 +222,25 @@ płyną nad nimi. Opis techniczny: `docs/pogoda.md` (Chmury).
 - Mgła w chmurze dotyczy bloków, wody, roślin i modeli; cząsteczki
   (deszcz, śnieg, liście) rysują się po swojemu.
 
+- Biomy 3 razy większe: skale pól są trzy razy większe, ale typowy płat
+  lasu wyszedł ok. 2 razy szerszy (rzeki, jeziora, góry i brzegi tną
+  płaty jak dawniej). Żeby było równo 3 razy, trzeba by powiększyć też
+  kontynenty i sieć rzek - morza byłyby wtedy trzy razy szersze.
+- Inny klimat jest daleko (zwykle 3-7 km, czasem ok. 10 km): osiągnięcia
+  *Turysta*, *Drzewa świata* i *Smaki dalekich stron* wymagają w nowych
+  światach dłuższych wypraw niż w dawnych.
+- Start w umiarkowanym klimacie patrzy tylko na ciepło - świat może
+  zacząć się na plaży albo na mokradłach, jak dawniej.
+- `/biom znajdz` daleko (ponad 1600 bloków) szuka rzadziej - może podać
+  miejsce trochę dalsze niż najbliższe i pominąć wąski biom (rzeka,
+  plaża), jeśli w pobliżu go nie ma.
+- Osiągnięcie *Puszcza* liczy odległość od miejsca wejścia do lasu -
+  teleport w głąb lasu (`/tp`, `/biom znajdz ... tp`) też je zalicza.
 - Teren 346: rzeki i jeziora mają te same liczby co w starym terenie
-  (szerokość, głębokość koryta, próg wodospadu 5 bloków) - w wyższych
-  górach jest więcej wodospadów. Do obejrzenia przy etapie 3.
-- Teren 346: przy skali ×3 biomów w etapie 3 może się zmienić też
-  szerokość pasm górskich (dziś kontynenty i wypiętrzenie mają skale
-  starego terenu).
+  (szerokość, głębokość koryta, próg wodospadu 5 bloków). Dwie rzeki
+  obok siebie potrafią spadać z jednego zbocza równoległymi kaskadami.
+- Etap 3 oglądany na mapach biomów, w liczbach i na zdjęciach z gry
+  w Chrome bez karty graficznej; nie na telefonie.
 
 - Pamięć rośnie razem z wysokością: przy największym zasięgu pełnych
   chunków (192 bloki, ok. 600 chunków) tablice to ok. 210 MB zamiast

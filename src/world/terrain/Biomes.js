@@ -744,8 +744,8 @@ export class Biomes {
         // Miejsce sprawdzania klimatu i lasów przesunięte szumem -
         // poszarpane granice biomów.
 
-        const cx = x + this.field(this.noise.edgeX, x, z, B.edgeScale, 2) * B.edge;
-        const cz = z + this.field(this.noise.edgeZ, x, z, B.edgeScale, 2) * B.edge;
+        const cx = x + this.field(this.noise.edgeX, x, z, B.edgeScale, B.edgeOctaves) * B.edge;
+        const cz = z + this.field(this.noise.edgeZ, x, z, B.edgeScale, B.edgeOctaves) * B.edge;
 
         out[0] = G.field(G.noise.temperature, cx, cz, this.shape.SCALES.temperature, 2);
         out[1] = G.field(G.noise.humidity, cx, cz, this.shape.SCALES.humidity, 2);

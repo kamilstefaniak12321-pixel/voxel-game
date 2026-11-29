@@ -4,8 +4,9 @@
 // - profile terenu (world/terrain/shapes.js): stary teren bez zmian,
 //   teren 346 - morze 96, góry do ok. 320, przeliczenie wysokości na
 //   skalę starego terenu (granice biomów, lasu, skał, śniegu),
-// - nowy typ terenu 'realistic-346' (na razie próbny - tryb programisty),
-//   chunki w osobnym wątku jak w realistycznym,
+// - typ terenu 'realistic-346' (od 1.47.0 domyślny dla nowych światów;
+//   biomy 3 razy większe - tools/sprawdz_biomy_x3.mjs), chunki w osobnym
+//   wątku jak w dawnym realistycznym,
 // - kształt: głębokie oceany, góry ponad 280 bez ścinania granicą,
 //   śnieg i goła skała wysoko w górach, drzewa nad dawną granicą 128,
 //   gruba skała pod nizinami,
@@ -83,7 +84,7 @@ check([-40, 0, 17.25, 46, 300].every((v) => legacy.toLegacy(v) === v && legacy.f
 check(Object.keys(LEGACY).every((key) => legacy[key] === LEGACY[key]), 'Stary teren: wszystkie liczby z TerrainShape.js bez zmian');
 equal([tall.SEA_LEVEL, tall.TOP], [96, CHUNK_HEIGHT], 'Teren 346: morze 96, teren do samej góry świata');
 check(tall.RIVERS === LEGACY.RIVERS && tall.PLANTS === LEGACY.PLANTS, 'Teren 346: rzeki i rośliny z tymi samymi liczbami');
-check(tall.SCALES.ridges > LEGACY.SCALES.ridges && tall.SCALES.continent === LEGACY.SCALES.continent, 'Teren 346: szersze grzbiety gór, kontynenty tej samej wielkości (biomy - etap 3)');
+check(tall.SCALES.ridges > LEGACY.SCALES.ridges && tall.SCALES.continent === LEGACY.SCALES.continent, 'Teren 346: szersze grzbiety gór, kontynenty tej samej wielkości');
 check(Object.isFrozen(tall) && Object.isFrozen(tall.SCALES), 'Profile są zamrożone');
 assert.throws(() => terrainShape('nie-ma'), /Nieznany profil/);
 checks++;
@@ -107,8 +108,8 @@ checks++;
 // --- Typ terenu ---------------------------------------------------
 
 const type = TERRAIN_TYPES['realistic-346'];
-check(type && type.developer === true && !type.hidden, 'Teren 346: próbny typ terenu w trybie programisty');
-check(terrainName('realistic-346').includes('346'), 'Nazwa w menu');
+check(type && !type.developer && !type.hidden, 'Teren 346: typ terenu w każdym trybie gry (od 1.47.0)');
+equal([terrainName('realistic-346'), terrainName('realistic')], ['Realistyczny', 'Realistyczny (dawny)'], 'Nazwy w menu');
 check(generatesInWorker('realistic-346') && generatesInWorker('realistic') && !generatesInWorker('classic') && !generatesInWorker('flat'),
     'Chunki terenu 346 w osobnym wątku (jak realistyczny)');
 check(read('src/ui/texts.js').includes("'realistic-346':"), 'Opis typu terenu w menu');

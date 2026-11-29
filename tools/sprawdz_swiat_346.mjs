@@ -199,7 +199,7 @@ equal([CHUNK_HEIGHT, LEGACY_TERRAIN_HEIGHT], [346, 128], 'Świat 0-346, dawny te
 
 {
     const { PROTOCOL_VERSION, encodeBlocks, decodeBlocks } = await import('../src/net/protocol.js');
-    equal(PROTOCOL_VERSION, 2, 'Protokół 2: 1.43 i 1.44 nie grają razem');
+    check(PROTOCOL_VERSION >= 2, 'Protokół co najmniej 2: 1.43 i 1.44 nie grają razem');
     const blocks = new Uint16Array(CHUNK_HEIGHT * LAYER); blocks.fill(1, 0, 90 * LAYER); blocks[345 * LAYER + 3] = 7;
     const data = encodeBlocks(blocks);
     check(hash(decodeBlocks(data)) === hash(blocks) && data.d.length < 2000, `Chunk 346 przez sieć: RLE (${data.d.length} znaków)`);

@@ -239,13 +239,14 @@ Współrzędne można podawać względem gracza: `~` (tu, gdzie stoję),
 | `/przesada` | najbliższe miejsce, w którym jedna roślina opanowała całą okolicę (tryb przesady, `docs/przesada.md`); `/przesada tp` - przenosi na środek |
 | `/biom` | biom pod graczem (teren realistyczny): co tam rośnie, temperatura, wilgotność, siedlisko trawy (`docs/trawa.md`), ile biomów odwiedzone (`docs/biomy.md`) |
 | `/biom lista` | wszystkie biomy (✔ - odwiedzone) i słowa do szukania |
-| `/biom znajdz <biom> [promien] [tp]` | najbliższy biom, np. `hala`, `mokradla`, `bor`, `snieg`, `plaza`; `tp` - od razu teleport |
+| `/biom rozmiar` | jak daleko sięga biom, w którym stoisz: rozpiętość ze wschodu na zachód i z północy na południe, najbliższa i najdalsza granica (sprawdzenie wielkości biomów; od 1.47.0) |
+| `/biom znajdz <biom> [promien] [tp]` | najbliższy biom, np. `hala`, `mokradla`, `bor`, `snieg`, `plaza`; `tp` - od razu teleport. Promień domyślnie 3000 bloków (do 8000), w terenie nowych światów (biomy 3 razy większe) 9000 (do 24 000); daleko szuka rzadziej, więc trwa to sekundy |
 | `/teren <x> <z>` | to samo dla dowolnego miejsca (`~` = względem gracza) |
 | `/teren formy` | lista form terenu do szukania |
 | `/teren znajdz <forma> [promien] [tp]` | najbliższa forma terenu (np. `turnia`, `kotlina`, `plaskowyz`, `wyzyna`); `tp` - od razu teleport |
-| `/teren profil` | profil wysokości świata: poziom morza, do jakiej wysokości sięga teren, najgłębsze morze, od jakiej wysokości goła skała, śnieg i góry, podstawa chmur teraz (teren 346: morze 96, góry do ok. 320 - `docs/teren-346.md`) |
+| `/teren profil` | profil wysokości świata: poziom morza, do jakiej wysokości sięga teren, najgłębsze morze, od jakiej wysokości goła skała, śnieg i góry, podstawa chmur teraz, wielkość biomów (teren nowych światów: morze 96, góry do ok. 320, biomy 3 razy większe - `docs/teren-346.md`) |
 | `/teren szczyt [promien] [tp]` | najwyższy punkt terenu w promieniu (domyślnie 1500 bloków, do 4000); `tp` - przeniesienie na szczyt |
-| `/mapa [warstwa] [skala]` | mapa terenu z góry (klawisz **M**); warstwy: `teren`, `formy`, `pasy`, `skaly` (skała na wierzchu albo pod glebą), `przekroj` (przekrój pionowy w kierunku patrzenia, domyślnie 1 blok na punkt), `lasy` (gatunek drzew, który przeważa, i gęstość lasu), `pogoda` (chmury, opady, fronty i wiatr na żywo; domyślnie 64 bloki na punkt), `biomy` (biomy z legendą), `kontynent`, `wypietrzenie`, `erozja`, `grzbiety`, `gory`, `wyzyny`, `temperatura`, `wilgotnosc`; skala = bloki na punkt (1-64) |
+| `/mapa [warstwa] [skala]` | mapa terenu z góry (klawisz **M**); warstwy: `teren`, `formy`, `pasy`, `skaly` (skała na wierzchu albo pod glebą), `przekroj` (przekrój pionowy w kierunku patrzenia, domyślnie 1 blok na punkt), `lasy` (gatunek drzew, który przeważa, i gęstość lasu), `pogoda` (chmury, opady, fronty i wiatr na żywo; domyślnie 64 bloki na punkt), `biomy` (biomy z legendą), `kontynent`, `wypietrzenie`, `erozja`, `grzbiety`, `gory`, `wyzyny`, `temperatura`, `wilgotnosc`; skala = bloki na punkt (1-128; 128 to mapa ok. 24 × 24 km - widać na niej strefy klimatu) |
 | `/mapa wyl` | zamyka mapę |
 | `/skaly` | skały w kolumnie pod graczem, od góry (np. trawa 1, ziemia 3, piaskowiec 12...) |
 | `/skaly statystyki [promien]` | udział skał w okolicy (domyślnie 128 bloków) i ile lepidolitu wychodzi na wierzch |

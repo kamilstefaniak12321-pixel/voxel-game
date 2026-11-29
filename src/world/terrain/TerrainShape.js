@@ -183,6 +183,17 @@ export const CLOUD_RISE = 0;
 // DEEP_SEA[0] bloków pod morzem (początek) do DEEP_SEA[1] (całkiem).
 export const DEEP_SEA = [-6, -18];
 
+// Wielkość biomów (od 1.47.0): ile razy większe są plamy biomów niż
+// w starym terenie. Same plamy robią skale pól (SCALES, BIOME_SHAPE,
+// FORESTS); ta liczba mówi reszcie gry, jak daleko i jak gęsto szukać
+// biomu (/biom znajdz).
+export const BIOME_SIZE = 1;
+
+// Start nowego świata (od 1.47.0): przedział ciepła klimatu (pole
+// -1..1), w którym szukamy miejsca startu - gracz nie zaczyna w mrozie
+// ani na pustyni. null - gdziekolwiek (stary teren, jak dawniej).
+export const SPAWN_TEMPERATURE = null;
+
 
 // PODZIAŁ WYSOKOŚCIOWY (do opisu i mapy; bloki nad morzem):
 // nizina < RELIEF_UPLAND <= wyżyna < RELIEF_MOUNTAINS <= góry
@@ -336,6 +347,9 @@ export const PLANTS = {
 export const BIOME_SHAPE = {
     edge: 10,
     edgeScale: 40,
+    // Ile oktaw ma szum poszarpania granic (teren 346 - trzy: przy
+    // większych biomach granica jest poszarpana i z daleka, i z bliska).
+    edgeOctaves: 2,
     duneBiome: 0.35,
     snowLine: 58,
     snowWarm: 6,

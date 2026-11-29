@@ -36,20 +36,24 @@ import { TestSiteGenerator } from './TestSiteGenerator.js';
 
 export const TERRAIN_TYPES = {
 
-    realistic: {
+    // Teren realistyczny nowych światów (od 1.47.0; docs/teren-346.md):
+    // świat 0-346, morze 96, góry do ok. 320, biomy trzy razy większe.
+    // W 1.45.0 i 1.46.0 był próbny (tryb programisty) i miał mniejsze
+    // biomy - numer terenu został ten sam.
+    'realistic-346': {
         name: 'Realistyczny',
         worker: true,
-        create: (seed) => new RealisticGenerator(seed)
+        create: (seed) => new RealisticGenerator(seed, { shape: 'tall' })
     },
 
-    // Teren 346 (od 1.45.0, docs/teren-346.md): morze 96, góry do ok. 320.
-    // Na razie próbny - tylko w trybie programisty; w następnym etapie
-    // (biomy 3 razy większe) jeszcze się zmieni.
-    'realistic-346': {
-        name: 'Realistyczny 346 (próbny)',
+    // Dawny teren realistyczny (morze 48, góry do 128) - światy sprzed
+    // 1.47.0 zostają na nim blok w blok. Nowy świat z takim terenem - tylko
+    // w trybie programisty (do prób starych światów).
+    realistic: {
+        name: 'Realistyczny (dawny)',
         developer: true,
         worker: true,
-        create: (seed) => new RealisticGenerator(seed, { shape: 'tall' })
+        create: (seed) => new RealisticGenerator(seed)
     },
 
     classic: {

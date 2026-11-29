@@ -99,6 +99,9 @@ Gra łączy komputery bezpośrednio (WebRTC) przez bibliotekę
   gry (te same numery bloków). Inaczej gospodarz nie wpuści gościa
   i pokaże powód. Protokół 2 (1.44.0): świat ma 346 bloków wysokości,
   więc gra 1.44 nie połączy się z 1.43, nawet gdy bloki są te same.
+  Protokół 3 (1.47.0): teren nowych światów ma inne biomy i pasma gór,
+  a gość buduje teren u siebie z ziarna - gra 1.47 nie połączy się
+  z 1.46.
 
 ## Ograniczenia pierwszej wersji
 

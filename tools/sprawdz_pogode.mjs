@@ -832,7 +832,7 @@ const random = () => { state = (Math.imul(state, 1664525) + 1013904223) | 0; ret
 
     const map = source('src/ui/TerrainMap.js');
 
-    check(map.includes("pogoda: 'pogoda (chmury, opady, fronty, wiatr)'") && map.includes('MAP_SCALES = [1, 2, 4, 8, 16, 32, 64]') && map.includes('updateWeather()'), 'Mapa: warstwa pogody i skala 64');
+    check(map.includes("pogoda: 'pogoda (chmury, opady, fronty, wiatr)'") && map.includes('MAP_SCALES = [1, 2, 4, 8, 16, 32, 64, 128]') && map.includes('updateWeather()'), 'Mapa: warstwa pogody i skale do 128');
     check(source('src/main.js').includes('terrainMap.weather = game.weather;'), 'Mapa dostaje pogodę z gry');
     check(source('src/commands/gameCommands.js').includes('...WEATHER_COMMANDS') && !source('src/commands/worldCommands.js').includes("name: 'pogoda'"), 'Jedna komenda /pogoda');
 

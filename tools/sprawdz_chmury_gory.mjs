@@ -253,7 +253,7 @@ check(read('src/game/Game.js').includes('cloudDrop: this.world.generator?.shape?
     check(!sea.check(game(260, 0)), 'Bez chmury pod sobą - nie');
     check(!sea.check(game(260, 40, false)), 'W locie - nie');
     check(!sea.check(game(150, 40)), 'Pod chmurami - nie');
-    check(ACHIEVEMENTS.find((a) => a.id === 'head_in_clouds').task.includes('teren'), 'Głowa w chmurach: opis mówi o terenie 346');
+    check(ACHIEVEMENTS.find((a) => a.id === 'head_in_clouds').task.includes('chmury zejdą na góry'), 'Głowa w chmurach: opis mówi o chmurach schodzących na góry');
     equal(new Set(ACHIEVEMENTS.map((a) => a.title)).size, ACHIEVEMENTS.length, 'Tytuły osiągnięć bez powtórek');
 }
 

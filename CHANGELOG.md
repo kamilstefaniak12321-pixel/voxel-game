@@ -11,6 +11,71 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.47.0 - Biomy 3 razy większe
+
+PR #201. Etap 3 projektu „Teren 346” (`docs/teren-346.md`): większe
+biomy, a teren 346 staje się terenem nowych światów.
+
+### Dla gracza
+- **Nowe światy mają teren 346.** Typ terenu *Realistyczny* to od teraz
+  świat w pełnej wysokości: morze na 96, głębokie oceany, gruba skała,
+  góry do ok. 320 - w każdym trybie gry (w 1.45.0 i 1.46.0 był próbny,
+  tylko w trybie programisty).
+- **Biomy są 3 razy większe** w nowych światach: klimat, plamy lasów
+  i łąk, rodzajów lasu i mokradeł mają trzy razy większą skalę. Las
+  jednego rodzaju ma zwykle 350-600 bloków (dawniej ok. 180-330), łąki
+  ok. 1000. Lasu, łąk i każdego biomu jest tyle samo co dawniej - większe
+  są tylko plamy.
+- **Inny klimat jest dalej**: półpustynia, sawanna i las deszczowy zwykle
+  3-7 km od startu, czasem ok. 10 km (dawniej 1-3 km). Góry ze śniegiem
+  są zwykle ok. kilometra od startu.
+- **Pasma gór i równiny są rozleglejsze** - gór jest tyle samo, ale
+  w mniejszej liczbie większych pasm.
+- **Start w umiarkowanym klimacie** - nowy świat nie zaczyna się w mrozie
+  ani na pustyni.
+- **Stare światy zostają jak są**: światy realistyczne sprzed tej wersji
+  mają teren *Realistyczny (dawny)* - blok w blok ten sam. Nowy świat
+  z dawnym terenem da się założyć w trybie programisty.
+- Nowe osiągnięcie **Puszcza** - zajdź pieszo 400 bloków w głąb lasu.
+- Komendy: `/biom rozmiar` (jak daleko sięga biom, w którym stoisz),
+  `/biom znajdz` szuka w nowych światach do 24 000 bloków (domyślnie
+  9000) i dużo szybciej daleko, `/teren profil` mówi, jak duże są biomy,
+  `/mapa ... 128` - mapa ok. 24 × 24 km ze strefami klimatu.
+- Zadania osiągnięć *Otchłań*, *Korona gór*, *Nad morzem chmur* i *Głowa
+  w chmurach* nie mówią już o „terenie 346” - mówią, że w światach sprzed
+  1.47.0 się ich nie zdobędzie (albo jest trudniej).
+- **Gra ze znajomymi: gra 1.47 nie połączy się z 1.46** (protokół 3).
+  Gość buduje teren u siebie z ziarna, więc w starszej grze widziałby
+  w nowym terenie inny świat niż gospodarz. Zaktualizujcie obaj grę.
+
+### Pod spodem
+- `TerrainShapeTall.js`: skale klimatu (9600 i 5700), lasów (570),
+  rodzajów lasu (1260), mokradeł (270), poszarpania granic (30 bloków,
+  fale 120, trzecia oktawa - `edgeOctaves`), kosodrzewiny (140),
+  wypiętrzenia (2400) i erozji (1000); `BIOME_SIZE`, `SPAWN_TEMPERATURE`.
+  Progi biomów bez zmian.
+- `generators.js`: `realistic-346` - *Realistyczny*, bez `developer`;
+  `realistic` - *Realistyczny (dawny)*, `developer`. `DEFAULT_TERRAIN`
+  to `realistic-346`. Numery terenów bez zmian.
+- `RealisticGenerator.findSpawn`: najpierw miejsce w umiarkowanym
+  klimacie, potem gdziekolwiek (dawny teren - jak dotąd, te same miejsca).
+- `findBiome`: krok szukania rośnie z odległością (do 1600 bloków co 16,
+  dalej co setną część odległości).
+- `PROTOCOL_VERSION` 3 (`net/protocol.js`).
+- Test `tools/sprawdz_biomy_x3.mjs`.
+
+### Luki
+- Skale są 3 razy większe, ale typowy płat lasu wyszedł ok. 2 razy
+  szerszy (4 razy większa powierzchnia): rzeki, jeziora, góry i brzegi
+  morza tną płaty jak dawniej.
+- Osiągnięcia wymagające dalekich biomów (*Turysta*, *Drzewa świata*,
+  *Smaki dalekich stron*) to w nowych światach dłuższe wyprawy.
+- Próbne światy z 1.45.0-1.46.0 (*Realistyczny 346 (próbny)*): nowe
+  kawałki mają już nowe biomy i pasma gór - na brzegach kawałków
+  zmienionych przez gracza będą uskoki (menu to zapowiadało).
+- Oglądane na mapach biomów, w liczbach i na zdjęciach z gry w Chrome bez
+  karty graficznej; nie na telefonie.
+
 ## 1.46.0 - Chmury między górami
 
 PR #200. Chmury jak w górach naprawdę (`docs/teren-346.md`,

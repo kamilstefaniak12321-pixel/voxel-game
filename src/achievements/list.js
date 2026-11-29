@@ -142,6 +142,51 @@ function currentBiome(game) {
 }
 
 
+// "Puszcza" (1.47.0): jak daleko gracz zaszedł lasem od miejsca, w którym
+// do niego wszedł - w linii prostej, w blokach. Lasem jest każdy biom
+// leśny (FOREST_BIOMES - bez łąk, hal, gajów i zarośli). Wyjście na inny
+// ląd albo na morze zaczyna liczenie od nowa, lot też (trzeba iść). Rzeka
+// i jezioro po drodze nie przerywają lasu, ale w wodzie droga się nie
+// liczy. Miejsce wejścia pamięta game.achievementForest.
+
+export const FOREST_BIOMES = new Set(['deciduous', 'beech', 'birch', 'pine', 'spruce',
+    'maple_forest', 'sequoia_forest', 'eucalyptus_forest', 'rainforest']);
+
+export const DEEP_FOREST = 400;
+
+export function forestWalk(game) {
+
+    const key = currentBiome(game);
+
+    // Chunk jeszcze bez danych o biomach (albo teren bez biomów) - czekamy.
+
+    if (!key) {
+        return 0;
+    }
+
+    const player = game.player;
+
+    if (player.flying || (!FOREST_BIOMES.has(key) && key !== 'river' && key !== 'lake')) {
+
+        game.achievementForest = null;
+
+        return 0;
+
+    }
+
+    if (!FOREST_BIOMES.has(key)) {
+        return 0;
+    }
+
+    if (!game.achievementForest) {
+        game.achievementForest = { x: player.pos.x, z: player.pos.z };
+    }
+
+    return Math.hypot(player.pos.x - game.achievementForest.x, player.pos.z - game.achievementForest.z);
+
+}
+
+
 // Owoce drzew ze wspólnego katalogu - zbiór z odmian liści.
 
 const TREE_FRUIT = TREE_DEFINITIONS.flatMap((pack) =>
@@ -1445,7 +1490,7 @@ export const ACHIEVEMENTS = [
         id: 'abyss',
         tier: 'epic',
         title: 'Otchłań',
-        task: 'Zanurkuj 50 bloków pod powierzchnię wody (głęboki ocean w terenie 346).',
+        task: 'Zanurkuj 50 bloków pod powierzchnię wody - w głębokim oceanie (w światach sprzed 1.47.0 morza są na to za płytkie).',
         comment: 'Tu na dole nawet cisza jest mokra.',
         icon: 'basalt',
         check: (game) => game.water.depth >= 50
@@ -1456,7 +1501,7 @@ export const ACHIEVEMENTS = [
         id: 'roof_of_world',
         tier: 'epic',
         title: 'Korona gór',
-        task: 'Stań na górskim szczycie wyżej niż 300 bloków (teren 346).',
+        task: 'Stań na górskim szczycie wyżej niż 300 bloków (w światach sprzed 1.47.0 góry są na to za niskie).',
         comment: 'Powietrze rzadkie, widok gęsty od wrażeń.',
         icon: 'snow',
         check: (game) => {
@@ -1744,7 +1789,7 @@ export const ACHIEVEMENTS = [
         id: 'sea_of_clouds',
         tier: 'epic',
         title: 'Nad morzem chmur',
-        task: 'Stań na ziemi ponad chmurami - na szczycie, pod którym płyną chmury (teren 346).',
+        task: 'Stań na ziemi ponad chmurami - na szczycie, pod którym płyną chmury (w światach sprzed 1.47.0 chmury są zawsze nad górami).',
         comment: 'Na dole pada. Tu jest słońce i ty. Głównie ty.',
         icon: 'lamp_blue',
         check: (game) => {
@@ -1758,7 +1803,7 @@ export const ACHIEVEMENTS = [
         id: 'head_in_clouds',
         tier: 'rare',
         title: 'Głowa w chmurach',
-        task: 'Wleć w niską chmurę (w zwykłym terenie podstawa chmur jest wysoko nad górami; w terenie 346 chmury schodzą czasem na szczyty).',
+        task: 'Wleć w niską chmurę albo wejdź w nią na szczycie, gdy chmury zejdą na góry (w światach sprzed 1.47.0 podstawa chmur jest zawsze wysoko nad górami).',
         comment: 'Biało, mokro i nic nie widać. Dokładnie tak, jak mówili.',
         icon: 'lamp_blue',
         check: (game) => {
@@ -1841,6 +1886,16 @@ export const ACHIEVEMENTS = [
             return Boolean(key) && !BIOMES[key].water && book.collect('biomes', key) >= LAND_BIOMES.length;
         },
         goal: { key: 'biomes', count: LAND_BIOMES.length }
+    },
+    {
+        // 1.47.0: biomy trzy razy większe - lasy na kilkaset bloków.
+        id: 'deep_forest',
+        tier: 'rare',
+        title: 'Puszcza',
+        task: `Zajdź pieszo ${DEEP_FOREST} bloków w głąb lasu: tyle w linii prostej od miejsca, w którym wszedłeś między drzewa, bez wychodzenia z lasu (rzeka i jezioro po drodze nie szkodzą).`,
+        comment: 'Las, las, las, a za lasem - las. Okruszki trzeba było sypać od początku.',
+        icon: 'spruce_log',
+        check: (game) => forestWalk(game) >= DEEP_FOREST
     },
     {
         id: 'summit',

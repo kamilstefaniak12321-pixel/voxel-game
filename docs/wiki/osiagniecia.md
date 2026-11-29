@@ -2,7 +2,7 @@
 
 > Ta strona jest generowana z kodu gry (`python tools/wiki.py`) - nie zmieniaj jej ręcznie, zmiany przepadną przy następnym generowaniu.
 
-Wersja gry **1.46.0** - 168 osiągnięć. Księga osiągnięć: klawisz **L**. Uwaga, spoilery: sekretne osiągnięcia są tu opisane (w grze widać tylko „???”).
+Wersja gry **1.47.0** - 169 osiągnięć. Księga osiągnięć: klawisz **L**. Uwaga, spoilery: sekretne osiągnięcia są tu opisane (w grze widać tylko „???”).
 
 
 ## Zwykłe (10 pkt)
@@ -155,7 +155,7 @@ Wersja gry **1.46.0** - 168 osiągnięć. Księga osiągnięć: klawisz **L**. U
 | <img src="ikony/sand.png" width="32" height="32" alt=""> | **Ściana** | Daj się połknąć ścianie pyłu (haboob), która idzie przez pustynię przed frontem chłodnym albo burzą. | „Najpierw horyzont zrobił się brązowy. Potem zniknął. Potem zniknęło wszystko.” |
 | <img src="ikony/dandelion.png" width="32" height="32" alt=""> | **Diabełek** | Wejdź w wir pyłowy - wstają nad pustynią w upalne, słoneczne i bezwietrzne popołudnia. | „Kręci się, szumi, sypie w oczy. Jak młodszy brat, tylko z piasku.” |
 | <img src="ikony/water.png" width="32" height="32" alt=""> | **Wilk morski** | Bądź na otwartym morzu w czasie sztormu - na tratwie albo wpław. | „Fale jak domy. No, jak domki. Dobrze: jak pół bloku. Ale mokre!” |
-| <img src="ikony/lamp_blue.png" width="32" height="32" alt=""> | **Głowa w chmurach** | Wleć w niską chmurę (w zwykłym terenie podstawa chmur jest wysoko nad górami; w terenie 346 chmury schodzą czasem na szczyty). | „Biało, mokro i nic nie widać. Dokładnie tak, jak mówili.” |
+| <img src="ikony/lamp_blue.png" width="32" height="32" alt=""> | **Głowa w chmurach** | Wleć w niską chmurę albo wejdź w nią na szczycie, gdy chmury zejdą na góry (w światach sprzed 1.47.0 podstawa chmur jest zawsze wysoko nad górami). | „Biało, mokro i nic nie widać. Dokładnie tak, jak mówili.” |
 | <img src="ikony/pickaxe.png" width="32" height="32" alt=""> | **Komplet narzędzi** | Zrób siekierę, kilof i łopatę (postęp liczy się w księdze). | „Teraz brakuje tylko skrzynki na narzędzia. I garażu. I warsztatu.” |
 | <img src="ikony/oak_sapling.png" width="32" height="32" alt=""> | **Z małego ziarenka** | Wyhoduj drzewo z sadzonki. | „Wyrosło! Teraz tylko sto lat i będzie z niego porządny dąb. Albo brzoza.” |
 | <img src="ikony/stone.png" width="32" height="32" alt=""> | **Kopalnia w kieszeni** | Zagraj na telefonie albo tablecie i zniszcz blok palcem. | „Bateria właśnie zaczęła się pocić.” |
@@ -163,6 +163,7 @@ Wersja gry **1.46.0** - 168 osiągnięć. Księga osiągnięć: klawisz **L**. U
 | <img src="ikony/water.png" width="32" height="32" alt=""> | **Spływ** | Daj się ponieść nurtowi rzeki przez 100 bloków. | „Wiosło? Jakie wiosło? Rzeka wie, dokąd płynie.” |
 | <img src="ikony/lime_plaster.png" width="32" height="32" alt=""> | **Projektant wnętrz** | Postaw każdy z pięciu budulców: tynk wapienny, tynk ochrowy, terakotę, polerowany kamień i ciemne deski. | „Biel optycznie powiększa wnętrze. Ciemne deski - optycznie zmniejszają rachunki za prąd.” |
 | <img src="ikony/tall_grass.png" width="32" height="32" alt=""> | **Turysta** | Odwiedź każdy z 20 biomów lądowych: łąkę, lasy, góry, mokradła, wydmy... (/biom lista). | „Łąka, bór, bagno, szczyt. Pocztówki wyślesz później.” |
+| <img src="ikony/spruce_log.png" width="32" height="32" alt=""> | **Puszcza** | Zajdź pieszo 400 bloków w głąb lasu: tyle w linii prostej od miejsca, w którym wszedłeś między drzewa, bez wychodzenia z lasu (rzeka i jezioro po drodze nie szkodzą). | „Las, las, las, a za lasem - las. Okruszki trzeba było sypać od początku.” |
 | <img src="ikony/snow.png" width="32" height="32" alt=""> | **Dach świata** | Stań na śniegu na ośnieżonym szczycie. | „Widok jak z pocztówki, wiatr jak z zamrażarki.” |
 | <img src="ikony/oak_planks.png" width="32" height="32" alt=""> | **Promyk słońca** | Stań w plamie słońca pod dachem (słońce wpada przez okno albo dziurę w ścianie). | „Jak kot na parapecie. Brakuje tylko mruczenia.” |
 | <img src="ikony/roasted_hazelnut.png" width="32" height="32" alt=""> | **Śniadanie, obiad, kolacja** | Zalicz trzy posiłki jednego dnia. | „Trzy posiłki dziennie. Organizm jest w szoku, ale wdzięczny.” |
@@ -176,10 +177,10 @@ Wersja gry **1.46.0** - 168 osiągnięć. Księga osiągnięć: klawisz **L**. U
 | | Tytuł | Jak zdobyć | Komentarz |
 |---|---|---|---|
 | <img src="ikony/kino.png" width="32" height="32" alt=""> | **Każde drzewo coś daje** | Zbierz z nacięć wszystkie dary: żywicę, cztery napoje, gumę, lateks, smoczą krew i czerwoną żywicę. | „Dziewięć darów. Wystarczyło ładnie poprosić. Nożem.” |
-| <img src="ikony/basalt.png" width="32" height="32" alt=""> | **Otchłań** | Zanurkuj 50 bloków pod powierzchnię wody (głęboki ocean w terenie 346). | „Tu na dole nawet cisza jest mokra.” |
-| <img src="ikony/snow.png" width="32" height="32" alt=""> | **Korona gór** | Stań na górskim szczycie wyżej niż 300 bloków (teren 346). | „Powietrze rzadkie, widok gęsty od wrażeń.” |
+| <img src="ikony/basalt.png" width="32" height="32" alt=""> | **Otchłań** | Zanurkuj 50 bloków pod powierzchnię wody - w głębokim oceanie (w światach sprzed 1.47.0 morza są na to za płytkie). | „Tu na dole nawet cisza jest mokra.” |
+| <img src="ikony/snow.png" width="32" height="32" alt=""> | **Korona gór** | Stań na górskim szczycie wyżej niż 300 bloków (w światach sprzed 1.47.0 góry są na to za niskie). | „Powietrze rzadkie, widok gęsty od wrażeń.” |
 | <img src="ikony/baobab_log.png" width="32" height="32" alt=""> | **Drzewa świata** | Zetnij pień każdego z trzynastu drzew z dalekich stron: jodły, baobabu, palmy kokosowej, modrzewia, namorzynu, puchowca, jukki, osiki, araukarii, figowca, draceny, cedru i sosny ościstej (/biom znajdz sawanna, pustynia, deszczowy, namorzyny). | „Od namorzynów po granicę śniegu. Paszport pełen słojów.” |
-| <img src="ikony/lamp_blue.png" width="32" height="32" alt=""> | **Nad morzem chmur** | Stań na ziemi ponad chmurami - na szczycie, pod którym płyną chmury (teren 346). | „Na dole pada. Tu jest słońce i ty. Głównie ty.” |
+| <img src="ikony/lamp_blue.png" width="32" height="32" alt=""> | **Nad morzem chmur** | Stań na ziemi ponad chmurami - na szczycie, pod którym płyną chmury (w światach sprzed 1.47.0 chmury są zawsze nad górami). | „Na dole pada. Tu jest słońce i ty. Głównie ty.” |
 | <img src="ikony/nagietek_etap3.png" width="32" height="32" alt=""> | **Cztery pory roku** | Bądź w świecie wiosną, latem, jesienią i zimą. | „Pełny obrót. Vivaldi napisał o tym koncert, ty po prostu przetrwałeś.” |
 | <img src="ikony/lamp_purple.png" width="32" height="32" alt=""> | **Dzień jak noc** | Zobacz pełne zaćmienie słońca. | „Słońce na chwilę zrobiło sobie przerwę. Ty jak zwykle nie.” |
 | <img src="ikony/meteorite.png" width="32" height="32" alt=""> | **Kosmiczny złom** | Wykop blok meteorytu. | „Kawałek nieba w kieszeni. Jeszcze ciepły.” |

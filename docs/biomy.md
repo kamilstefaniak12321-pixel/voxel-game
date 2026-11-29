@@ -68,7 +68,8 @@ po kolei, pierwszy pasujący wygrywa:
    klimacie (temperatura ponad `mangroveWarm`) to **namorzyny**,
    potem (1.8.0) **półpustynia** - bardzo gorąco i bardzo sucho, nisko;
    tam nie ma ani lasu, ani łąki,
-7. **las** tam, gdzie pole lasów (plamy ~190 bloków) jest wysokie - w
+7. **las** tam, gdzie pole lasów (plamy ~190 bloków, w terenie nowych
+   światów ~570) jest wysokie - w
    wilgotnym klimacie las łatwiej; rodzaj lasu z klimatu: świerczyna
    (zimno, wysoko), bór (sucho), buczyna (wyżyny), brzezina (chłodno
    i wilgotno), las liściasty (ciepło), a od 0.83.0 klonowy las
@@ -88,8 +89,19 @@ miejsc.
 Klimat (temperatura - wyżej chłodniej - i wilgotność) zmienia się
 wolno (plamy kilku tysięcy bloków), więc biomy to duże krainy.
 
+**Wielkość biomów (od 1.47.0).** W terenie nowych światów (teren 346)
+biomy są 3 razy większe: klimat, plamy lasów i łąk, rodzajów lasu
+i mokradeł mają trzy razy większą skalę (`TerrainShapeTall.js`). Lasu,
+łąk i każdego biomu jest tyle samo co w dawnym terenie - większe są
+tylko plamy: płat lasu jednego rodzaju ma zwykle 350-600 bloków, łąki ok.
+1000, a inny klimat (półpustynia, sawanna, las deszczowy) jest zwykle
+3-7 km od startu. Liczby wyżej w tym pliku (skale, granica 10 bloków) to
+dawny teren. Szczegóły i mapa: `docs/teren-346.md`; `/biom rozmiar`,
+`/teren profil`.
+
 **Granice:** miejsce sprawdzania klimatu i lasów jest lekko przesunięte
-szumem (do 10 bloków), więc granice są poszarpane, a nie proste. Drzewa
+szumem (do 10 bloków, w terenie nowych światów do 30), więc granice są
+poszarpane, a nie proste. Drzewa
 na granicy biomów się przeplatają (każde drzewo sprawdza biom trochę
 obok siebie), wierzch ziemi zmienia się plamami.
 
@@ -173,7 +185,8 @@ sylwetki opisuje `TreeShapes.js`. [Edycja atlasów](tekstury-atlasy.md).
 |---|---|
 | `/biom` | biom pod graczem: co tam jest, temperatura, wilgotność, ile biomów odwiedzone |
 | `/biom lista` | wszystkie biomy (✔ - odwiedzone) i słowa do szukania |
-| `/biom znajdz <biom> [promien] [tp]` | najbliższy biom (kawałek w głąb, nie na granicy); `tp` - od razu teleport |
+| `/biom rozmiar` | jak daleko sięga biom, w którym stoisz (od 1.47.0) |
+| `/biom znajdz <biom> [promien] [tp]` | najbliższy biom (kawałek w głąb, nie na granicy); `tp` - od razu teleport; w terenie nowych światów szuka do 24 000 bloków |
 | `/mapa biomy` | mapa biomów z legendą (klawisz **M**, potem `/mapa biomy 16`) |
 | `/teren` | też mówi, jaki to biom |
 
@@ -183,6 +196,9 @@ sylwetki opisuje `TreeShapes.js`. [Edycja atlasów](tekstury-atlasy.md).
 - **Turysta** (rzadkie) - odwiedź każdy z 16 biomów lądowych (postęp
   w księdze i w `/biom lista`),
 - **Dach świata** (rzadkie) - stań na śniegu na ośnieżonym szczycie,
+- **Puszcza** (rzadkie, od 1.47.0) - zajdź pieszo 400 bloków w głąb lasu
+  (w linii prostej od miejsca wejścia, bez wychodzenia z lasu; rzeka
+  i jezioro po drodze nie szkodzą),
 - **Pełne kosze** - teraz pięć rodzajów owoców (z borówkami).
 
 ## Istniejące światy

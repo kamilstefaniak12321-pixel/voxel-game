@@ -52,12 +52,15 @@ export const WORLD_SPAWN_Z = 0;
 // to jest tylko wartość domyślna.
 export const WORLD_SEED = 'lepidolit';
 
-// Typ terenu nowego świata (wybiera się go przy tworzeniu świata):
-//   'realistic' - nowy, realistyczny (w budowie, src/world/terrain/,
-//                 plan: docs/generator-terenu.md),
-//   'classic'   - pierwszy generator gry (wartości niżej).
+// Typ terenu nowego świata (wybiera się go przy tworzeniu świata;
+// lista: src/world/terrain/generators.js):
+//   'realistic-346' - realistyczny, świat 0-346 (od 1.47.0 domyślny;
+//                     docs/teren-346.md, docs/generator-terenu.md),
+//   'realistic'     - dawny realistyczny (morze 48, góry do 128) - światy
+//                     sprzed 1.47.0; nowe tylko w trybie programisty,
+//   'classic'       - pierwszy generator gry (wartości niżej).
 // Światy zapisane przed wprowadzeniem typów są klasyczne.
-export const DEFAULT_TERRAIN = 'realistic';
+export const DEFAULT_TERRAIN = 'realistic-346';
 
 // Tryb gry nowego świata (do wyboru przy tworzeniu, /tryb w grze):
 //   'adventure' - przygoda: zniszczone bloki trafiają do ekwipunku,

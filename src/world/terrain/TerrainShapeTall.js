@@ -23,12 +23,54 @@ export const TOP = CHUNK_HEIGHT;
 
 // Skale pól (bloki). Góry są prawie trzy razy wyższe - grzbiety, szczyty
 // i żleby są szersze, żeby zbocza nie były samymi urwiskami.
+//
+// Od 1.47.0 (biomy 3 razy większe): klimat zmienia się trzy razy wolniej
+// (inny klimat co ok. 10 km zamiast co ok. 3 km), a pasma gór i równiny
+// są o ponad połowę rozleglejsze (relief, erosion) - gór jest tyle samo,
+// ale w mniejszej liczbie większych pasm. Kontynenty, kotliny, płaskowyże
+// i wzgórza zostają jak były.
 export const SCALES = {
     ridges: 520,
     peaks: 1400,
     gullies: 48,
-    crags: 12
+    crags: 12,
+    temperature: 9600,
+    humidity: 5700,
+    relief: 2400,
+    erosion: 1000
 };
+
+
+// Biomy 3 razy większe (od 1.47.0): plamy lasów i łąk (FORESTS.scale),
+// rodzajów lasu (forestScale) i mokradeł (wetlandScale) mają trzy razy
+// większą skalę. Granica biomu jest przesuwana szumem trzy razy dalej
+// i trzy razy większymi falami (edge, edgeScale), a trzecia oktawa
+// (edgeOctaves) zostawia drobne poszarpanie przy samej granicy. Plamy
+// kosodrzewiny - dwa razy większe (pas nad granicą lasu jest w tych
+// górach szerszy mniej więcej tyle).
+//
+// Bez zmian zostają: progi (ile jest lasu, gdzie który biom), plamy
+// gatunków w lesie (FORESTS.speciesScale - w dużym lesie dalej przeplatają
+// się gatunki), plamy kwiatów, trawy i krzaków (PLANTS), pola wydm.
+export const BIOME_SHAPE = {
+    edge: 30,
+    edgeScale: 120,
+    edgeOctaves: 3,
+    wetlandScale: 270,
+    forestScale: 1260,
+    mugoScale: 140
+};
+
+export const FORESTS = {
+    scale: 570
+};
+
+export const BIOME_SIZE = 3;
+
+// Start w umiarkowanym klimacie: przy trzy razy większych strefach
+// klimatu z mrozu albo z pustyni szłoby się do łagodniejszych stron
+// kilka kilometrów.
+export const SPAWN_TEMPERATURE = [-0.3, 0.2];
 
 
 // Profil kontynentu: głębokie morze do ok. 74 bloków pod powierzchnią

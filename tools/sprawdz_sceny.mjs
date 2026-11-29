@@ -204,7 +204,7 @@ check(!('loadBudget' in SETTINGS_RANGES) || COMMAND_ONLY_SETTINGS.includes('load
 
 check(isCreative('developer') && isCreative('creative') && !isCreative('adventure'), 'Programista jak kreatywny');
 check(TEXTS.gameModes.developer && TEXTS.gameModeNotes.developer, 'Napisy trybu programisty');
-check(TERRAIN_TYPES.flat.developer === true && !TERRAIN_TYPES.realistic.developer, 'Plac testowy tylko w trybie programisty');
+check(TERRAIN_TYPES.flat.developer === true && !TERRAIN_TYPES['realistic-346'].developer, 'Plac testowy tylko w trybie programisty');
 check(TERRAIN_TYPES['light-lab'].hidden === true && createGenerator('light-lab', 1).type === 'flat', 'Dawne laboratorium = plac testowy');
 check(TEXTS.terrainNotes.flat, 'Opis placu testowego');
 

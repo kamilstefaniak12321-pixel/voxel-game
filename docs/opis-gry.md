@@ -995,7 +995,7 @@ starych światów dalej kończy się na 128 (`docs/teren-346.md`).
 - **Realistyczny** (domyślny) - morza i wybrzeża z plażami, niziny,
   wyżyny i góry z płynnymi przejściami, a w nich formy terenu: grzbiety,
   turnie, wzgórza, pagórki, doliny, kotliny, wąwozy, żleby, depresje,
-  równiny, płaskowyże. Poziom morza to `SEA_LEVEL` (48).
+  równiny, płaskowyże.
   Pod ziemią są różne skały: granit (pod górami tuż pod powierzchnią),
   wapień na wyżynach, piaskowiec na nizinach i wybrzeżach, łupek
   w górach, bazalt na dnie świata i pod głębokim morzem, a lepidolit
@@ -1004,21 +1004,23 @@ starych światów dalej kończy się na 128 (`docs/teren-346.md`).
   w większe i uchodzą do morza albo do **jezior** (jeziora są
   w zagłębieniach, także w górach, z płaską taflą na poziomie przelewu);
   na płaskim meandrują, a ich **nurt** niesie gracza. Na tym wszystkim
-  są **biomy** (niżej). Kolejne aktualizacje będą ten teren zmieniać
-  (rzeki główne, strumyki...), więc w takim świecie nowe chunki mogą wyglądać
-  inaczej niż wcześniej (Twoje budowle zostają). Woda jest
+  są **biomy** (niżej). Woda jest
   półprzezroczysta, da się w niej pływać i się rozlewa, a rzeki na
   stromych zboczach spadają wodospadami (niżej: *Woda*).
+  Od 1.47.0 nowe światy mają ten teren w pełnej wysokości świata
+  (**teren 346**, `docs/teren-346.md`): morze na 96, pod nim głębokie
+  oceany i gruba skała, góry do ok. 320 (las do ok. 190, goła skała od
+  ok. 200, śnieg od ok. 240), a **biomy są 3 razy większe** - lasy i łąki
+  po kilkaset bloków, inny klimat (półpustynia, sawanna, las deszczowy)
+  kilka kilometrów dalej. Nowy świat zaczyna się w umiarkowanym klimacie.
+  `/teren profil`, `/teren szczyt tp`, `/biom rozmiar`.
+- **Realistyczny (dawny)** - ten sam teren w dawnej wysokości: morze na
+  `SEA_LEVEL` (48), góry do 128, mniejsze biomy. Mają go światy
+  realistyczne sprzed 1.47.0 - zostają blok w blok takie same. Nowy świat
+  z tym terenem da się założyć tylko w trybie programisty.
 - **Klasyczny** - pierwszy generator gry (wzgórza i góry, bez morza).
   Już się nie zmienia. Wszystkie światy sprzed tej aktualizacji są
   klasyczne.
-- **Realistyczny 346 (próbny)** (od 1.45.0, na razie tylko w trybie
-  programisty) - ten sam teren realistyczny w pełnej wysokości świata:
-  morze na 96, pod nim głębokie oceany i gruba skała, góry do ok. 320
-  (las do ok. 190, goła skała od ok. 200, śnieg od ok. 240). W następnym
-  etapie (biomy 3 razy większe) jeszcze się zmieni i stanie się
-  domyślny dla nowych światów. `/teren profil`, `/teren szczyt tp`;
-  opis: `docs/teren-346.md`.
 
 ![Rzeka wpadająca do jeziora, jezioro i sieć rzek na mapie](rzeki.jpg)
 

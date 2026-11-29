@@ -43,9 +43,9 @@ export const TEXTS = {
     terrain: 'Teren',
     terrainType: (name) => `Teren: ${name}`,
     terrainNotes: {
-        realistic: 'Morza, niziny, wyżyny i góry. W budowie - kolejne aktualizacje zmienią ten teren (Twoje budowle zostaną).',
+        'realistic-346': 'Morza i głębokie oceany, niziny, wyżyny i góry do ok. 320 bloków (świat 0-346, morze na 96). Duże biomy: lasy i łąki po kilkaset bloków, inny klimat co kilka kilometrów.',
+        realistic: 'Dawny teren realistyczny (morze na 48, góry do 128, mniejsze biomy) - taki mają światy sprzed 1.47.0. Do prób.',
         classic: 'Pierwszy generator gry: wzgórza i góry, bez morza. Nie będzie się już zmieniał.',
-        'realistic-346': 'Próbna wersja nowego terenu: morze na wysokości 96, głębokie oceany, góry do ok. 320. W następnej wersji jeszcze się zmieni (biomy 3 razy większe) - nowe kawałki takiego świata mogą wtedy nie pasować do starych.',
         flat: 'Płaski plac do testów: jasna posadzka przy starcie, trawa dookoła i trzy tarasy daleko na wschodzie (daleki teren). Sceny testowe stawiają się tu zawsze w tym samym miejscu.'
     },
     gameMode: (name) => `Tryb gry: ${name}`,

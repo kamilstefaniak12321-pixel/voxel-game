@@ -113,7 +113,10 @@ function profileText(world, weather) {
             `Najgłębsze morze: ok. ${sea + profile[0][1]} (${-profile[0][1]} pod powierzchnią) | ` +
             `niziny do ok. ${sea + profile[profile.length - 1][1]}`,
             `Goła skała od ok. ${level(shape.ROCK_LINE)} | śnieg od ok. ${level(shape.BIOME_SHAPE.snowLine)} ` +
-            `(w ciepłym klimacie wyżej) | góry od ok. ${level(shape.RELIEF_MOUNTAINS)}`
+            `(w ciepłym klimacie wyżej) | góry od ok. ${level(shape.RELIEF_MOUNTAINS)}`,
+            `Biomy: lasy i łąki w plamach ok. ${Math.round(shape.FORESTS.scale * 1.05 / 100) * 100} bloków, ` +
+            `klimat zmienia się co ok. ${Math.round(shape.SCALES.temperature / 1000)} km` +
+            (shape.BIOME_SIZE > 1 ? ` (${shape.BIOME_SIZE} razy większe niż w dawnym terenie)` : '')
         );
 
     }
@@ -290,19 +293,73 @@ function findLandform(generator, x0, z0, target, maxRadius) {
 }
 
 
+// Rozmiar biomu wokół (x0, z0) - /biom rozmiar: jak daleko ten sam biom
+// sięga w ośmiu kierunkach (bloki; kolejność jak BIOME_DIRECTIONS: wschód,
+// południowy wschód, południe...). Idziemy co 4 bloki; przerwa do 12
+// bloków (rzeka, strzęp poszarpanej granicy) nie kończy biomu. Najdalej
+// `limit` bloków - dalej niż limit znaczy "biom sięga dalej".
+
+const BIOME_DIRECTIONS = ['na wschód', 'na południowy wschód', 'na południe', 'na południowy zachód',
+    'na zachód', 'na północny zachód', 'na północ', 'na północny wschód'];
+
+export function biomeExtent(generator, x0, z0, limit = 4000) {
+
+    const sample = {};
+
+    const at = (x, z) => generator.biomes.classify(x, z, generator.compute(x, z, 0, sample));
+
+    const biome = at(x0, z0);
+
+    const reach = [];
+
+    for (let k = 0; k < 8; k++) {
+
+        const dx = Math.cos(k * Math.PI / 4);
+        const dz = Math.sin(k * Math.PI / 4);
+
+        let last = 0;
+
+        for (let d = 4; d <= limit; d += 4) {
+
+            if (at(Math.round(x0 + dx * d), Math.round(z0 + dz * d)) === biome) {
+                last = d;
+            }
+            else if (d - last > 12) {
+                break;
+            }
+
+        }
+
+        reach.push(last);
+
+    }
+
+    return { biome, reach, limit };
+
+}
+
+
 // Najbliższe miejsce z biomem `target` (klucz z BIOMES) - kawałek w głębi
 // biomu (sąsiednie punkty o kilkanaście bloków też w nim), nie na samej
 // granicy: { x, z, distance } albo null.
+//
+// Krok szukania rośnie z odległością (od 1.47.0): do 1600 bloków co 16,
+// dalej co setną część odległości. Blisko szukamy dokładnie (wąskie
+// biomy - rzeka, plaża, mokradła - są wszędzie niedaleko), daleko rzadziej
+// (dalekie biomy to całe strefy klimatu), więc szukanie do 24 km trwa
+// sekundy, nie minuty.
 
-function findBiome(generator, x0, z0, target, maxRadius) {
+export function findBiome(generator, x0, z0, target, maxRadius) {
 
     const sample = {};
 
     const inside = (x, z) => generator.biomes.classify(x, z, generator.compute(x, z, 0, sample)) === target;
 
-    const step = 16;
+    let step = 16;
 
     for (let radius = 0; radius <= maxRadius; radius += step) {
+
+        step = Math.max(16, Math.floor(radius / 100));
 
         const count = radius === 0 ? 1 : Math.ceil(2 * Math.PI * radius / step);
 
@@ -545,8 +602,8 @@ export const TERRAIN_COMMANDS = [
     {
         name: 'biom',
         aliases: ['biome', 'biomy'],
-        usage: '/biom | /biom lista | /biom znajdz <biom> [promien] [tp]',
-        description: 'Biom w miejscu gracza (łąka, las liściasty, hala, mokradła...): co tam rośnie, klimat. Lista biomów i szukanie najbliższego.',
+        usage: '/biom | /biom lista | /biom rozmiar | /biom znajdz <biom> [promien] [tp]',
+        description: 'Biom w miejscu gracza (łąka, las liściasty, hala, mokradła...): co tam rośnie, klimat. Lista biomów, rozmiar biomu wokół gracza i szukanie najbliższego.',
 
         run(args, { world, player, game }) {
 
@@ -596,6 +653,29 @@ export const TERRAIN_COMMANDS = [
             }
 
 
+            // Rozmiar biomu, w którym stoi gracz: jak daleko sięga w osiem
+            // stron (sprawdzenie, czy biomy mają zamierzoną wielkość).
+
+            if (['rozmiar', 'size'].includes(word)) {
+
+                const x = Math.floor(player.pos.x);
+                const z = Math.floor(player.pos.z);
+
+                const { biome, reach, limit } = biomeExtent(generator, x, z);
+
+                const span = (a, b) => (reach[a] >= limit || reach[b] >= limit ? 'ponad ' : 'ok. ') + (reach[a] + reach[b]);
+
+                const near = reach.indexOf(Math.min(...reach));
+                const far = reach.indexOf(Math.max(...reach));
+
+                return `Biom: ${BIOMES[biome].name} (${x}, ${z}). ` +
+                    `Ze wschodu na zachód ${span(0, 4)} bloków, z północy na południe ${span(2, 6)}. ` +
+                    `Do granicy najbliżej ${reach[near]} bloków ${BIOME_DIRECTIONS[near]}, ` +
+                    `najdalej ${reach[far] >= limit ? 'ponad ' : ''}${reach[far]} ${BIOME_DIRECTIONS[far]}.`;
+
+            }
+
+
             if (['znajdz', 'find'].includes(word)) {
 
                 const target = biomeByWord(simplify(args[1] ?? ''));
@@ -608,10 +688,15 @@ export const TERRAIN_COMMANDS = [
 
                 const radiusArg = args.slice(2).find((arg) => simplify(arg) !== 'tp');
 
-                const radius = radiusArg === undefined ? 3000 : parseNumber(radiusArg, 'promień');
+                // W terenie z większymi biomami (shape.BIOME_SIZE) szukamy
+                // tyle razy dalej.
 
-                if (radius < 16 || radius > 8000) {
-                    throw new CommandError('Promień: od 16 do 8000 bloków');
+                const size = generator.shape?.BIOME_SIZE ?? 1;
+
+                const radius = radiusArg === undefined ? 3000 * size : parseNumber(radiusArg, 'promień');
+
+                if (radius < 16 || radius > 8000 * size) {
+                    throw new CommandError(`Promień: od 16 do ${8000 * size} bloków`);
                 }
 
                 const found = findBiome(generator, Math.floor(player.pos.x), Math.floor(player.pos.z), target, radius);
@@ -645,7 +730,7 @@ export const TERRAIN_COMMANDS = [
 
         complete(args) {
 
-            if (args.length === 1) return ['lista', 'znajdz'];
+            if (args.length === 1) return ['lista', 'rozmiar', 'znajdz'];
             if (args.length === 2 && simplify(args[0]) === 'znajdz') return BIOME_KEYS.map((key) => BIOMES[key].words[0]);
             if (args.length >= 3 && simplify(args[0]) === 'znajdz') return ['tp', '1000', '6000'];
 
@@ -892,7 +977,7 @@ export const TERRAIN_COMMANDS = [
     {
         name: 'mapa',
         aliases: ['map'],
-        usage: '/mapa [warstwa] [skala] | /mapa wyl   (skala = bloki na punkt: 1, 2, 4, 8, 16, 32, 64)',
+        usage: '/mapa [warstwa] [skala] | /mapa wyl   (skala = bloki na punkt: 1, 2, 4, 8, 16, 32, 64, 128)',
         description: 'Mapa terenu z góry: wysokość, formy terenu, niziny/wyżyny/góry, skały, pogoda na żywo (/mapa pogoda), pola generatora; ' +
             'przekrój pionowy w kierunku patrzenia (/mapa przekroj). Klawisz M.',
 

@@ -62,7 +62,7 @@ export const MAP_LAYERS = {
     wilgotnosc: 'pole: wilgotność (biomy)'
 };
 
-export const MAP_SCALES = [1, 2, 4, 8, 16, 32, 64];
+export const MAP_SCALES = [1, 2, 4, 8, 16, 32, 64, 128];
 
 // Mapa pogody: ile ms na klatkę może zająć jej odświeżanie i kolory.
 const WEATHER_BUDGET_MS = 3;

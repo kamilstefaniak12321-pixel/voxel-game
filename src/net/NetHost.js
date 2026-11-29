@@ -11,7 +11,9 @@
 import { gatherAt } from './Foraging.js';
 import { isForagedId } from '../game/Drops.js';
 import { getBlockTypeById } from '../blocks/BlockRegistry.js';
-import { CHUNK_SIZE, CHUNK_HEIGHT } from '../config.js';
+import { CHUNK_SIZE, CHUNK_HEIGHT, PLAYER_REACH } from '../config.js';
+import { isChestType } from '../blocks/chest.js';
+import { chestState, isChestEmpty } from '../game/ChestState.js';
 import { Chunk } from '../world/Chunk.js';
 import { RaftBody } from '../game/RaftPhysics.js';
 import { NetSession, validBlockChange } from './NetSession.js';
@@ -120,11 +122,12 @@ export class NetHost extends NetSession {
                 break;
             }
             case MSG.STATE:
-                if (message.sys === 'drops' && isForagedId(message.key)) break;
+                if (message.sys === 'chests' || (message.sys === 'drops' && isForagedId(message.key))) break;
                 if (this.state.apply(message.sys, message.key, message.v ?? null)) {
                     this.broadcast({ t: MSG.STATE, sys: message.sys, key: message.key, v: message.v ?? null }, guest);
                 }
                 break;
+            case MSG.CHEST: this.guestChest(guest, message); break;
             case MSG.GATHER: {
                 const result = gatherAt(this, guest, message);
                 if (Number.isSafeInteger(message.id)) guest.connection.send({ t: MSG.GATHER_RESULT, id: message.id, r: result ?? { ok: false } });
@@ -186,6 +189,7 @@ export class NetHost extends NetSession {
             t: MSG.WELCOME,
             protocol: PROTOCOL_VERSION,
             saveAck: true,
+            chestOwners: [...this.chestOwners],
             world: {
                 name: info.name, seed: info.seed, terrain: info.terrain, gameMode: game.mode,
                 experiments: game.world.experiments, time: game.time.getState(), speed: game.time.speed
@@ -208,6 +212,75 @@ export class NetHost extends NetSession {
         }
         this.players.add(guest.id, guest.name, guest.skin);
         this.onSystem?.(`${guest.name} dołącza do gry`);
+    }
+
+    setChestOwner(key, owner) {
+        if (owner) this.chestOwners.set(key, owner);
+        else this.chestOwners.delete(key);
+        this.broadcast({ t: MSG.CHEST_LOCK, key, owner });
+    }
+
+    openChest(chest) {
+        const key = this.chestKey(chest);
+        if (this.chestOwners.has(key)) {
+            this.game.onNotice?.('Ktoś już korzysta z tej skrzyni.');
+            return;
+        }
+        this.setChestOwner(key, this.id);
+        this.game.onOpenChest?.(chest);
+        if (this.game.chests.open !== chest) this.closeChest(chest);
+    }
+
+    closeChest(chest) {
+        const key = this.chestKey(chest);
+        if (this.chestOwners.get(key) === this.id) this.setChestOwner(key, null);
+    }
+
+    guestChest(guest, request) {
+        const { x, y, z } = request;
+        if (!validBlockChange(x, y, z, 0)) return;
+        const key = this.chestKey(request), game = this.game;
+        if (request.op === 'open') {
+            if (!Number.isSafeInteger(request.id)) return;
+            let r = { ok: false };
+            const actor = guest.state;
+            if (actor && !actor.sleeping && !actor.frozen && !guest.chest && !this.chestOwners.has(key) &&
+                Math.hypot(x + 0.5 - actor.x, y + 0.5 - actor.y - 1.6, z + 0.5 - actor.z) <= PLAYER_REACH + 1.2) {
+                game.world.ensureColumnLoaded(x, z);
+                if (isChestType(game.chests.blockType(request))) {
+                    const chest = game.chests.ensure(request);
+                    guest.chest = key;
+                    this.setChestOwner(key, guest.id);
+                    r = { ok: true, chest: chestState(chest) };
+                }
+            }
+            guest.connection.send({ t: MSG.CHEST_RESULT, id: request.id, r });
+            return;
+        }
+        if (guest.chest !== key || this.chestOwners.get(key) !== guest.id) return;
+        if (request.op === 'break') {
+            game.world.ensureColumnLoaded(x, z);
+            if (Array.isArray(request.inventory?.slots) && isChestEmpty(game.chests.get(request)) && isChestType(game.chests.blockType(request))) {
+                this.origin = guest;
+                try { game.world.setBlock(x, y, z, null, false); } finally { this.origin = null; }
+                this.remember(guest, request);
+            }
+            guest.chest = null;
+            this.setChestOwner(key, null);
+            return;
+        }
+        if (request.op !== 'close' && request.op !== 'sync') return;
+        // Skrzynia i plecak (razem z kursorem) tworzą jeden punkt zapisu.
+        // Po zerwaniu połączenia oba pochodzą z tej samej operacji.
+        if (Array.isArray(request.v?.slots) && Array.isArray(request.inventory?.slots) && game.chests.get(request) &&
+            this.state.apply('chests', key, request.v)) {
+            this.remember(guest, request);
+            this.broadcast({ t: MSG.STATE, sys: 'chests', key, v: chestState(game.chests.get(request)) }, guest);
+        }
+        if (request.op === 'close') {
+            guest.chest = null;
+            this.setChestOwner(key, null);
+        }
     }
 
     // Klucze chunków zmienionych przez graczy (zapisane i wczytane).
@@ -248,6 +321,14 @@ export class NetHost extends NetSession {
             for (let i = 0; i + 3 < list.length && i < 4 * BLOCKS_PER_MESSAGE; i += 4) {
                 const [x, y, z, id] = [list[i], list[i + 1], list[i + 2], list[i + 3]];
                 if (!validBlockChange(x, y, z, id)) continue;
+                // Gdy gość zaczął kopać tuż przed otwarciem przez drugą osobę,
+                // jego opóźniona zmiana nie usuwa skrzyni spod otwartego panelu.
+                const key = `${x},${y},${z}`;
+                if (this.chestOwners.has(key) || !isChestEmpty(this.game.chests.chests.get(key))) {
+                    this.game.world.ensureColumnLoaded(x, z);
+                    guest.connection.send({ t: MSG.BLOCKS, l: [x, y, z, this.game.world.getBlockId(x, y, z)] });
+                    continue;
+                }
                 this.stats.receivedBlocks++;
                 // Zmiana gościa to "nasza" zmiana - rozsyłamy ją pozostałym
                 // (onBlockSet), razem z jej skutkami (np. roślina bez podłoża).
@@ -321,6 +402,7 @@ export class NetHost extends NetSession {
         if (!this.guests.has(guest.connection)) return;
         this.guests.delete(guest.connection);
         if (!guest.ready) return;
+        if (guest.chest) this.setChestOwner(guest.chest, null);
         guest.ready = false;
         this.players.remove(guest.id);
         for (const body of this.game.rafts.bodies) if (body.controller === guest) { body.remote = false; body.controller = null; }

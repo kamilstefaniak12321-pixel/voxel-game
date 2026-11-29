@@ -31,6 +31,7 @@ export class NetSession {
         this.game = null;
         this.applyingRemote = false;
         this.playerWait = 0;
+        this.chestOwners = new Map();
         this.swings = 0;
         this.effects = 4;
         this.closed = false;
@@ -117,6 +118,20 @@ export class NetSession {
         this.flushBlocks();
         this.state.update(dt);
         this.players.update(dt);
+    }
+
+    chestKey({ x, y, z }) { return `${x},${y},${z}`; }
+
+    chestInUse(position) {
+        const key = this.chestKey(position);
+        return this.chestOwners.has(key) && key !== this.miningChest;
+    }
+
+    chestSimulatedElsewhere(position) {
+        const key = this.chestKey(position);
+        if (this.isClient) return this.editingChest !== key;
+        const owner = this.chestOwners.get(key);
+        return owner !== undefined && owner !== this.id;
     }
 
     // Do opisu w HUD (F3).

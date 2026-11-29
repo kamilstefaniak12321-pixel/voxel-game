@@ -241,7 +241,7 @@ export async function run() {
         const position = { x: -480, y: specimens[0].y, z: -5 };
         game.world.setBlock(position.x, position.y, position.z, 'chest');
         const chest = game.chests.ensure(position);
-        chest.layers[0][0] = { type: 'ginkgo_planks', count: 5 };
+        chest.slots[0] = { type: 'ginkgo_planks', count: 5 };
         for (let slot = 0; slot < game.inventory.slots.length; slot++) game.inventory.slots[slot] = { type: 'stone', count: 64 };
         const screen = new InventoryScreen(icons, { close() { screen.close(); } });
         screen.open(game, chest);
@@ -251,12 +251,12 @@ export async function run() {
         check(game.chests.version === version, 'Failed transfer does not mark chest dirty');
         check(!screen.cursor && !game.inventory.slots.some(slot => slot?.type === 'ginkgo_planks'), 'Failed transfer does not manufacture or move items');
         screen.update();
-        fixSamples.push({ case: 'full-inventory', attempted: 5, chestCount: chest.layers[0][0].count, moved: 0, dirty: false });
+        fixSamples.push({ case: 'full-inventory', attempted: 5, chestCount: chest.slots[0].count, moved: 0, dirty: false });
         game.inventory.slots[0] = { type: 'ginkgo_planks', count: 62 };
         screen.clickChest(0, false, true);
-        check(chest.layers[0][0].count === 3 && game.inventory.slots[0].count === 64, 'Partial transfer moves only the two available spaces');
+        check(chest.slots[0].count === 3 && game.inventory.slots[0].count === 64, 'Partial transfer moves only the two available spaces');
         game.inventory.slots[1] = null; screen.clickChest(0, false, true);
-        check(chest.layers[0][0] === null && game.inventory.slots[1].count === 3, 'Remaining three items transfer without loss');
+        check(chest.slots[0] === null && game.inventory.slots[1].count === 3, 'Remaining three items transfer without loss');
         fixSamples.push({ case: 'partial-then-empty-slot', inventoryCount: 67, chestCount: 0 });
         screen.close(); screen.root.remove(); screen.cursorElement.remove(); screen.tooltip.remove();
         const positions = [];

@@ -19,7 +19,7 @@ register(`data:text/javascript,${encodeURIComponent(`
                 'three': 'export {};',
                 '../rendering/ModelMaterial.js': 'export const modelLight = {}; export function setModelPreviewRenderer() {}',
                 '../sky/skyShader.js': 'export const skyUniforms = {};',
-                './ChestView.js': 'export const CHEST_VIEW_WIDTH = 320, CHEST_VIEW_HEIGHT = 160; export class ChestView {}'
+                './chestWood.js': 'export function applyChestWood() {}'
             };
             if (Object.hasOwn(sources, specifier)) {
                 return { url: 'data:text/javascript,' + encodeURIComponent(sources[specifier]), shortCircuit: true };
@@ -149,6 +149,23 @@ test('wolna siatka przechowuje kursor, gdy ekwipunek jest pełny', () => {
     assert.equal(total(reload(inventory), 'oak_log'), 12);
 });
 
+test('skrzynia z pełnym plecakiem zachowuje kursor po zamknięciu i nie rusza siatki wytwarzania', () => {
+    const inventory = full();
+    inventory.craft[1] = { type: 'clay', count: 3 };
+    const ui = screen(inventory, { mode: 'creative' });
+    const chest = { x: 4, y: 5, z: 6, slots: Array(27).fill(null) };
+    const worn = { type: 'axe', count: 1, fresh: 0.47 };
+    chest.slots[26] = { ...worn };
+    ui.open(ui.game, chest);
+    ui.clickChest(26, false, false);
+    ui.close();
+    assert.equal(chest.slots[26], null);
+    assert.deepEqual(inventory.craft, [null, { type: 'clay', count: 3 }, null, null]);
+    assert.deepEqual(inventory.cursor, worn);
+    assert.deepEqual(reload(inventory).cursor, worn);
+    assert.equal(ui.tab, 'blocks');
+});
+
 test('dotyk nie zużywa składników, kiedy wynik nie mieści się w ekwipunku', () => {
     const inventory = full();
     inventory.craft.splice(0, 4, ...Array.from({ length: 4 }, () => ({ type: 'clay', count: 64 })));
@@ -262,8 +279,8 @@ test('maliny zostają malinami w skrzyni i na ziemi', async () => {
     const { restoreChest } = await import('../src/game/ChestState.js');
     const { restoreDrop } = await import('../src/game/Drops.js');
     const chest = restoreChest({ x: 0, y: 64, z: 0, layers: [[{ type: 'raspberry', count: 4 }], [{ type: 'currants', count: 1 }]] });
-    assert.equal(chest.layers[0][0].type, 'raspberry');
-    assert.equal(chest.layers[1][0].type, 'chili_pepper');
+    assert.equal(chest.slots[0].type, 'raspberry');
+    assert.equal(chest.slots[12].type, 'chili_pepper');
     assert.equal(restoreDrop({ type: 'raspberry', count: 2, x: 0.5, y: 64, z: 0.5 })?.type, 'raspberry');
 });
 

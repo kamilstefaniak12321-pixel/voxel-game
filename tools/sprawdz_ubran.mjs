@@ -320,10 +320,10 @@ function sewingGame(mode = 'adventure') {
     check(inventory.add('shirt_linen', 3, 0, inventory.slots.length, undefined, look) === 0 && inventory.get(0).count === 1 && inventory.get(1).count === 1 && inventory.get(2).look.main === 'red', 'Ubrania się nie układają w stosy');
     check(inventory.room('shirt_linen') === inventory.slots.length - 3, 'Jedno ubranie na miejsce');
     const chest = CS.newChest(0, 10, 0);
-    check(CS.insertIntoChest(chest, 'shirt_linen', 1, undefined, look) === 0 && chest.layers[0][0].look.main === 'red' && CS.restoreChest(JSON.parse(JSON.stringify(CS.chestState(chest)))).layers[0][0].look.pattern === 'check', 'Skrzynia trzyma wygląd');
+    check(CS.insertIntoChest(chest, 'shirt_linen', 1, undefined, look) === 0 && chest.slots[0].look.main === 'red' && CS.restoreChest(JSON.parse(JSON.stringify(CS.chestState(chest)))).slots[0].look.pattern === 'check', 'Skrzynia trzyma wygląd');
     const held = F.makeItem('shirt_linen', 1, undefined, C.cleanLook({ main: 'blue' }));
     const back = CS.putIntoCell(chest, 0, held);
-    check(back === null && chest.layers[1][0].look.main === 'blue' && chest.layers[0][0].look.main === 'red', 'Dwa ubrania w przegródce się nie mieszają');
+    check(back.look.main === 'red' && chest.slots[0].look.main === 'blue', 'Zamiana ubrań zachowuje oba wyglądy');
     const drop = restoreDrop({ type: 'shirt_linen', count: 1, x: 0, y: 5, z: 0, look });
     check(drop.look.main === 'red' && dropState(drop).look.pattern === 'check' && !('look' in restoreDrop({ type: 'stone', count: 1, x: 0, y: 5, z: 0, look })), 'Wyrzucone ubranie zachowuje wygląd');
 }

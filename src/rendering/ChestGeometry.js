@@ -2,10 +2,8 @@
 // SKRZYNIA - MODEL (0.81.0)
 //
 // Ściany z desek (1 piksel grubości), dno, wieko na zawiasie z tyłu
-// i żelazny zamek z przodu. Środek jest pusty - gdy wieko się otworzy,
-// widać dno podzielone na 4 x 3 przegródki (ChestState.js), w których
-// leżą przedmioty. Ten sam model rysuje świat (ChestRenderer.js), ikonka,
-// przedmiot w ręce i okno skrzyni w ekwipunku (ChestView.js).
+// i żelazny zamek z przodu. Środek jest pusty. Z tego samego modelu
+// korzystają świat (ChestRenderer.js), ikonka i przedmiot w ręce.
 //
 // Układ modelu: x i z od -0,5 do 0,5 (środek bloku), y od 0; przód
 // skrzyni na -z (północ). Tekstura: kafelek atlasu "chest" 32 x 32
@@ -13,8 +11,6 @@
 // Ściany jak w innych modelach: wierzchołki TL, TR, BL, BR widziane z
 // zewnątrz, uv - [u, v] w kafelku (v od góry).
 // ------------------------------------------------------------
-
-import { CHEST_COLUMNS, CHEST_ROWS } from '../game/ChestState.js';
 
 export const CHEST_TEXTURE = 'chest';
 
@@ -27,33 +23,6 @@ export const CHEST_FLOOR = 1;
 
 // Zawias wieka: tylna górna krawędź skrzyni.
 export const CHEST_HINGE = { y: CHEST_BODY_HEIGHT * P, z: 15 * P - 0.5 };
-
-// Środek skrzyni (bez ścianek) i jego podział na przegródki.
-export const CHEST_INSIDE = { min: 2 * P - 0.5, max: 14 * P - 0.5, floor: CHEST_FLOOR * P };
-
-const CELL_X = (CHEST_INSIDE.max - CHEST_INSIDE.min) / CHEST_COLUMNS;
-const CELL_Z = (CHEST_INSIDE.max - CHEST_INSIDE.min) / CHEST_ROWS;
-
-// Przegródka: kolumna od lewej i rząd od tyłu - tak, jak widać skrzynię
-// od przodu (patrząc w stronę +z lewa ręka to +x).
-export function chestCellCenter(cell) {
-    const column = cell % CHEST_COLUMNS, row = Math.floor(cell / CHEST_COLUMNS);
-    return {
-        x: CHEST_INSIDE.max - (column + 0.5) * CELL_X,
-        z: CHEST_INSIDE.max - (row + 0.5) * CELL_Z,
-        width: CELL_X,
-        depth: CELL_Z
-    };
-}
-
-// Przegródka pod punktem dna (x, z w układzie modelu) albo -1.
-export function chestCellAt(x, z) {
-    const column = Math.floor((CHEST_INSIDE.max - x) / CELL_X);
-    const row = Math.floor((CHEST_INSIDE.max - z) / CELL_Z);
-    if (column < 0 || column >= CHEST_COLUMNS || row < 0 || row >= CHEST_ROWS) return -1;
-    return row * CHEST_COLUMNS + column;
-}
-
 
 // Obszary tekstury (piksele kafelka 32 x 32) i jak współrzędne ściany
 // (piksele modelu) trafiają w obszar.

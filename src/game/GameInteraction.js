@@ -896,6 +896,12 @@ export class GameInteraction {
             }
         }
 
+        // Gość rezerwuje skrzynię także przy rozbijaniu: inny gracz mógł
+        // właśnie ją otworzyć lub włożyć przedmiot przed dostarczeniem kliknięcia.
+        if (this.net?.isClient && isChestType(hit.block.type) && !this.net.miningChest) {
+            return this.net.breakChest(hit);
+        }
+
         // Skrzynia z czymś w środku - najpierw trzeba ją opróżnić.
 
         if (this.chests && !this.chests.canBreak(hit.block)) {

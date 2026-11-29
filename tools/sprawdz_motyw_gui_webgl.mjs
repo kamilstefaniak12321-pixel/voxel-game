@@ -177,24 +177,26 @@ async function setupUi(iconNames) {
             check(document.querySelectorAll('.inv-creative-grid .inv-slot').length > 0, 'Wyszukiwanie kreatywne puste');
             await theme('lepidolit'); check(!getComputedStyle(document.querySelector('.inv-panel')).backgroundImage.includes(greyTextures.planks), 'Pozostała tekstura szarego drewna');
             await theme('grey-wood'); tests.push('Wyszukiwanie kreatywne i przejście przez Lepidolit');
-            // Skrzynia (0.81.0): wnętrze w strefie rzemieślniczej, dwie warstwy.
             const { newChest } = await import('/src/game/ChestState.js');
-            const chest = window.testChest = newChest(0, 0, 0);
-            chest.layers[0][0] = { type: 'stone', count: 12 }; chest.layers[1][0] = { type: 'oak_planks', count: 3 };
+            const chest = newChest(0, 0, 0);
+            chest.slots[0] = { type: 'stone', count: 12 };
+            chest.slots[26] = { type: 'oak_planks', count: 3 };
             screen.close(); game.mode = 'adventure'; screen.open(game, chest); await tick();
-            check(document.querySelector('.inv-zone.inv-chest canvas.inv-chest-view') && !document.querySelector('.inv-craft-grid'), 'Skrzynia nie zastąpiła wytwarzania');
-            for (let i = 0; i < 30; i++) { await new Promise(r => requestAnimationFrame(r)); screen.update(); }
-            const at = (cell) => { const p = screen.chestView.cellClientPoint(cell); check(screen.chestView.cellAtEvent({ clientX: p.x, clientY: p.y }) === cell, `Przegródka ${cell} nie trafia w siebie`); return p; };
-            const chestClick = (cell, extra = {}) => { const p = at(cell); screen.chestView.canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: p.x, clientY: p.y, ...extra })); };
-            for (const cell of [0, 3, 5, 8, 11]) at(cell);
-            chestClick(0); check(screen.cursor?.type === 'oak_planks' && chest.layers[0][0]?.type === 'stone' && !chest.layers[1][0], 'Nie wzięto z wierzchu');
-            chestClick(0); check(!screen.cursor && chest.layers[1][0]?.type === 'oak_planks', 'Inny przedmiot nie leży na wierzchu');
+            const slots = document.querySelectorAll('.inv-chest-grid [data-kind="chest"]');
+            check(slots.length === 27 && !document.querySelector('.inv-craft-grid'), 'Okno skrzyni zawiera 27 miejsc');
+            const chestClick = (index, shiftKey = false) => {
+                document.querySelector(`[data-kind="chest"][data-index="${index}"]`)
+                    .dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, shiftKey }));
+            };
+            chestClick(26);
+            check(screen.cursor?.type === 'oak_planks' && chest.slots[0]?.count === 12 && !chest.slots[26], 'Ostatnie miejsce jest niezależne od pierwszego');
+            chestClick(26); check(!screen.cursor && chest.slots[26]?.count === 3, 'Stos wraca na swoje miejsce');
             const sticks = game.inventory.slots[19]; check(sticks?.type === 'stick', 'Brak patyków w ekwipunku testu');
             click(document.querySelector('[data-kind="slot"][data-index="19"]')); chestClick(7);
-            check(chest.layers[0][7]?.type === 'stick' && !screen.cursor, 'Pusta przegródka nie przyjęła stosu');
-            chestClick(7, { shiftKey: true }); check(!chest.layers[0][7] && game.inventory.slots.some(item => item?.type === 'stick'), 'Shift + klik nie przeniósł do ekwipunku');
+            check(chest.slots[7]?.type === 'stick' && !screen.cursor, 'Pusta przegródka nie przyjęła stosu');
+            chestClick(7, true); check(!chest.slots[7] && game.inventory.slots.some(item => item?.type === 'stick'), 'Shift + klik nie przeniósł do ekwipunku');
             screen.close(); check(!screen.chest, 'Zamknięcie nie zamknęło skrzyni');
-            tests.push('Skrzynia: okno w strefie, wierzch i spód, Shift + klik');
+            tests.push('Skrzynia: 27 niezależnych miejsc, ekwipunek i Shift + klik');
             screen.close(); menu.showTitle(); await tick(); titlePresentation();
             tests.push('Menu główne: jasny tytuł, deski, rama i przycisk Gra po zakończeniu animacji');
             screen.close(); menu.showSettings('title', 'look'); await tick();
@@ -252,23 +254,22 @@ async function setupUi(iconNames) {
             settings.set('inventoryStyle', 'light');
             await this.show('chest');
             const chest = screen.chest;
-            for (let cell = 0; cell < 12; cell++) {
-                const p = screen.chestView.cellClientPoint(cell);
-                check(screen.chestView.cellAtEvent({clientX:p.x,clientY:p.y}) === cell, 'Skrzynia: trafienie w przegródkę przy dużej skali');
+            for (const slot of document.querySelectorAll('[data-kind="chest"]')) {
+                const r = slot.getBoundingClientRect();
+                const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+                check(slot.contains(hit), 'Duża skala: trafienie w miejsce ' + slot.dataset.index);
             }
-            const p = screen.chestView.cellClientPoint(0), hit = document.elementFromPoint(p.x,p.y);
-            check(hit === screen.chestView.canvas, 'Punkt skrzyni trafia w jej rzeczywisty canvas');
-            hit.dispatchEvent(new MouseEvent('mousedown', {bubbles:true,clientX:p.x,clientY:p.y}));
-            check(screen.cursor?.type === 'oak_planks' && !chest.layers[1][0], 'Powiększona skrzynia oddaje wierzchni stos');
-            hit.dispatchEvent(new MouseEvent('mousedown', {bubbles:true,clientX:p.x,clientY:p.y}));
-            check(!screen.cursor && chest.layers[1][0]?.type === 'oak_planks', 'Powiększona skrzynia przyjmuje stos z powrotem');
+            click(document.querySelector('[data-kind="chest"][data-index="26"]'));
+            check(screen.cursor?.type === 'oak_planks' && !chest.slots[26], 'Powiększona skrzynia oddaje stos');
+            click(document.querySelector('[data-kind="chest"][data-index="26"]'));
+            check(!screen.cursor && chest.slots[26]?.count === 16, 'Powiększona skrzynia przyjmuje stos z powrotem');
             screen.close(); menu.showSettings('title','look'); await tick();
             const range = document.querySelector('.settings-inventory-scale input[type="range"]');
             check(range && range.min === '75' && range.max === '200', 'Osobny suwak skali dostępny w Wyglądzie');
             range.value = '125'; range.dispatchEvent(new Event('input', {bubbles:true}));
             check(new Settings().get('inventoryScale') === 125, 'Zmiana suwakiem przechodzi trwały zapis');
             settings.set('inventoryScale',175); settings.set('inventoryStyle','light'); await inventory();
-            tests.push('Rozmiar ekwipunku:175% domyślnie,75–200%, trwały suwak, dopasowanie, rzeczywiste trafienia slotów i12 przegródek skrzyni, niezależnyHUD');
+            tests.push('Rozmiar ekwipunku:175% domyślnie,75–200%, trwały suwak, dopasowanie, rzeczywiste trafienia slotów i 27 miejsc skrzyni, niezależnyHUD');
             return measurements;
         },
         async show(view) {
@@ -280,10 +281,9 @@ async function setupUi(iconNames) {
                 const { newChest } = await import('/src/game/ChestState.js');
                 const chest = newChest(0, 0, 0);
                 [['stone', 12], ['oak_planks', 3], null, ['stick', 7], ['blueberry', 5], null, ['grass', 24], null, null, ['pickaxe', 1], null, ['oak_log', 6]]
-                    .forEach((item, cell) => { if (item) chest.layers[0][cell] = { type: item[0], count: item[1] }; });
-                chest.layers[1][0] = { type: 'oak_planks', count: 16 }; chest.layers[1][6] = { type: 'stick', count: 2 };
+                    .forEach((item, cell) => { if (item) chest.slots[cell] = { type: item[0], count: item[1] }; });
+                chest.slots[26] = { type: 'oak_planks', count: 16 }; chest.slots[15] = { type: 'stick', count: 2 };
                 screen.close(); screen.open(game, chest);
-                for (let i = 0; i < 40; i++) { await new Promise(r => requestAnimationFrame(r)); screen.update(); }
             }
             else { await inventory(view === 'creative' ? 'creative' : 'adventure', view === 'book'); }
             if (view === 'tooltip') {

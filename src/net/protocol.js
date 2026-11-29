@@ -23,7 +23,8 @@ import { BLOCK_TYPES } from '../blocks/BlockRegistry.js';
 // gospodarza o wkład i odbiór (STATION), zamiast zmieniać stan u siebie.
 // Starsza gra robiła to po swojemu: dwóch graczy odbierało ten sam kęs.
 // 5 (1.53.0): strącanie plonów, luźne kamienie i ich odbiór u gospodarza.
-export const PROTOCOL_VERSION = 5;
+// 6 (1.54.0): płaskie skrzynie i przekazanie dostępu do edycji przez gospodarza.
+export const PROTOCOL_VERSION = 6;
 
 export const MAX_GUESTS = 7;
 export const NAME_MAX = 16;
@@ -48,6 +49,9 @@ export const MSG = {
     METEOR: 'm',             // gospodarz -> goście: { x, y, z, fx, fz }
     SAVE: 'sv',              // gość -> gospodarz: stan do zapisu; request tylko przy wyjściu
     SAVE_RESULT: 'svr',      // gospodarz -> gość: { request, saved } po transakcji
+    CHEST: 'chest',          // gość -> gospodarz: open, sync lub close
+    CHEST_RESULT: 'chestResult', // zgoda z aktualnymi slotami lub odmowa
+    CHEST_LOCK: 'chestLock', // gospodarz -> goście: { key, owner | null }
     STATION: 'st',           // gość -> gospodarz: { id, k, x, y, z, op, n } - wkład albo odbiór ze stacji
     STATION_RESULT: 'str',   // gospodarz -> gość: { id, r: { ok, used?, items? } }
     GATHER: 'gather',        // gość -> gospodarz: k = shake, stone, fruit lub drop

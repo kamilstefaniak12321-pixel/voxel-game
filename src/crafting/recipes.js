@@ -287,7 +287,7 @@ import { EFFECTS } from '../items/effects.js';
 export const RECIPES = [
     // Skrzynie (0.89.0): z każdego rodzaju desek - skrzynia tego drewna.
     ...CHEST_KINDS.map(({ type, planks }) => ({ id: type, result: [type, 1], pattern: ['PP', 'PP'], key: { P: planks },
-        note: 'Cztery deski jednego drzewa - skrzynia z tego drewna. PPM na skrzyni: otwórz - 4 x 3 przegródki, w każdej dwie warstwy (najpierw zdejmij wierzch).' })),
+        note: 'Skrzynia z czterech desek jednego gatunku mieści 27 stosów. Otwórz ją prawym przyciskiem myszy lub stuknięciem.' })),
     // Stół stolarski (0.90.0): dwie deski na dwóch patykach - stół z tego
     // drewna (długi na dwa bloki; na nim robi się schody, półbloki,
     // płoty i furtki).

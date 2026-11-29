@@ -51,7 +51,7 @@ export function stateSystems(game) {
             map: () => game.chests.chests,
             save: (chest) => chestState(chest),
             restore: restoreChest,
-            sign: (chest) => JSON.stringify(chestState(chest).layers),
+            sign: (chest) => JSON.stringify(chest.slots),
             changed: () => game.chests.changed()
         },
         tables: {
@@ -174,6 +174,8 @@ export class StateSync {
         if (this.wait > 0) return;
         this.wait = interval;
         for (const [name, system] of Object.entries(this.systems)) {
+            // Gość oddaje stan skrzyni razem z plecakiem, tylko w swojej sesji.
+            if (name === 'chests' && this.game.net?.isClient) continue;
             const sent = this.sent[name], map = system.map();
             // W czasie LEASE zmiana czeka: nie oznaczamy jej jako wysłanej,
             // więc wyjdzie przy pierwszym sprawdzeniu po jego upływie. (Do

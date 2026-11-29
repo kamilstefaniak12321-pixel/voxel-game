@@ -148,8 +148,8 @@ starzeje jedzenie od razu tak, jakby minęło tyle dób;
 - `Inventory.add(typ, ile, od, do, świeżość)`, `addItem(stos)`,
   `insertIntoChest(..., świeżość)`, `Drops.spawn(..., świeżość)`.
 - Pasek świeżości: `freshBar` w `src/items/freshness.js` (od kiedy
-  i jaki kolor), rysują go `InventoryScreen.showItem`, `Hotbar.update`
-  i `ChestView.drawCounts`. Opis po przytrzymaniu palca:
+  i jaki kolor). W plecaku i skrzyni rysuje go `InventoryScreen.showItem`,
+  a na pasku gracza `Hotbar.update`. Opis po przytrzymaniu palca:
   `InventoryScreen.onTouchStart` (`LONG_PRESS_MS`). Test:
   `tools/sprawdz_wygody.mjs`.
 - `src/blocks/fertilizers.js` - nawozy i pola; `GameInteraction.fertilize`

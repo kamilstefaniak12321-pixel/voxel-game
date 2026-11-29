@@ -24,8 +24,9 @@ import {
 } from '../crafting/Crafting.js';
 import { modelLight, setModelPreviewRenderer } from '../rendering/ModelMaterial.js';
 import { playUi } from '../audio/ui.js';
-import { ChestView, CHEST_VIEW_WIDTH, CHEST_VIEW_HEIGHT } from './ChestView.js';
-import { coveredItem, insertIntoChest, putIntoCell, takeFromCell, visibleItem } from '../game/ChestState.js';
+import { CHEST_BLOCKS } from '../blocks/chest.js';
+import { applyChestWood } from './chestWood.js';
+import { CHEST_CELLS, insertIntoChest, putIntoCell, takeFromCell, visibleItem } from '../game/ChestState.js';
 import { skyUniforms } from '../sky/skyShader.js';
 import { SETTINGS_DEFAULTS } from '../settings/Settings.js';
 import { bindings, formatKeys, mouseCode } from '../input/bindings.js';
@@ -48,10 +49,10 @@ import { garmentIcon } from './garmentIcons.js';
 // pod ramą krótka pomoc.
 // Ekwipunek: postać gracza (2 kolumny) | 3 miejsca na przyszłe ubrania,
 // plecaki i paski na narzędzia | STREFA RZEMIEŚLNICZA (siatka 2 x 2
-// i wynik - src/crafting/; później tu będzie też widok otwartej
-// skrzyni); pod spodem 27 miejsc i pasek - razem 4 x 9. Przycisk KSIĘGI
+// i wynik - src/crafting/); pod spodem 27 miejsc i pasek - razem 4 x 9. Przycisk KSIĘGI
 // PRZEPISÓW otwiera panel z lewej (przepisy według kategorii, klik
 // układa składniki w siatce).
+// Skrzynia ma osobne okno: 27 miejsc, ekwipunek gracza i pasek.
 // Kreatywny ("Bloki"): 9 łukowatych zakładek kategorii (ponowny klik -
 // wszystko), 5 przewijanych rzędów bloków, pod nimi pasek; wyszukiwanie
 // szuka we wszystkich kategoriach.
@@ -87,12 +88,14 @@ export const EQUIPMENT_SLOTS = ['Głowa', 'Tułów', 'Nogi', 'Stopy', 'Plecak', 
 export const CLOTHING_SLOT_COUNT = CLOTHING_SLOTS.length;
 
 const HELP = {
+    chest: 'Klik – weź lub połóż stos · PPM – weź połowę lub połóż jedną sztukę · Shift + klik – przenieś stos · [inventory] – zamknij',
     blocks: 'Klik - weź stos | PPM - jedna sztuka | Shift + klik - na pasek | 1-9 - na to miejsce paska | kosz - usuń | [inventory] - zamknij',
     inventory: 'Klik - weź / połóż | PPM - połowa / jedna sztuka | Shift + klik - pasek ↔ ekwipunek | wynik: klik - weź, Shift + klik - ile się da | 1-9 - zamiana z paskiem | [drop] albo klik obok okna - wyrzuć | [inventory] - zamknij'
 };
 
 // Na telefonie (stuknięcia zamiast myszy i klawiszy).
 const HELP_TOUCH = {
+    chest: 'Stuknięcie – weź lub połóż stos · Przytrzymanie – opis',
     blocks: 'Stuknięcie w blok - weź stos, potem stuknięcie w miejsce paska - połóż | kosz - usuń',
     inventory: 'Stuknięcie - weź / połóż stos | przytrzymanie - opis | stuknięcie obok okna - wyrzuć | wynik - wyrób prosto do ekwipunku | 📖 Przepisy - stuknięcie układa składniki w siatce'
 };
@@ -216,12 +219,10 @@ export class InventoryScreen {
         // (każdy nowy renderer to nowy kontekst WebGL, a przeglądarka
         // pozwala tylko na kilka naraz).
 
-        // Renderer rysuje do płótna poza stroną: postać (160 x 224 z lewej)
-        // i skrzynię (obok) - stamtąd kopie trafiają na płótna w oknie.
 
         this.glCanvas = document.createElement('canvas');
-        this.glCanvas.width = 160 + CHEST_VIEW_WIDTH;
-        this.glCanvas.height = Math.max(224, CHEST_VIEW_HEIGHT);
+        this.glCanvas.width = 160;
+        this.glCanvas.height = 224;
 
         this.previewCanvas = el('canvas', 'inv-preview');
         this.previewCanvas.width = 160;
@@ -229,11 +230,8 @@ export class InventoryScreen {
 
         this.preview = null;
 
-        // Otwarta skrzynia (ChestState.js) i jej okno w strefie
-        // rzemieślniczej (ChestView.js) - albo null.
-
         this.chest = null;
-        this.chestView = null;
+        this.quickChestTransfer = false;
 
 
         this.root.addEventListener('mousedown', (event) => this.onMouseDown(event));
@@ -250,9 +248,9 @@ export class InventoryScreen {
 
         // Klawiatura uruchamia przycisk przez click, bez mousedown.
         this.root.addEventListener('click', (event) => {
-            if (event.detail === 0 && event.target.closest('.inv-close')) {
-                this.handlers.close(true);
-            }
+            if (event.detail !== 0) return;
+            if (event.target.closest('.inv-close')) this.handlers.close(true);
+            else if (this.chest && event.target.closest('.inv-slot, .inv-chest-action')) this.onMouseDown(event);
         });
 
         const clearHover = () => {
@@ -297,8 +295,7 @@ export class InventoryScreen {
     }
 
 
-    // chest - skrzynia otwarta PPM (jej wnętrze w strefie
-    // rzemieślniczej) albo null.
+    // chest - skrzynia otwarta w świecie albo null przy zwykłym ekwipunku.
 
     open(game, chest = null) {
 
@@ -310,16 +307,17 @@ export class InventoryScreen {
 
         this.ghost = null;
 
+        if (chest) this.tabBeforeChest = this.tab;
         this.chest = chest;
+        this.quickChestTransfer = false;
+        this.trackedChest = Boolean(chest && game.chests?.get?.(chest) === chest);
 
         if (!isCreative(game.mode) || chest) {
             this.tab = 'inventory';
         }
 
         if (chest) {
-            this.chestView ??= new ChestView(this.icons);
-            this.chestView.show(chest, game.chests?.textureOf?.(chest) ?? 'chest');
-            game.chests?.setOpen(chest);
+            game.chests?.setOpen?.(chest);
         }
 
         this.root.hidden = false;
@@ -342,7 +340,7 @@ export class InventoryScreen {
 
         this.returnCursor();
 
-        if (this.game) {
+        if (this.game && !this.chest) {
             returnGrid(this.game.inventory);
         }
 
@@ -350,8 +348,10 @@ export class InventoryScreen {
         this.ghost = null;
 
         if (this.chest) {
-            this.game?.chests?.setOpen(null);
+            this.game?.net?.closeChest?.(this.chest);
+            this.game?.chests?.setOpen?.(null);
             this.chest = null;
+            this.tab = this.tabBeforeChest;
         }
 
         this.root.hidden = true;
@@ -369,8 +369,8 @@ export class InventoryScreen {
     }
 
 
-    // Odkłada trzymany stos. Gdy pełne są ekwipunek i siatka, reszta
-    // zostaje pod kursorem (również w zapisie i po ponownym otwarciu).
+    // Odkłada trzymany stos. Pełny plecak w oknie skrzyni pozostawia resztę
+    // na zapisanym kursorze. Zwykły ekwipunek ma jeszcze siatkę wytwarzania.
 
     returnCursor() {
 
@@ -382,7 +382,7 @@ export class InventoryScreen {
 
         let left = this.game.inventory.addItem(item);
 
-        if (left > 0) {
+        if (left > 0 && !this.chest) {
             left = this.storeInGrid(withCount(item, left));
         }
 
@@ -440,7 +440,13 @@ export class InventoryScreen {
         const frame = el('div', 'inv-window');
         frame.setAttribute('role', 'dialog');
         frame.setAttribute('aria-modal', 'true');
-        frame.setAttribute('aria-label', 'Ekwipunek');
+        const chestType = this.chest ? game.chests?.blockType?.(this.chest) : null;
+        const title = this.chest ? (CHEST_BLOCKS[chestType]?.label ?? CHEST_BLOCKS.chest.label) : 'Ekwipunek';
+        frame.setAttribute('aria-label', title);
+        if (this.chest) {
+            frame.classList.add('inv-chest-window');
+            applyChestWood(frame, chestType ?? 'chest');
+        }
 
         const panel = el('div', 'inv-panel');
 
@@ -451,7 +457,17 @@ export class InventoryScreen {
 
         storageScroll.append(storage);
 
-        if (this.tab === 'blocks') {
+        if (this.chest) {
+            panel.classList.add('inv-chest-panel');
+
+            const chestGrid = el('div', 'inv-grid inv-chest-grid');
+            chestGrid.setAttribute('role', 'group');
+            chestGrid.setAttribute('aria-label', title);
+            for (let i = 0; i < CHEST_CELLS; i++) chestGrid.append(this.slotElement(i, 'chest'));
+
+            storage.append(chestGrid, el('h3', 'inv-chest-inventory-label', 'Ekwipunek'));
+        }
+        else if (this.tab === 'blocks') {
 
             // Kreatywny: 9 zakładek kategorii nad siatką bloków
             // (5 rzędów, przewijana), pod nią pasek.
@@ -499,13 +515,8 @@ export class InventoryScreen {
 
             equipment.append(clothes, later);
 
-            top.append(preview, equipment, this.chest ? this.chestElement() : this.craftElement());
-
-            const slots = el('div', 'inv-grid inv-items');
-            for (let i = HOTBAR_SIZE; i < SLOT_COUNT; i++) {
-                slots.append(this.slotElement(i));
-            }
-            storage.append(top, slots);
+            top.append(preview, equipment, this.craftElement());
+            storage.append(top);
 
             if (this.book.open) {
                 panel.classList.add('has-book');
@@ -514,6 +525,12 @@ export class InventoryScreen {
 
         }
 
+
+        if (this.tab === 'inventory') {
+            const slots = el('div', 'inv-grid inv-items');
+            for (let i = HOTBAR_SIZE; i < SLOT_COUNT; i++) slots.append(this.slotElement(i));
+            storage.append(slots);
+        }
 
         // Pasek bloków - ostatni rząd.
 
@@ -532,7 +549,8 @@ export class InventoryScreen {
         workspace.append(main);
         panel.append(workspace);
 
-        frame.append(this.barElement(creative), panel, el('p', 'inv-help inv-footer', game.touchMode ? HELP_TOUCH[this.tab] : formatKeys(HELP[this.tab])));
+        const help = this.chest ? 'chest' : this.tab;
+        frame.append(this.barElement(creative && !this.chest, title), panel, el('p', 'inv-help inv-footer', game.touchMode ? HELP_TOUCH[help] : formatKeys(HELP[help])));
 
         this.root.replaceChildren(frame);
 
@@ -543,7 +561,7 @@ export class InventoryScreen {
     }
 
     // CSS zoom changes the layout as well as the pixels: native hit testing,
-    // scrolling and ChestView's getBoundingClientRect stay in screen space.
+    // scrolling and slot positions stay in screen space.
     // Measure only on open/rebuild, resize, font or setting changes, not per frame.
     queueLayout() {
         if (!this.isOpen || this.layoutQueued) return;
@@ -594,7 +612,7 @@ export class InventoryScreen {
     // Mały pasek nad ramą: w kreatywnym wyszukiwanie, przejście między
     // blokami a ekwipunkiem i kosz; księga przepisów i zamknięcie.
 
-    barElement(creative) {
+    barElement(creative, title) {
 
         const bar = el('div', 'inv-bar');
 
@@ -622,7 +640,7 @@ export class InventoryScreen {
         }
         else {
 
-            bar.append(el('h2', 'inv-title', 'Ekwipunek'));
+            bar.append(el('h2', 'inv-title', title));
 
         }
 
@@ -642,7 +660,15 @@ export class InventoryScreen {
 
         }
 
-        if (this.tab === 'inventory') {
+        if (this.chest && this.game.touchMode) {
+            const move = el('button', 'inv-chest-action', 'Przenoś stos');
+            move.type = 'button';
+            move.setAttribute('aria-pressed', String(this.quickChestTransfer));
+            move.title = 'Przenoś cały stos jednym stuknięciem';
+            actions.append(move);
+        }
+
+        if (!this.chest && this.tab === 'inventory') {
             const toggle = el('button', `inv-book-toggle${this.book.open ? ' selected' : ''}`, 'Przepisy');
             toggle.type = 'button';
             toggle.title = 'Pokaż lub schowaj księgę przepisów';
@@ -663,8 +689,8 @@ export class InventoryScreen {
 
         const close = el('button', 'inv-close', '✕');
         close.type = 'button';
-        close.title = 'Zamknij ekwipunek';
-        close.setAttribute('aria-label', 'Zamknij ekwipunek');
+        close.title = this.chest ? 'Zamknij skrzynię' : 'Zamknij ekwipunek';
+        close.setAttribute('aria-label', close.title);
         actions.append(close);
 
         bar.append(actions);
@@ -711,7 +737,8 @@ export class InventoryScreen {
 
         const selected = kind === 'slot' && index < HOTBAR_SIZE && index === this.game.inventory.selected;
 
-        const slot = el('div', `inv-slot${selected ? ' selected' : ''}`);
+        const slot = el(this.chest ? 'button' : 'div', `inv-slot${selected ? ' selected' : ''}`);
+        if (this.chest) slot.type = 'button';
 
         slot.dataset.kind = kind;
         slot.dataset.index = index;
@@ -728,23 +755,7 @@ export class InventoryScreen {
     }
 
 
-    // Strefa rzemieślnicza z otwartą skrzynią: jej wnętrze (ChestView.js).
-
-    chestElement() {
-
-        const box = el('div', 'inv-zone inv-chest');
-
-        box.title = '';
-        box.setAttribute('aria-label', 'Skrzynia - 4 x 3 przegródki, dwie warstwy');
-        box.append(this.chestView.canvas);
-
-        return box;
-
-    }
-
-
     // Strefa rzemieślnicza (prawe górne okno): siatka 2 x 2 -> wynik.
-    // Później w tym miejscu będzie też widok otwartej skrzyni.
 
     craftElement() {
 
@@ -1142,7 +1153,14 @@ export class InventoryScreen {
 
         this.refreshBook();
 
-        this.chestView?.sync();
+        if (this.chest) {
+            for (const slot of this.root.querySelectorAll('[data-kind="chest"]')) {
+                this.showItem(slot, this.chest.slots[Number(slot.dataset.index)]);
+            }
+            const move = this.root.querySelector('.inv-chest-action');
+            if (move) move.disabled = Boolean(this.cursor);
+            this.seenChestVersion = this.game.chests?.version;
+        }
 
 
         this.cursorElement.hidden = !this.cursor;
@@ -1152,6 +1170,7 @@ export class InventoryScreen {
         }
 
         this.positionCursor();
+        if (this.chest && this.isOpen) this.game.net?.syncChest?.(this.chest);
 
     }
 
@@ -1160,6 +1179,12 @@ export class InventoryScreen {
 
         const image = element.querySelector('img');
         const count = element.querySelector('.inv-count');
+        if (this.chest && element.dataset.kind) {
+            const index = Number(element.dataset.index);
+            const region = element.dataset.kind === 'chest' ? 'Skrzynia' : index < HOTBAR_SIZE ? 'Pasek' : 'Ekwipunek';
+            const number = element.dataset.kind === 'slot' && index >= HOTBAR_SIZE ? index - HOTBAR_SIZE + 1 : index + 1;
+            element.setAttribute('aria-label', `${region}, miejsce ${number}, ${item ? getItemLabel(item.type) + ' × ' + item.count : 'puste'}`);
+        }
 
         if (item) {
 
@@ -1259,6 +1284,8 @@ export class InventoryScreen {
 
         }
 
+        if (event.button !== 0 && event.button !== 2) return;
+
         const tab = event.target.closest('.inv-tab');
 
         if (tab) {
@@ -1292,22 +1319,6 @@ export class InventoryScreen {
 
         const right = event.button === 2;
 
-        // Wnętrze skrzyni.
-
-        if (this.chest && event.target === this.chestView?.canvas) {
-
-            const cell = this.chestView.cellAtEvent(event);
-
-            if (cell >= 0) {
-                this.clickChest(cell, right, event.shiftKey);
-                this.refresh();
-                this.updateTooltip(event);
-            }
-
-            return;
-
-        }
-
         const slot = event.target.closest('.inv-slot');
 
 
@@ -1339,6 +1350,13 @@ export class InventoryScreen {
 
 
         const kind = slot.dataset.kind;
+        const quick = event.shiftKey || (this.chest && this.quickChestTransfer);
+        if (kind === 'chest') {
+            this.clickChest(Number(slot.dataset.index), right, quick);
+            this.refresh();
+            this.updateTooltip(event);
+            return;
+        }
 
         // Stan przed kliknięciem - po nim wiadomo, jaki dźwięk zagrać.
 
@@ -1372,11 +1390,11 @@ export class InventoryScreen {
             this.clickEquip(Number(slot.dataset.index), event.shiftKey);
         }
         else {
-            this.clickSlot(kind, Number(slot.dataset.index), right, event.shiftKey);
+            this.clickSlot(kind, Number(slot.dataset.index), right, quick);
         }
 
         if (kind === 'slot' || kind === 'craft' || kind === 'creative') {
-            this.playClickSound(before, this.snapshot(slot), event.shiftKey);
+            this.playClickSound(before, this.snapshot(slot), quick);
         }
 
         this.refresh();
@@ -1392,6 +1410,14 @@ export class InventoryScreen {
 
         if (target.closest('.inv-close')) {
             this.handlers.close(true);
+            return true;
+        }
+
+        const move = target.closest('.inv-chest-action');
+        if (move && this.chest && !this.cursor) {
+            this.quickChestTransfer = !this.quickChestTransfer;
+            move.setAttribute('aria-pressed', String(this.quickChestTransfer));
+            playUi('ui_click');
             return true;
         }
 
@@ -1666,14 +1692,13 @@ export class InventoryScreen {
     }
 
 
-    // Klik w przegródkę skrzyni. Bierze się z wierzchu; inny przedmiot
-    // kładzie się na wierzch tego, co leży na spodzie (ChestState.js).
+    // Klik w miejsce skrzyni, w tym częściowe przeniesienie do pełnego plecaka.
 
     clickChest(cell, right, shift) {
 
         const chest = this.chest;
 
-        const before = JSON.stringify([chest.layers, this.cursor]);
+        const before = JSON.stringify([chest.slots[cell], this.cursor]);
         const held = Boolean(this.cursor);
 
         if (shift && !this.cursor) {
@@ -1704,7 +1729,7 @@ export class InventoryScreen {
 
         }
 
-        if (JSON.stringify([chest.layers, this.cursor]) !== before) {
+        if (JSON.stringify([chest.slots[cell], this.cursor]) !== before) {
             this.game.chests?.changed();
             playUi(!held && this.cursor ? 'item_pick' : 'item_place');
         }
@@ -1765,7 +1790,6 @@ export class InventoryScreen {
 
                 if (left < item.count) {
                     this.game.chests?.changed();
-                    playUi('item_place');
                 }
 
             }
@@ -2008,36 +2032,6 @@ export class InventoryScreen {
 
         this.hover = null;
 
-        // Wnętrze skrzyni: co leży na wierzchu (i co pod spodem).
-
-        if (this.chest && this.chestView) {
-
-            const cell = event.target === this.chestView.canvas ? this.chestView.cellAtEvent(event) : -1;
-
-            this.chestView.setHover(cell);
-
-            if (cell >= 0) {
-
-                const item = visibleItem(this.chest, cell);
-                const covered = coveredItem(this.chest, cell);
-
-                this.tooltip.hidden = !item || Boolean(this.cursor);
-
-                if (!this.tooltip.hidden) {
-                    this.tooltip.replaceChildren(
-                        el('div', 'inv-tooltip-title', `${getItemLabel(item.type)}${item.count > 1 ? ` x${item.count}` : ''}`),
-                        ...this.freshNote(item, this.game.spoilage?.placeOf(this.chest)),
-                        ...(covered ? [el('div', 'inv-tooltip-note', `Pod spodem: ${getItemLabel(covered.type)}${covered.count > 1 ? ` x${covered.count}` : ''}`)] : [])
-                    );
-                    this.placeTooltip(event);
-                }
-
-                return;
-
-            }
-
-        }
-
         let label = '';
 
         let recipe = null;
@@ -2055,13 +2049,13 @@ export class InventoryScreen {
             label = slot.dataset.type;
 
         }
-        else if (kind === 'slot' || kind === 'craft') {
+        else if (kind === 'chest' || kind === 'slot' || kind === 'craft') {
 
             const index = Number(slot.dataset.index);
 
             this.hover = { kind, index };
 
-            hovered = this.container(kind).get(index);
+            hovered = kind === 'chest' ? this.chest?.slots[index] : this.container(kind).get(index);
 
             label = hovered?.type ?? '';
 
@@ -2137,7 +2131,7 @@ export class InventoryScreen {
             this.tooltip.replaceChildren(...this.itemTooltip(hovered));
         }
         else {
-            this.tooltip.replaceChildren(getItemLabel(label), el('span', 'inv-tooltip-id', label), ...this.fireNote(label, hovered), ...this.freshNote(hovered));
+            this.tooltip.replaceChildren(getItemLabel(label), el('span', 'inv-tooltip-id', label), ...this.fireNote(label, hovered), ...this.freshNote(hovered, kind === 'chest' ? this.game.spoilage?.placeOf?.(this.chest) : 'pack'));
         }
 
         this.placeTooltip(event);
@@ -2238,7 +2232,7 @@ export class InventoryScreen {
 
             event.preventDefault();
 
-            this.handlers.close(false);
+            this.handlers.close(Boolean(this.chest));
 
             return;
 
@@ -2312,6 +2306,13 @@ export class InventoryScreen {
         if (this.hover.kind === 'creative') {
             inventory.set(target, makeItem(this.hover.type, stackSize(this.hover.type)));
         }
+        else if (this.hover.kind === 'chest') {
+            const cell = this.hover.index;
+            const item = this.chest.slots[cell];
+            this.chest.slots[cell] = inventory.get(target);
+            inventory.set(target, item);
+            this.game.chests?.changed();
+        }
         else if (this.hover.kind === 'craft' || this.hover.index !== target) {
 
             const slots = this.container(this.hover.kind);
@@ -2337,6 +2338,12 @@ export class InventoryScreen {
     // na małym płótnie. Głowa patrzy w stronę myszki.
 
     update() {
+
+        if (this.chest && this.trackedChest && this.game.chests.get(this.chest) !== this.chest) {
+            this.handlers.close(true);
+            return;
+        }
+        if (this.chest && this.seenChestVersion !== this.game.chests?.version) this.refresh();
 
         // Jedzenie zepsuło się albo zmieniło pasek, gdy okno jest otwarte.
         const spoiled = this.game?.spoilage?.packVersion ?? 0;
@@ -2446,13 +2453,6 @@ export class InventoryScreen {
         const preview = this.previewCanvas.getContext('2d');
         preview.clearRect(0, 0, 160, 224);
         preview.drawImage(canvas, 0, 0, 160, 224, 0, 0, 160, 224);
-
-        // Skrzynia - obok (w tym samym pełnym świetle).
-
-        if (this.chest && this.chestView) {
-            this.chestView.render(renderer, 160, 0, Boolean(this.game?.spoilage?.active));
-        }
-
 
         parent?.add(object);
 

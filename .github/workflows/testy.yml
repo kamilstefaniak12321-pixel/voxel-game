@@ -161,6 +161,14 @@ jobs:
           node-version: 24
       - name: Od pustego ekwipunku do pierwszej siekiery na komputerze i ekranie dotykowym
         run: node tools/sprawdz_start_przygody_webgl.mjs
+      - name: Skrzynia z różnych desek na komputerze i ekranie dotykowym
+        run: node tools/sprawdz_okno_skrzyni_webgl.mjs
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: okno-skrzyni-webgl
+          path: test-results/okno-skrzyni/
+          retention-days: 7
       - uses: actions/upload-artifact@v6
         if: always()
         with:

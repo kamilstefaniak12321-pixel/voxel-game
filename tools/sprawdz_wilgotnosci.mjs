@@ -162,7 +162,7 @@ const DAY_SECONDS = DAY_LENGTH_MINUTES * 60;
     const chest = newChest(0, 60, 0);
     insertIntoChest(chest, 'birch_firewood', 5, 0.2);
     insertIntoChest(chest, 'birch_firewood', 5);
-    const kept = restoreChest(JSON.parse(JSON.stringify(chest))).layers.flat().filter(Boolean);
+    const kept = restoreChest(JSON.parse(JSON.stringify(chest))).slots.filter(Boolean);
     equal(kept, [{ type: 'birch_firewood', count: 5, fresh: 0.2 }, { type: 'birch_firewood', count: 5 }], 'Skrzynia trzyma mokre i suche osobno, także po zapisie');
 
     // Rąbanie: polano prosto spod siekiery jest mokre.
@@ -184,7 +184,7 @@ const DAY_SECONDS = DAY_LENGTH_MINUTES * 60;
     const screen = read('src/ui/InventoryScreen.js');
     check(screen.includes('blend(held, result.count, result.fresh) : makeItem(result.type, result.count, result.fresh)') && screen.includes('{ type: result.type, count: result.count, fresh: result.fresh }'), 'Okno wytwarzania: wynik i stos pod kursorem niosą wilgotność');
     check(screen.includes('...wetNotes(item?.type === type ? item : null)') && screen.includes('freshBar(item, Boolean(this.game?.spoilage?.active))'), 'Okno: opis i pasek wilgotności');
-    check(read('src/ui/Hotbar.js').includes('freshBar(item, spoiling)') && read('src/ui/ChestView.js').includes('freshBar(item, spoiling)'), 'Pasek i skrzynia: pasek wilgotności');
+    check(read('src/ui/Hotbar.js').includes('freshBar(item, spoiling)') && read('src/ui/InventoryScreen.js').includes('this.showItem(slot, this.chest.slots[Number(slot.dataset.index)])'), 'Pasek i skrzynia: pasek wilgotności');
     check(read('src/game/GameInteraction.js').includes('this.inventory.addItem(drop);'), 'Rozebrane ognisko oddaje stos z jego stanem');
 }
 
@@ -388,10 +388,17 @@ const hold = (fire, seconds = 20) => {
     insertIntoChest(chest, 'oak_firewood', 8, 0.4); insertIntoChest(cellar, 'oak_firewood', 8, 0.4);
     store.game.chests.chests.set('a', chest); store.game.chests.chests.set('b', cellar);
     store.drying.step(2);
-    near(wetOf(chest.layers[0][0]), 0.6 - 0.35 * 0.3 * 2, 'Skrzynia: wolno', 1e-9);
-    near(wetOf(cellar.layers[0][0]), 0.6 - 0.35 * 0.15 * 2, 'Piwniczka: jeszcze wolniej', 1e-9);
+    near(wetOf(chest.slots[0]), 0.6 - 0.35 * 0.3 * 2, 'Skrzynia: wolno', 1e-9);
+    near(wetOf(cellar.slots[0]), 0.6 - 0.35 * 0.15 * 2, 'Piwniczka: jeszcze wolniej', 1e-9);
     store.drying.step(3);
-    check(wetOf(chest.layers[0][0]) === 0 && store.game.chests.version === 1 && wetOf(cellar.layers[0][0]) > 0, 'Skrzynia wysycha pierwsza (zapis)');
+    check(wetOf(chest.slots[0]) === 0 && store.game.chests.version === 1 && wetOf(cellar.slots[0]) > 0, 'Skrzynia wysycha pierwsza (zapis)');
+    store.game.net = { isClient: true, chestSimulatedElsewhere: value => value !== cellar };
+    insertIntoChest(chest, 'birch_firewood', 2, 0.3);
+    const guestWet = wetOf(cellar.slots[0]);
+    store.drying.step(0.08);
+    check(wetOf(cellar.slots[0]) < guestWet && Math.abs(wetOf(chest.slots[1]) - 0.7) < 1e-9,
+        'Gość suszy drewno jedynie w używanej skrzyni');
+
 
     // Zimny stos ogniska: schnie na słońcu, moknie w deszczu; płonącego nie rusza.
     const yard = make();

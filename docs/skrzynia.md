@@ -1,69 +1,62 @@
-# Skrzynia (0.81.0)
+# Skrzynia
 
-Pomysł Kamila: zamiast osobnego okna skrzyni otwiera się zwykły ekwipunek,
-a w strefie rzemieślniczej (prawe górne okno) widać samą skrzynię -
-z otwierającym się wiekiem i przedmiotami leżącymi w środku. Gracz ma
-wrażenie, że naprawdę wkłada rzeczy do skrzyni.
+Po otwarciu skrzyni u góry widać jej **27 miejsc w trzech rzędach po dziewięć**.
+Niżej znajdują się plecak i pasek szybkiego wyboru gracza. Każdy stos ma
+własne pole i można go wyjąć od razu. Obramowanie okna ma ten sam rysunek
+i kolor desek co drewno użyte do wykonania skrzyni.
 
-![Otwarta skrzynia w strefie rzemieślniczej ekwipunku](skrzynia.png)
+![Okno skrzyni z miejscami na zapasy u góry i ekwipunkiem gracza poniżej](skrzynia.png)
 
-**Od 0.89.0 skrzynia z każdego rodzaju desek.** 4 deski jednego drzewa
-dają skrzynię z tego drewna. Są 33 rodzaje (od 1.9.0 także z desek trzynastu
-drzew z 1.8.0 - jodłowa, baobabowa, cedrowa...): dębowa (dawna
-„Skrzynia”, te same numery w zapisach), świerkowa, sosnowa, bukowa,
-lipowa, brzozowa, ciemna, jabłoniowa, olchowa, wierzbowa, z akacji,
-z cypryśnika, wiśniowa, klonowa, z kosodrzewiny, oliwkowa,
-eukaliptusowa, sekwojowa, miłorzębowa i jakarandowa. Model, przegródki
-i zasady są wspólne, a różnią się tylko tekstury. Deski i rama mają
-kolory tego drewna, a żelazny zamek jest ten sam. Z mieszanych desek
-nie da się już zrobić skrzyni, bo nie wiadomo, z jakiego byłaby
-drewna. Wcześniej z dowolnych desek wychodziła dębowa.
+[Widok ciemnej skrzyni na telefonie](skrzynia-telefon.png)
 
-![Ikonki 20 skrzyń](skrzynie-z-desek.jpg)
+## Wykonanie i otwieranie
 
-## W grze
+Ułóż **cztery deski jednego gatunku** w kwadrat 2 × 2. W grze są
+33 odmiany skrzyń, między innymi dębowa, brzozowa, wiśniowa i sekwojowa.
+Postawiona skrzynia jest zwrócona zamkiem w stronę gracza. Otwórz ją
+prawym przyciskiem myszy lub stuknięciem. W świecie podniesie się wieko.
+Kucnięcie z blokiem w dłoni pozwala postawić blok obok skrzyni.
 
-- **Przepis:** 4 deski jednego drzewa (siatka 2 × 2) → skrzynia z tego drewna.
-  Stawia się przodem do gracza (cztery kierunki).
-- **PPM na skrzyni** otwiera ekwipunek. W świecie i w oknie unosi się
-  wieko. Z Shiftem i blokiem w ręce stawia się blok obok, jak zwykle.
-- **4 × 3 przegródki, w każdej dwie warstwy** (spód i wierzch):
-  - klik bierze to, co leży na wierzchu (PPM - połowę stosu),
-  - stos na pustą przegródkę trafia na spód, ten sam przedmiot dokłada
-    się do stosu, a inny kładzie się na wierzch tego ze spodu,
-  - żeby wyjąć coś ze spodu, najpierw trzeba zdjąć wierzch. Po
-    najechaniu podpowiedź mówi, co leży pod spodem,
-  - Shift + klik w skrzyni przenosi do ekwipunku, a Shift + klik
-    w ekwipunku do skrzyni (najpierw do takich samych stosów, potem na
-    puste przegródki, na końcu na wierzch).
-- **Skrzynię z czymś w środku najpierw trzeba opróżnić**, żeby ją
-  rozbić (napis *Najpierw opróżnij skrzynię*), więc nic nie ginie. Pusta
-  daje skrzynię.
-- Zawartość zapisuje się razem ze światem (`worldInfo.chests`).
+![Przykładowe odmiany skrzyń z różnych desek](skrzynie-z-desek.jpg)
+
+## Przenoszenie przedmiotów
+
+| Czynność | Jak to zrobić |
+| --- | --- |
+| Przenieś stos na wybrane pole | Kliknij lub stuknij stos, potem pole docelowe w skrzyni, plecaku albo na pasku. |
+| Podziel stos | Kliknij stos prawym przyciskiem myszy, żeby wziąć połowę. Trzymając stos, kliknij prawym przyciskiem na polu docelowym, żeby odłożyć jedną sztukę. |
+| Szybko przenieś stos | Przytrzymaj Shift i kliknij stos. Ze skrzyni trafi do gracza, a z ekwipunku do skrzyni. |
+| Szybko przenieś stos na ekranie dotykowym | Włącz **Przenoś stos** i stukaj stosy do przeniesienia. Ponowne stuknięcie przycisku przywraca ręczne układanie. |
+| Zamknij skrzynię | Użyj przycisku zamknięcia. Na komputerze możesz też nacisnąć Esc. |
+
+Jeśli po drugiej stronie jest za mało miejsca, przy szybkim przenoszeniu
+pozostałe sztuki zostają na polu źródłowym. Żeby rozbić skrzynię,
+najpierw wyjmij z niej wszystkie przedmioty.
+
+## Starsze światy
+
+Po wczytaniu starszego zapisu stosy z dawnego spodu i wierzchu trafiają
+na oddzielne pola. Nawet w całkowicie zapełnionej dawnej skrzyni
+mieszczą się wszystkie 24 stosy i zostają trzy wolne miejsca.
+Zawartość skrzyń jest zapisywana razem ze światem.
 
 ## Pliki
 
 | Plik | Co robi |
 | --- | --- |
-| `src/blocks/chest.js` | bloki (dębowa: ID 10095-10098; z innych desek: 10200-10275, po 4 na drewno - `WOOD_CHESTS`, tylko dopisywać), przód N/E/S/W, kierunek przy stawianiu, tekstura i deski (`chestTexture`, `chestPlanks`) |
-| `src/game/ChestState.js` | zawartość i zasady warstw (bez rysowania) |
-| `src/game/Chests.js` | skrzynie świata: zapis, PPM, blokada rozbicia |
-| `src/rendering/ChestGeometry.js` | model (ścianki, dno, wieko, zamek) i przegródki |
-| `src/rendering/ChestRenderer.js` | skrzynie w świecie, wieko na zawiasie |
-| `src/ui/ChestView.js` | okno skrzyni w ekwipunku: kamera, karty przedmiotów, klik |
-| obszary `chest` i `chest_<drewno>` w `assets/textures/drzewa.png` | tekstury 32 × 32 z desek danego drewna (`tools/skrzynia_tekstura.py`, `tools/atlasy.py export chest_spruce`); kafelki 2 × 2 w osobnych wierszach atlasu na dole |
-
-Okno skrzyni rysuje ten sam renderer co podgląd postaci, czyli jeden
-kontekst WebGL na całe okno ekwipunku. Scena trafia do fragmentu płótna
-poza stroną, a jej kopia na płótno w strefie.
+| `src/blocks/chest.js` | Rejestruje odmiany drewna, tekstury oraz cztery kierunki ustawienia skrzyni. |
+| `src/game/ChestState.js` | Przechowuje stosy, obsługuje przenoszenie i odczytuje skrzynie ze starszych zapisów. |
+| `src/game/Chests.js` | Otwiera skrzynię pod wskazaną pozycją, zapisuje zawartość i sprawdza, czy można ją rozbić. |
+| `src/rendering/ChestGeometry.js` i `src/rendering/ChestRenderer.js` | Rysują model skrzyni w świecie i poruszają wiekiem. |
+| `src/ui/InventoryScreen.js` | Wyświetla pola skrzyni i ekwipunku oraz obsługuje przenoszenie stosów. |
+| `assets/textures/drzewa.png` | Zawiera tekstury modeli skrzyń, oznaczone w atlasie jako `chest` i `chest_<drewno>`. |
 
 ## Sprawdzanie
 
-- `node tools/sprawdz_skrzynie.mjs` (w `npm test`) - warstwy,
-  wkładanie, zapis, kierunki, przepis, przegródki modelu.
-- `node tools/sprawdz_motyw_gui_webgl.mjs` - okno skrzyni w ekwipunku:
-  trafianie w przegródki, wierzch i spód, Shift + klik; zrzut
-  `skrzynia.png`.
+- `node tools/sprawdz_skrzynie.mjs` sprawdza zasady przechowywania,
+  zapis, kierunki, przepisy i model skrzyni.
+- `node tools/sprawdz_motyw_gui_webgl.mjs` sprawdza okno ekwipunku
+  i skrzyni w przeglądarce.
 
 ## Dalej
 

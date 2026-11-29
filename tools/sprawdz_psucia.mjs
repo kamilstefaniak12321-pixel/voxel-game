@@ -167,19 +167,19 @@ function emptyInventory(mode = 'adventure') {
     // Skrzynia: ręcznie - średnia; Shift - tylko do takiej samej; branie zachowuje.
     const chest = newChest(0, 10, 0);
     let held = C.putIntoCell(chest, 0, { type: 'raspberry', count: 10, fresh: 1 });
-    check(held === null && chest.layers[0][0].fresh === 1, 'Do pustej przegródki');
+    check(held === null && chest.slots[0].fresh === 1, 'Do pustej przegródki');
     held = C.putIntoCell(chest, 0, { type: 'raspberry', count: 10, fresh: 0.5 });
-    near(chest.layers[0][0].fresh, 0.75, 1e-9, 'Ręcznie stos na stos w skrzyni: średnia');
-    check(held === null && chest.layers[0][0].count === 20, 'Stosy połączone');
-    check(C.insertIntoChest(chest, 'raspberry', 5, 0.2) === 0 && chest.layers[0][0].count === 20 && chest.layers[0][1].count === 5 && chest.layers[0][1].fresh === 0.2, 'Shift do skrzyni: inna świeżość - osobna przegródka');
-    check(C.insertIntoChest(chest, 'raspberry', 5, 0.75) === 0 && chest.layers[0][0].count === 25, 'Taka sama - dokłada');
+    near(chest.slots[0].fresh, 0.75, 1e-9, 'Ręcznie stos na stos w skrzyni: średnia');
+    check(held === null && chest.slots[0].count === 20, 'Stosy połączone');
+    check(C.insertIntoChest(chest, 'raspberry', 5, 0.2) === 0 && chest.slots[0].count === 20 && chest.slots[1].count === 5 && chest.slots[1].fresh === 0.2, 'Shift do skrzyni: inna świeżość - osobna przegródka');
+    check(C.insertIntoChest(chest, 'raspberry', 5, 0.75) === 0 && chest.slots[0].count === 25, 'Taka sama - dokłada');
     const taken = C.takeFromCell(chest, 0, 5);
-    check(taken.count === 5 && Math.abs(taken.fresh - 0.75) < 1e-9 && chest.layers[0][0].count === 20, 'Wzięte ze skrzyni mają jej świeżość');
+    check(taken.count === 5 && Math.abs(taken.fresh - 0.75) < 1e-9 && chest.slots[0].count === 20, 'Wzięte ze skrzyni mają jej świeżość');
     const state = C.restoreChest(JSON.parse(JSON.stringify(C.chestState(chest))));
-    check(Math.abs(state.layers[0][0].fresh - 0.75) < 1e-9 && state.layers[0][1].fresh === 0.2, 'Skrzynia w zapisie trzyma świeżość');
+    check(Math.abs(state.slots[0].fresh - 0.75) < 1e-9 && state.slots[1].fresh === 0.2, 'Skrzynia w zapisie trzyma świeżość');
     C.putIntoCell(chest, 2, { type: 'stone', count: 1 });
     const swapped = C.putIntoCell(chest, 2, { type: 'raspberry', count: 3, fresh: 0.4 });
-    check(swapped === null && chest.layers[1][2].fresh === 0.4, 'Na wierzch innej rzeczy - ze świeżością');
+    check(swapped?.type === 'stone' && chest.slots[2].fresh === 0.4, 'Zamiana stosu zachowuje świeżość malin');
     const back = C.putIntoCell(chest, 2, { type: 'dirt', count: 1 });
     check(back.type === 'raspberry' && back.fresh === 0.4, 'Zamiana z wierzchem oddaje stos ze świeżością');
 
@@ -215,7 +215,7 @@ function emptyInventory(mode = 'adventure') {
     check(!/\{ type: (item|held|this\.cursor)\.type, count: /.test(screen), 'InventoryScreen nie kopiuje stosów bez świeżości');
     check(screen.includes('blend(item, moved, held.fresh)') && screen.includes('blend(item, 1, held.fresh)') && screen.includes('withCount(item, half)') &&
         screen.includes("insertIntoChest(this.chest, item.type, item.count, item.fresh") && screen.includes('throwFromPlayer(item.type, thrown, item.fresh'), 'Ręczne łączenie: średnia; połowa stosu, skrzynia i wyrzucanie ze świeżością');
-    check(screen.includes('freshNote(hovered)') && screen.includes("this.freshNote(item, this.game.spoilage?.placeOf(this.chest))") && /freshText\(item, spoilage\.temperature\(\), place\)/.test(screen), 'Opis stosu pokazuje, ile jeszcze poleży (ekwipunek i skrzynia)');
+    check(screen.includes("this.freshNote(hovered, kind === 'chest' ? this.game.spoilage?.placeOf?.(this.chest) : 'pack')") && /freshText\(item, spoilage\.temperature\(\), place\)/.test(screen), 'Opis stosu pokazuje, ile jeszcze poleży (ekwipunek i skrzynia)');
     check(read('src/ui/StatusPanel.js').includes('freshText(game.inventory.selectedItem'), 'Okno statusu: świeżość jedzenia w ręce');
 }
 
@@ -312,8 +312,13 @@ function setup(items, { mode = 'adventure', temperature = 15, days = 10 } = {}) 
 // --- Skrzynie i przedmioty na ziemi --------------------------------------------------------------
 
 {
-    const fill = (t, x = 0) => { const chest = newChest(x, 10, 0); for (let cell = 0; cell < 12; cell++) { chest.layers[0][cell] = { type: 'raspberry', count: 64 }; chest.layers[1][cell] = { type: 'raspberry', count: 64 }; } t.chests.chests.set(`${x},10,0`, chest); return chest; };
-    const fresh = (chest) => chest.layers[0][0].type === 'raspberry' ? chest.layers[0][0].fresh ?? 1 : 0;
+    const fill = (t, x = 0) => {
+        const chest = newChest(x, 10, 0);
+        chest.slots = chest.slots.map(() => ({ type: 'raspberry', count: 64 }));
+        t.chests.chests.set(`${x},10,0`, chest);
+        return chest;
+    };
+    const fresh = (chest) => chest.slots[0].type === 'raspberry' ? chest.slots[0].fresh ?? 1 : 0;
 
     const open = setup([]);
     const chest = fill(open);
@@ -333,9 +338,9 @@ function setup(items, { mode = 'adventure', temperature = 15, days = 10 } = {}) 
     // Cały stos zepsuty: w przegródce leży kompost.
     const rot = setup([], { temperature: 30 });
     const old = fill(rot);
-    old.layers[1][3] = { type: 'dish_compote', count: 2 };
+    old.slots[26] = { type: 'dish_compote', count: 2 };
     rot.spoilage.step(64);
-    check(old.layers.flat().every((item) => (item.type === COMPOST && item.count === 64) || (item.type === COMPOST_BOWL && item.count === 2)) && old.layers[1][3].type === COMPOST_BOWL && rot.chests.version === 1, 'Zepsuty stos w skrzyni to kompost (potrawa - w misce); skrzynia do zapisu');
+    check(old.slots.every((item) => (item.type === COMPOST && item.count === 64) || (item.type === COMPOST_BOWL && item.count === 2)) && old.slots[26].type === COMPOST_BOWL && rot.chests.version === 1, 'Zepsuty stos w skrzyni to kompost (potrawa - w misce); skrzynia do zapisu');
 
     // Daleka skrzynia: temperatura pory roku, nie pogody przy graczu.
     let winter = 0;
@@ -353,12 +358,19 @@ function setup(items, { mode = 'adventure', temperature = 15, days = 10 } = {}) 
     guest.game.drops = { drops: new Map([['a', { type: 'raspberry', count: 1, x: 0, z: 0 }]]), version: 0 };
     guest.spoilage.step(3);
     check(fresh(theirs) === 1 && guest.inventory.get(0).fresh < 1 && !('fresh' in guest.game.drops.drops.get('a')), 'Gość: własny plecak tak, skrzynie i ziemia nie');
+    const leased = fill(guest, 5);
+    guest.game.net.chestSimulatedElsewhere = chest => chest !== leased;
+    guest.spoilage.step(1);
+    check(fresh(leased) < 1 && fresh(theirs) === 1 && !('fresh' in guest.game.drops.drops.get('a')),
+        'Gość liczy świeżość wyłącznie w otwartej przez siebie skrzyni');
     const host = setup([]);
     host.game.net = { isClient: false };
     const mine = fill(host);
+    const remoteChest = fill(host, 7);
+    host.game.net.chestSimulatedElsewhere = chest => chest === remoteChest;
     host.game.drops = { drops: new Map([['a', { type: 'raspberry', count: 4, x: 0, z: 0, fresh: 0.5 }], ['b', { type: 'dish_compote', count: 1, x: 0, z: 0 }], ['c', { type: 'stone', count: 1, x: 0, z: 0 }]]), version: 0 };
     host.spoilage.step(1);
-    check(fresh(mine) < 1 && Math.abs(host.game.drops.drops.get('a').fresh - 0.3) < 1e-9 && host.game.drops.version === 0, 'Gospodarz liczy skrzynie i ziemię');
+    check(fresh(mine) < 1 && fresh(remoteChest) === 1 && Math.abs(host.game.drops.drops.get('a').fresh - 0.3) < 1e-9 && host.game.drops.version === 0, 'Gospodarz liczy skrzynie i ziemię');
     host.spoilage.step(3);
     check(host.game.drops.drops.get('a').type === COMPOST && host.game.drops.drops.get('a').count === 4 && !('fresh' in host.game.drops.drops.get('a')) && host.game.drops.drops.get('b').type === COMPOST_BOWL &&
         host.game.drops.drops.get('c').type === 'stone' && host.game.drops.version === 2, 'Jedzenie na ziemi też się psuje - w kompost');

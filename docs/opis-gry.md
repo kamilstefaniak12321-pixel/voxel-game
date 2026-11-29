@@ -172,18 +172,17 @@ z przyciskami (*Przepisy*, zamknięcie; w kreatywnym także wyszukiwanie,
 przejście *Bloki* / *Ekwipunek* i kosz). W ramie u góry **postać
 gracza** (głowa patrzy za myszką), obok **trzy miejsca na przyszłe
 ubrania, plecaki i paski na narzędzia** (na razie puste) i **strefa
-rzemieślnicza** - wytwarzanie (niżej), a przy otwartej skrzyni (od
-0.81.0) sama skrzynia. Pod spodem 4 rzędy po 9: trzy rzędy przedmiotów
-i pasek. Księga przepisów otwiera się z lewej strony ramy.
+rzemieślnicza** z siatką wytwarzania. Pod spodem są trzy rzędy po
+dziewięć miejsc na przedmioty i pasek szybkiego wyboru. Księga
+przepisów otwiera się z lewej strony ramy.
 
-**Skrzynia** (od 0.81.0; przepis: 4 deski jednego drzewa - od 0.89.0
-z każdego z 33 rodzajów desek wychodzi skrzynia z tego drewna, np.
-świerkowa, wiśniowa, jakarandowa): PPM otwiera ekwipunek,
-a w strefie rzemieślniczej widać samą skrzynię - wieko się otwiera,
-a przedmioty leżą w środku, w **4 × 3 przegródkach z dwiema warstwami**.
-Inny przedmiot kładzie się na wierzch tego, co leży na spodzie; żeby
-wyjąć coś ze spodu, trzeba najpierw zdjąć wierzch. Pełną skrzynię
-trzeba opróżnić, zanim się ją rozbije. [Szczegóły](skrzynia.md).
+**Skrzynia.** Ułóż cztery deski jednego gatunku w kwadracie. Prawy
+przycisk myszy lub stuknięcie otwiera skrzynię. U góry są **trzy rzędy
+po dziewięć miejsc** na zapasy, niżej plecak i pasek gracza. Panel ma
+fakturę desek, z których powstała skrzynia. Shift + klik przenosi stos
+między skrzynią a ekwipunkiem. Na ekranie dotykowym służy do tego
+przycisk **Przenoś stos**. Przed rozbiciem skrzyni opróżnij ją.
+[Szczegóły i widok skrzyni w grze](skrzynia.md).
 
 **Stół stolarski** (od 0.90.0; przepis: 2 deski nad 2 patykami): długi
 na dwa bloki, z każdego drewna. PPM deskami w lewą część blatu kładzie

@@ -61,6 +61,30 @@ function api(game, renderer, net, errors) {
     };
 }
 
+// Zwykły ekran skrzyni i te same zdarzenia slotów co w głównej grze.
+export async function chestScreen(side, [x, y, z]) {
+    const { InventoryScreen } = await import('/src/ui/InventoryScreen.js');
+    const { game } = side;
+    const screen = new InventoryScreen(new Map(), { close: () => screen.close() });
+    const position = { x, y, z };
+    const hit = () => ({ hit: true, block: { ...position, type: game.world.getBlock(x, y, z) } });
+    game.onOpenChest = chest => screen.open(game, chest);
+    game.onNotice = message => { side.notice = String(message); };
+    game.player.pos.set(x + 0.5, y, z + 1.5);
+    game.player.vel.set(0, 0, 0);
+    game.player.flying = true;
+    return {
+        screen,
+        open() { game.chests.interact(hit()); },
+        mine() { game.breakTarget(hit()); },
+        click(kind, index, options = {}) {
+            const slot = screen.root.querySelector(`[data-kind="${kind}"][data-index="${index}"]`);
+            if (!slot) throw Error('Brak pola skrzyni: ' + kind + index);
+            slot.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, ...options }));
+        }
+    };
+}
+
 function trackErrors() {
     const errors = [];
     const original = console.error;

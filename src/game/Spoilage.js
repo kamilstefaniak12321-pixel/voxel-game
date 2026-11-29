@@ -128,9 +128,6 @@ export class Spoilage {
             game.achieve?.('spoiled', { count: [...lost.values()].reduce((sum, count) => sum + count, 0) });
         }
 
-        // W grze ze znajomymi skrzynie i leżące przedmioty liczy gospodarz.
-        if (game.net?.isClient) return;
-
         const world = game.world;
         const season = SEASON_TEMPERATURE[seasonAt(game.time?.days ?? 0).index];
         const loadedAt = (x, z) => Boolean(world.getChunk(world.toChunkCoord(Math.floor(x)), world.toChunkCoord(Math.floor(z))));
@@ -143,18 +140,17 @@ export class Spoilage {
             let changed = false;
 
             for (const chest of chests.chests.values()) {
+                if (game.net?.chestSimulatedElsewhere?.(chest) ?? game.net?.isClient) continue;
 
                 const loaded = loadedAt(chest.x, chest.z);
                 const place = loaded ? this.placeOf(chest) : 'chest';
                 const temperature = loaded ? here : season;
 
-                for (const cells of chest.layers) {
-                    for (let cell = 0; cell < cells.length; cell++) {
-                        const item = cells[cell];
-                        if (!item || !isPerishable(item.type)) continue;
-                        cells[cell] = this.age(item, freshLoss(item.type, days, temperature, place));
-                        if (cells[cell] !== item) changed = true;
-                    }
+                for (let cell = 0; cell < chest.slots.length; cell++) {
+                    const item = chest.slots[cell];
+                    if (!item || !isPerishable(item.type)) continue;
+                    chest.slots[cell] = this.age(item, freshLoss(item.type, days, temperature, place));
+                    if (chest.slots[cell] !== item) changed = true;
                 }
 
             }
@@ -164,6 +160,7 @@ export class Spoilage {
         }
 
         // --- Przedmioty leżące na ziemi ------------------------------------
+        if (game.net?.isClient) return;
         const drops = game.drops;
 
         if (drops?.drops) {

@@ -40,7 +40,7 @@ W jednym świecie może grać do 8 osób: gospodarz i 7 gości.
 | Bloki | Wszyscy widzą każde postawienie i zniszczenie bloku, z dźwiękiem i odłamkami. Wspólne jest też otwieranie drzwi, klap i furtek oraz zmiany przy stole stolarskim. |
 | Teren | Gość buduje świat z tego samego ziarna. Od gospodarza dostaje tylko chunki, które gracze zmienili, i to dopiero wtedy, gdy podejdzie blisko. |
 | Inni gracze | Każdy widzi model drugiego gracza z jego skórką i imieniem nad głową. Widać też ruch: chodzenie, bieg, kucanie, pływanie i latanie, machanie ręką i przedmiot w ręce. |
-| Skrzynie | Wspólna zawartość. Co jeden włoży, drugi może wyjąć. |
+| Skrzynie | Mają wspólną zawartość. Jedną skrzynię otwiera na raz jeden gracz. Różne skrzynie można otwierać jednocześnie. |
 | Stoły stolarskie | Deski na blacie są wspólne. |
 | Ogniska | Wspólne są opał, podpałka, rozpalanie i palenie się, a od 1.43.1 także garnek: postawienie, składniki, ugotowana potrawa i nabrane porcje (postęp gotowania każdy liczy u siebie). |
 | Drewutnie, pochodnie, nacięcia, pożar | Wspólne polana i ich wilgotność, paliwo pochodni, nacięcia w pniach i płomienie pożaru (pożarem rządzi gospodarz). Od 1.43.1 nowy gość dostaje ich stan zaraz po wejściu - wcześniej dopiero przy pierwszej zmianie. |
@@ -99,6 +99,8 @@ Gra łączy komputery bezpośrednio (WebRTC) przez bibliotekę
   gry (te same numery bloków). Inaczej gospodarz nie wpuści gościa
   i pokaże powód. Protokół 2 (1.44.0): świat ma 346 bloków wysokości,
   więc gra 1.44 nie połączy się z 1.43, nawet gdy bloki są te same.
+  W protokole 6 (1.54.0) gospodarz przyznaje dostęp do otwieranej
+  skrzyni i synchronizuje jej 27 miejsc.
   Protokół 5 (1.53.0) dodaje luźne kamienie i potrząsanie drzewem. O zerwaniu owocu, strąceniu patyka i odbiorze tego łupu decyduje gospodarz.
   Protokół 4 (1.51.2): wkład i odbiór ze wspólnych stacji (dymarka, węgiel
   z mielerza) idzie przez gospodarza - starsza gra robiła to po swojemu.
@@ -115,7 +117,10 @@ Gra łączy komputery bezpośrednio (WebRTC) przez bibliotekę
 - **Rośliny i woda poza zasięgiem gospodarza.** Gospodarz liczy wzrost
   roślin i płynięcie wody tylko w chunkach, które sam ma wczytane. Gość,
   który odejdzie daleko, liczy je u siebie i wysyła tylko zmiany bloków.
-- **Skrzynia otwarta przez dwie osoby naraz:** wygrywa ostatnia zmiana.
+- **Zajęta skrzynia.** Gdy dwie osoby naraz spróbują otworzyć tę samą
+  skrzynię, jedna zobaczy komunikat o zajętej skrzyni. Może spróbować
+  ponownie po jej zamknięciu lub rozłączeniu pierwszej osoby. Gdy gość
+  przenosi przedmiot, gospodarz zapisuje razem stan skrzyni i plecaka gościa.
 
 ## Jak to działa (pliki)
 

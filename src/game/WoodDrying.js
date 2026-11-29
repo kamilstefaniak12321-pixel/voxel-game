@@ -189,30 +189,28 @@ export class WoodDrying {
             if (inventory.cursor) dry(inventory.cursor);
         }
 
-        // W grze ze znajomymi skrzynie, leżące przedmioty i ogniska liczy gospodarz.
-        if (!game.net?.isClient) {
+        const world = game.world;
 
-            const world = game.world;
-
-            // --- Skrzynie ------------------------------------------------
-            for (const chest of game.chests?.chests?.values?.() ?? []) {
-                const loaded = Boolean(world?.getChunk?.(world.toChunkCoord(chest.x), world.toChunkCoord(chest.z)));
-                const sky = loaded ? world.getLight?.(chest.x, chest.y + 1, chest.z)?.sky : undefined;
-                const conditions = { place: Number.isFinite(sky) && sky < CELLAR_SKY ? 'cellar' : 'chest',
-                    temperature: loaded ? here : SEASON_TEMPERATURE[seasonAt(game.time?.days ?? 0).index], heat: 0 };
-                let changed = false;
-                for (const cells of chest.layers) {
-                    for (const item of cells) {
-                        const wet = wetOf(item);
-                        if (!(wet > 0)) continue;
-                        const next = driedWet(wet, days, conditions);
-                        setWet(item, next);
-                        if (next === 0) changed = true;
-                    }
-                }
-                if (changed) game.chests.version++;
+        // --- Skrzynie ------------------------------------------------
+        for (const chest of game.chests?.chests?.values?.() ?? []) {
+            if (game.net?.chestSimulatedElsewhere?.(chest) ?? game.net?.isClient) continue;
+            const loaded = Boolean(world?.getChunk?.(world.toChunkCoord(chest.x), world.toChunkCoord(chest.z)));
+            const sky = loaded ? world.getLight?.(chest.x, chest.y + 1, chest.z)?.sky : undefined;
+            const conditions = { place: Number.isFinite(sky) && sky < CELLAR_SKY ? 'cellar' : 'chest',
+                temperature: loaded ? here : SEASON_TEMPERATURE[seasonAt(game.time?.days ?? 0).index], heat: 0 };
+            let changed = false;
+            for (const item of chest.slots) {
+                const wet = wetOf(item);
+                if (!(wet > 0)) continue;
+                const next = driedWet(wet, days, conditions);
+                setWet(item, next);
+                if (next === 0) changed = true;
             }
+            if (changed) game.chests.version++;
+        }
 
+        // Przedmioty w świecie i ogniska liczy gospodarz.
+        if (!game.net?.isClient) {
             // --- Polana leżące na ziemi ----------------------------------
             const drops = game.drops;
 

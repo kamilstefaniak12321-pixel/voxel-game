@@ -11,6 +11,20 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.54.0 - Drewniane okno skrzyni
+
+PR #210. Zmiany względem 1.53.0.
+
+- Po otwarciu skrzyni widać 27 pól w trzech rzędach po dziewięć. Poniżej
+  znajdują się ekwipunek i pasek gracza. Każdy stos można wyjąć od razu.
+- Panel ma usłojenie desek użytych do wykonania skrzyni. Dotyczy to wszystkich
+  33 rodzajów drewna i każdego kierunku ustawienia skrzyni.
+- Przy wczytywaniu starego świata obie dawne warstwy trafiają do osobnych pól.
+  Przedmioty zachowują liczebność i właściwości.
+- We wspólnej grze jedną skrzynię obsługuje w danej chwili jeden gracz.
+  Gospodarz koordynuje dostęp, także gdy ktoś się rozłączy. Do wspólnej
+  gry potrzebne są zgodne wersje protokołu 6.
+
 ## 1.53.0 - Pierwszy patyk i kamień
 
 PR #209. Zmiany względem 1.52.0.

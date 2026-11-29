@@ -130,7 +130,7 @@ try {
         const cy = h.ground(x + 5, z + 2) + 1;
         h.set(x + 5, cy, z + 2, 'chest');
         const chest = g.chests.ensure({ x: x + 5, y: cy, z: z + 2 });
-        chest.layers[0][0] = { type: 'stone', count: 7 }; g.chests.changed();
+        chest.slots[0] = { type: 'stone', count: 7 }; g.chests.changed();
         window.chestPos = [x + 5, cy, z + 2];
         // 1.43.1: nadpalona pochodnia i ognisko z garnkiem - gość ma je
         // dostać zaraz po wejściu (pochodnię z resztą paliwa).
@@ -178,10 +178,47 @@ try {
     // --- Skrzynia, pora dnia, czat ---------------------------------------------
     const chestPos = await host.evaluate('window.chestPos');
     const chestExpr = (name) => `${name}.game.chests.get({ x: ${chestPos[0]}, y: ${chestPos[1]}, z: ${chestPos[2]} })`;
-    check(await guest.evaluate(`${chestExpr('g')}?.layers[0][0]?.count`) === 7, 'Gość widzi zawartość skrzyni');
-    await guest.evaluate(`(() => { const c = ${chestExpr('g')}; c.layers[0][1] = { type: 'oak_planks', count: 3 }; g.game.chests.changed(); })()`);
-    await Promise.all([hostLoop(1), guest.evaluate('g.run(1)')]);
-    check(await host.evaluate(`${chestExpr('h')}?.layers[0][1]?.count`) === 3, 'Gospodarz widzi, co gość włożył do skrzyni');
+    check(await guest.evaluate(`${chestExpr('g')}?.slots[0]?.count`) === 7, 'Gość widzi zawartość skrzyni');
+    const pos = JSON.stringify(chestPos);
+    await Promise.all([host.evaluate(`(async () => { window.box = await mp.chestScreen(h, ${pos}); return true; })()`),
+        guest.evaluate(`(async () => { window.box = await mp.chestScreen(g, ${pos}); return true; })()`)]);
+    const waitFor = async (page, expr) => {
+        for (let i = 0; i < 100; i++) {
+            if (await page.evaluate(expr)) return true;
+            await pause(40);
+        }
+        return false;
+    };
+    await host.evaluate('box.open(); true');
+    await guest.evaluate('box.open(); true');
+    check(await waitFor(guest, 'Boolean(g.notice) && !g.net.openingChest && !box.screen.isOpen'),
+        'Jedna skrzynia, pierwszy otwierający: gość dostaje odmowę, gdy gospodarz korzysta');
+    await host.evaluate("box.click('chest', 0, {button:2}); box.screen.close(); true");
+    await guest.evaluate('box.open(); true');
+    check(await waitFor(guest, "box.screen.isOpen && box.screen.chest.slots[0]?.count === 3"),
+        'Po zamknięciu przez gospodarza gość otrzymuje trzy pozostałe kamienie i panel');
+    await host.evaluate('box.open(); true');
+    check(await host.evaluate('Boolean(h.notice) && !box.screen.isOpen'), 'Gospodarz nie wyjmuje przedmiotu z już zajętej skrzyni');
+    await guest.evaluate("box.click('chest', 0); box.click('chest', 26); box.screen.close(); true");
+    check(await waitFor(host, `${chestExpr('h')}.slots[26]?.count === 3 && !h.net.chestInUse(${chestExpr('h')})`),
+        'Ostatnie z 27 pól zatwierdzone przed oddaniem skrzyni');
+    await host.evaluate('box.open(); true');
+    check(await host.evaluate('box.screen.isOpen && box.screen.chest.slots[26]?.count === 3'), 'Ponowne otwarcie bez oczekiwania na cykliczną synchronizację');
+    await Promise.all([host.evaluate("h.game.setMode('adventure'); true"), guest.evaluate("g.game.setMode('adventure'); true")]);
+    const owned = await guest.evaluate("g.game.inventory.count('chest')");
+    await guest.evaluate('box.mine(); true');
+    check(await waitFor(guest, `!g.net.openingChest && g.game.inventory.count('chest') === ${owned} && g.block(${chestPos.join(',')}) === 'chest'`),
+        'Rozbijanie zajętej skrzyni w przygodzie nie przyznaje jej gościowi');
+    await host.evaluate("box.click('chest', 26, {shiftKey:true}); box.screen.close(); true");
+    // Przy wejściu do pauzy przed zgodą okno już się nie otworzy.
+    await guest.evaluate('window.chestOpener = g.game.onOpenChest; g.game.onOpenChest = () => {}; box.open(); true');
+    check(await waitFor(guest, '!g.net.openingChest && !g.net.editingChest && !box.screen.isOpen') &&
+        await waitFor(host, `!h.net.chestInUse(${chestExpr('h')})`), 'Spóźniona zgoda zwraca rezerwację po przejściu do pauzy');
+    await guest.evaluate('g.game.onOpenChest = window.chestOpener; box.mine(); true');
+    check(await waitFor(host, `h.block(${chestPos.join(',')}) === null`) &&
+        await guest.evaluate(`g.game.inventory.count('chest') === ${owned + 1} && g.block(${chestPos.join(',')}) === null`),
+        'Po opróżnieniu gość zbiera jedną skrzynię, a jej blok znika też u gospodarza');
+    await Promise.all([host.evaluate("h.game.setMode('creative'); true"), guest.evaluate("g.game.setMode('creative'); true")]);
     await host.evaluate('h.game.time.days = 3.2');
     await Promise.all([hostLoop(4.5), guest.evaluate('g.run(4.5)')]);
     check(Math.abs(await guest.evaluate('g.game.time.days') - 3.2) < 0.01, 'Pora dnia od gospodarza');

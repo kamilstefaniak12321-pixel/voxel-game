@@ -191,13 +191,13 @@ function stateGame() {
     check(sent.length === 1 && sent[0][0] === 'chests' && sent[0][1] === '1,2,3', 'Nowa skrzynia wysłana');
     sync.update(0.3);
     check(sent.length === 1, 'Bez zmian - nic');
-    chest.layers[0][0] = { type: 'stone', count: 3 };
+    chest.slots[0] = { type: 'stone', count: 3 };
     sync.update(0.3);
-    check(sent.length === 2 && sent[1][2].layers[0][0].count === 3, 'Zmiana zawartości wysłana');
+    check(sent.length === 2 && sent[1][2].slots[0].count === 3, 'Zmiana zawartości wysłana');
     // Zmiana od kogoś innego: podmiana w miejscu i bez odsyłania.
     const remote = JSON.parse(JSON.stringify(sent[1][2]));
-    remote.layers[0][1] = { type: 'oak_planks', count: 9 };
-    check(sync.apply('chests', '1,2,3', remote) && game.chests.chests.get('1,2,3') === chest && chest.layers[0][1].count === 9, 'Odebrana zmiana - ten sam obiekt (otwarta skrzynia)');
+    remote.slots[1] = { type: 'oak_planks', count: 9 };
+    check(sync.apply('chests', '1,2,3', remote) && game.chests.chests.get('1,2,3') === chest && chest.slots[1].count === 9, 'Odebrana zmiana - ten sam obiekt (otwarta skrzynia)');
     sync.update(0.3);
     check(sent.length === 2, 'Odebranej zmiany nie odsyłamy');
     check(!sync.apply('chests', '9,9,9', remote) && !sync.apply('nope', '1,2,3', remote), 'Zła pozycja albo system - odrzucone');
@@ -359,6 +359,63 @@ function fakeGame(world = fakeWorld()) {
 }
 
 const hello = (id, extra = {}) => ({ t: P.MSG.HELLO, protocol: P.PROTOCOL_VERSION, name: 'Ola', id, skin: null, registry: P.registryFingerprint(), ...extra });
+
+// Rozłączenie między kliknięciem stosu i jego odłożeniem: gospodarz pamięta
+// wspólną operację, a kolejna sesja nie odtwarza usuniętego przedmiotu.
+{
+    const game = fakeGame();
+    const key = p => `${p.x},${p.y},${p.z}`;
+    game.world.ensureColumnLoaded = () => {};
+    const boxes = game.chests.chests;
+    game.chests.get = pos => boxes.get(key(pos));
+    game.chests.ensure = game.chests.get;
+    game.chests.blockType = p => getBlockTypeById(game.world.getBlockId(p.x, p.y, p.z));
+    const first = newChest(1, 65, 1), other = newChest(2, 65, 1);
+    for (const c of [first, other]) {
+        boxes.set(key(c), c);
+        game.world.setBlock(c.x, c.y, c.z, 'chest');
+    }
+    first.slots[26] = { type: 'axe', count: 1, fresh: 0.39 };
+    const host = new NetHost({ name: 'Kamil', id: '0123456789abcdef', skin: () => null });
+    host.attach(game);
+    const a = new FakeConnection(), b = new FakeConnection(), ida = '1111111111111111', idb = '2222222222222222';
+    for (const [conn, id] of [[a, ida], [b, idb]]) {
+        host.accept(conn);
+        conn.onMessage(hello(id));
+        host.guests.get(conn).state = { x: 1, y: 64, z: 1 };
+    }
+    const open = (conn, { x, y, z }) => {
+        conn.onMessage({ t: P.MSG.CHEST, op: 'open', id: 1, x, y, z });
+        return conn.take(P.MSG.CHEST_RESULT).at(-1).r;
+    };
+    const grant = open(a, first), deny = open(b, first), second = open(b, other);
+    check(grant.ok && !deny.ok && second.ok && host.chestSimulatedElsewhere(first),
+        'Jeden właściciel każdej skrzyni, dwie różne skrzynie dostępne równocześnie');
+    const { x, y, z } = first;
+    const v = structuredClone(grant.chest), held = v.slots[26];
+    v.slots[26] = null;
+    b.onMessage({ t: P.MSG.CHEST, op: 'sync', x, y, z, v, inventory: { slots: [], cursor: held } });
+    b.onMessage({ t: P.MSG.STATE, sys: 'chests', key: key(first), v: null });
+    check(first.slots[26]?.fresh === 0.39, 'Zapis drugiej sesji i nieaktualna migawka nie zmieniają cudzej skrzyni');
+    a.onMessage({ t: P.MSG.CHEST, op: 'sync', x, y, z, v, inventory: { slots: [], cursor: held } });
+    a.onClose();
+    const saved = game.worldInfo.guests[ida];
+    check(!host.chestInUse(first) && !first.slots[26] && saved.inventory.cursor?.fresh === 0.39,
+        'Rozłączenie zwalnia skrzynię, zachowując spójne jej opróżnienie i stan zużycia siekiery na kursorze gościa');
+    b.onMessage({ t: P.MSG.CHEST, op: 'close', x: other.x, y: other.y, z: other.z,
+        v: structuredClone(other), inventory: { slots: [] } });
+    check(open(b, first).chest.slots.every(item => !item), 'Kolejny gracz otrzymuje pustą skrzynię po rozłączeniu pierwszego');
+    const again = new FakeConnection();
+    host.accept(again);
+    again.onMessage(hello(ida));
+    const inv = again.take(P.MSG.WELCOME)[0]?.you.inventory;
+    const { Inventory } = await import('../src/game/Inventory.js');
+    const pack = Inventory.load({ inventory: inv }, 'adventure');
+    check(!pack.cursor && pack.slots[0]?.type === 'axe' && pack.slots[0]?.fresh === 0.39,
+        'Powracający gracz dostaje jedną zużytą siekierę z odtworzonego kursora');
+    host.close();
+}
+
 
 {
     const game = fakeGame();

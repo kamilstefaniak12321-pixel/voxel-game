@@ -85,7 +85,7 @@ export const GUIDE = [
             'Siekiera: 3 skały i patyk. Kilof: 2 skały i patyk. Łopata: skała nad patykiem. Nóż: skała i patyk na ukos.',
             'Narzędzie przyspiesza kopanie trzy razy: siekiera - drewno, kilof - skały, łopata - ziemię i piasek.',
             'Nóż ścina trawę, kwiaty i zioła - zerwane gołą ręką przepadają.',
-            'Skrzynia: 4 deski z jednego drzewa w kwadracie. Trzyma rzeczy, których nie nosisz przy sobie.',
+            'Ułóż cztery deski jednego gatunku w kwadracie, żeby zrobić skrzynię. Po otwarciu zobaczysz u góry 27 miejsc na zapasy, a poniżej swój ekwipunek.',
             'Stół stolarski: 2 deski z jednego drzewa nad 2 patykami. Deski położone na blacie zamieniasz na schody, półbloki, płoty i furtki.',
             'Dwa stoły obok siebie robią drzwi i klapy, trzy w rzędzie - stelaż łóżka.'
         ]

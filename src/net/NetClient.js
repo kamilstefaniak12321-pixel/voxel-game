@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../config.js';
 import { RaftBody } from '../game/RaftPhysics.js';
 import { isForagedId } from '../game/Drops.js';
+import { chestState } from '../game/ChestState.js';
 import { NetSession, validBlockChange } from './NetSession.js';
 import { entryKey } from './StateSync.js';
 import { connectTo, describeError } from './PeerTransport.js';
@@ -46,6 +47,9 @@ export class NetClient extends NetSession {
         this.queue = [];
         this.chunkWaiters = new Map();
         // Prośby do gospodarza o wkład / odbiór ze stacji (1.51.2): numer -> co zrobić z odpowiedzią.
+        this.editingChest = null;
+        this.openingChest = false;
+        this.lastChestEdit = null;
         this.stationSeq = 0;
         this.stationWaiters = new Map();
     }
@@ -147,6 +151,7 @@ export class NetClient extends NetSession {
                 if (value && typeof value === 'object') this.state.apply(sys, entryKey(this.state.systems[sys], value), value);
             }
         }
+        this.chestOwners = new Map(this.welcome.chestOwners ?? []);
         this.state.remember();
         // Tratwy gościa mają numery z osobnego zakresu.
         game.rafts.nextId = 100000 + Math.floor(Math.random() * 800000) * 1000;
@@ -213,11 +218,20 @@ export class NetClient extends NetSession {
                 this.players.remove(message.id);
                 break;
             }
-            case MSG.STATE: this.state.apply(message.sys, message.key, message.v ?? null); break;
+            case MSG.CHEST_LOCK:
+                if (typeof message.key === 'string') {
+                    if (typeof message.owner === 'string') this.chestOwners.set(message.key, message.owner);
+                    else this.chestOwners.delete(message.key);
+                }
+                break;
+            case MSG.STATE:
+                if (message.sys !== 'chests' || message.key !== this.editingChest) this.state.apply(message.sys, message.key, message.v ?? null);
+                break;
             case MSG.TREE_SHAKEN:
                 if (message.effect) game.treeShaking?.play(message.effect);
                 break;
             case MSG.GATHER_RESULT:
+            case MSG.CHEST_RESULT:
             case MSG.STATION_RESULT: {
                 const done = this.stationWaiters.get(message.id);
                 this.stationWaiters.delete(message.id);
@@ -337,7 +351,10 @@ export class NetClient extends NetSession {
 
     // --- Wysyłanie ---------------------------------------------------------------
 
-    localBlock(x, y, z, id) { this.outgoing.push(x, y, z, id); }
+    localBlock(x, y, z, id) {
+        // Rezerwowany blok oraz plecak są zatwierdzane razem przez CHEST/break.
+        if (this.miningChest !== `${x},${y},${z}`) this.outgoing.push(x, y, z, id);
+    }
 
     flushBlocks() {
         if (!this.outgoing.length) return true;
@@ -355,6 +372,75 @@ export class NetClient extends NetSession {
         }
         if (sent) this.outgoing.splice(0, sent);
         return false;
+    }
+
+    openChest(chest) {
+        this.requestChest(chest, current => {
+            this.game.onOpenChest?.(current);
+            if (this.game.chests.open !== current) this.closeChest(current);
+        });
+    }
+
+    breakChest(hit) {
+        this.requestChest(hit.block, chest => {
+            const game = this.game;
+            this.miningChest = this.chestKey(chest);
+            let broken;
+            try {
+                broken = game.chests.blockType(chest) === hit.block.type && game.breakTarget(hit);
+            } finally { this.miningChest = null; }
+            if (!broken) { this.closeChest(chest); return; }
+            this.editingChest = null;
+            this.lastChestEdit = null;
+            if (!this.connection.send({ t: MSG.CHEST, op: 'break', x: chest.x, y: chest.y, z: chest.z,
+                inventory: game.inventory.data, player: game.player.getState() })) {
+                this.lost('Nie udało się zapisać rozbicia skrzyni.');
+            }
+        });
+        return true;
+    }
+
+    requestChest(chest, use) {
+        if (this.editingChest || this.openingChest || this.closed || !this.flushBlocks()) return;
+        this.openingChest = true;
+        this.sendPlayer(this.playerMessage());
+        const { x, y, z } = chest, key = this.chestKey(chest);
+        this.action(MSG.CHEST, { op: 'open', x, y, z }, result => {
+            this.openingChest = false;
+            if (this.closed) return;
+            if (!result.ok) { this.game.onNotice?.('Nie można otworzyć skrzyni. Może korzysta z niej inny gracz.'); return; }
+            this.editingChest = key;
+            this.lastChestEdit = null;
+            if (this.state.apply('chests', key, result.chest)) {
+                use(this.game.chests.get(chest));
+            } else {
+                // Nie odebraliśmy poprawnych slotów. Zwracamy samą rezerwację.
+                this.editingChest = null;
+                if (!this.connection.send({ t: MSG.CHEST, op: 'close', x, y, z })) this.lost('Utracono połączenie ze skrzynią.');
+            }
+        });
+    }
+
+    syncChest(chest, closing = false) {
+        if (this.closed || !chest || this.editingChest !== this.chestKey(chest)) return false;
+        const v = chestState(chest), inventory = this.game.inventory.data;
+        const sign = JSON.stringify([v.slots, inventory]);
+        if (!closing && this.lastChestEdit === sign) return true;
+        const sent = this.connection.send({ t: MSG.CHEST, op: closing ? 'close' : 'sync',
+            x: chest.x, y: chest.y, z: chest.z, v, inventory, player: this.game.player.getState() });
+        if (!sent) {
+            this.lost('Nie udało się zapisać zmiany w skrzyni u gospodarza.');
+            return false;
+        }
+        this.lastChestEdit = sign;
+        return true;
+    }
+
+    closeChest(chest) {
+        if (!chest || this.editingChest !== this.chestKey(chest)) return;
+        this.syncChest(chest, true);
+        this.editingChest = null;
+        this.lastChestEdit = null;
     }
 
     // Prośba do gospodarza o wkład albo odbiór ze stacji (dymarka, węgiel
@@ -386,7 +472,7 @@ export class NetClient extends NetSession {
 
     sendPlayer(s) { this.connection.send({ t: MSG.PLAYER, s }); }
     sendState(sys, key, v) {
-        if (sys === 'drops' && isForagedId(key)) return;
+        if (sys === 'chests' || (sys === 'drops' && isForagedId(key))) return;
         this.connection.send({ t: MSG.STATE, sys, key, v });
     }
     sendChat(text) { this.connection.send({ t: MSG.CHAT, text }); }
@@ -394,6 +480,7 @@ export class NetClient extends NetSession {
     saveNow(request) {
         const game = this.game;
         if (!game || this.closed) return false;
+        if (this.editingChest && !this.syncChest(game.chests.chests.get(this.editingChest))) return false;
         return this.connection.send({ t: MSG.SAVE, request, player: game.player.getState(), inventory: game.inventory.data,
             wellbeing: game.wellbeing.data });
     }

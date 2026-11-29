@@ -1048,7 +1048,7 @@ function openInventory(chest = null, toolsOnly = false) {
     input.enabled = false;
 
     if (toolsOnly) quickTools.open(game);
-    else inventoryScreen.open(game, Array.isArray(chest?.layers) ? chest : null);
+    else inventoryScreen.open(game, Array.isArray(chest?.slots) ? chest : null);
 
     document.exitPointerLock();
 
@@ -1296,6 +1296,11 @@ function wireNet(net) {
 
 async function disconnected(reason) {
     if (!game || state === 'loading') return;
+    if (state === 'inventory') {
+        inventoryScreen.close();
+        quickTools.close();
+        input.enabled = true;
+    }
     state = 'loading';
     if (document.pointerLockElement) document.exitPointerLock();
     await game.stop({ save: false });

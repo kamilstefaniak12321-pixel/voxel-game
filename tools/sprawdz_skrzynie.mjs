@@ -1,11 +1,10 @@
 // ------------------------------------------------------------
 // SPRAWDZENIE SKRZYŃ (0.81.0)
 //
-// - zawartość 4 x 3 x 2: z wierzchu się bierze, inny przedmiot kładzie
-//   się na wierzch, ten sam dokłada, pełny wierzch - zamiana,
+// - 27 niezależnych pól, zamiana stosów, migracja zapisu dwuwarstwowego,
 // - szybkie wkładanie, zapis i odczyt (z uszkodzonym zapisem),
 // - blok: cztery kierunki, przód do gracza, przepis z 4 desek,
-// - model: przegródki trafiają w siebie, wymiary, ikonka przodem.
+// - model: wymiary, ikonka przodem.
 //
 // - 0.89.0: skrzynie z każdego rodzaju desek (numery, przepisy, tekstury).
 //
@@ -23,8 +22,8 @@ registerHooks({
         // rendering dependencies; inventory and chest logic stay real.
         if (url.endsWith('/rendering/ModelMaterial.js')) return { format: 'module', shortCircuit: true,
             source: 'export const modelLight={}; export const setModelPreviewRenderer=()=>{};' };
-        if (url.endsWith('/ui/ChestView.js')) return { format: 'module', shortCircuit: true,
-            source: 'export class ChestView {} export const CHEST_VIEW_WIDTH=1,CHEST_VIEW_HEIGHT=1;' };
+        if (url.endsWith('/ui/chestWood.js')) return { format: 'module', shortCircuit: true,
+            source: 'export function applyChestWood() {}' };
         if (url.endsWith('/sky/skyShader.js')) return { format: 'module', shortCircuit: true,
             source: 'export const skyUniforms={};' };
         return next(url, url.endsWith('.js') && url.includes('/src/') ? { ...context, format: 'module' } : context);
@@ -36,7 +35,7 @@ const { Inventory, SLOT_COUNT } = await import('../src/game/Inventory.js');
 const { InventoryScreen } = await import('../src/ui/InventoryScreen.js');
 const { CHEST_BLOCKS, CHEST_KINDS, WOOD_CHESTS, chestFacingForYaw, isChestId, isChestType, chestTexture, chestPlanks, CHEST_FACINGS } = await import('../src/blocks/chest.js');
 const { getBlockId, getBlockDefinition, isSolidId } = await import('../src/blocks/BlockRegistry.js');
-const { chestCellCenter, chestCellAt, CHEST_FACES, getChestFaces, CHEST_BOUNDS } = await import('../src/rendering/ChestGeometry.js');
+const { CHEST_FACES, getChestFaces, CHEST_BOUNDS } = await import('../src/rendering/ChestGeometry.js');
 const { getRecipe, findRecipe } = await import('../src/crafting/Crafting.js');
 const { WORLD_ATLAS_TILES: ATLAS_TILES } = await import('../src/rendering/TextureSheetData.js');
 
@@ -45,92 +44,90 @@ const check = (condition, message) => { assert.ok(condition, message); checks++;
 const item = (type, count) => ({ type, count });
 
 
-// --- Warstwy -------------------------------------------------------------
+// --- Pola skrzyni ---------------------------------------------------------
 
-check(S.CHEST_COLUMNS === 4 && S.CHEST_ROWS === 3 && S.CHEST_LAYERS === 2, 'Skrzynia 4 x 3, dwie warstwy');
-
+check(S.CHEST_COLUMNS === 9 && S.CHEST_ROWS === 3 && S.CHEST_CELLS === 27, 'Trzy rzędy po dziewięć pól');
 let chest = S.newChest(1, 20, -3);
-check(S.isChestEmpty(chest) && S.chestItemCount(chest) === 0, 'Nowa skrzynia pusta');
+check(chest.slots.length === 27 && S.isChestEmpty(chest) && S.chestItemCount(chest) === 0, 'Nowa skrzynia pusta');
 
 let held = S.putIntoCell(chest, 0, item('stone', 10));
-check(held === null && chest.layers[0][0].count === 10, 'Pusta przegródka - na spód');
-
+check(held === null && chest.slots[0].count === 10, 'Odłożenie na puste pole');
 held = S.putIntoCell(chest, 0, item('oak_planks', 5));
-check(held === null && chest.layers[1][0].type === 'oak_planks' && chest.layers[0][0].type === 'stone', 'Inny przedmiot - na wierzch');
-check(S.visibleItem(chest, 0).type === 'oak_planks' && S.coveredItem(chest, 0).type === 'stone', 'Widać wierzch, pod spodem kamień');
-
+check(held.type === 'stone' && held.count === 10 && chest.slots[0].type === 'oak_planks', 'Inny stos - natychmiastowa zamiana');
 held = S.putIntoCell(chest, 0, item('oak_planks', 3));
-check(held === null && chest.layers[1][0].count === 8, 'Ten sam przedmiot - dokłada do wierzchu');
-
-held = S.putIntoCell(chest, 0, item('stick', 4));
-check(held.type === 'oak_planks' && held.count === 8 && chest.layers[1][0].type === 'stick', 'Inny na pełnym wierzchu - zamiana z wierzchem');
-check(chest.layers[0][0].type === 'stone', 'Spód zostaje');
-
+check(held === null && chest.slots[0].count === 8, 'Ten sam przedmiot - dołożenie');
 const one = item('dirt', 5);
 held = S.putIntoCell(chest, 0, one, 1);
-check(held === one && one.count === 5 && chest.layers[1][0].type === 'stick', 'Jedna sztuka na zajęty wierzch - nic');
-
-let taken = S.takeFromCell(chest, 0);
-check(taken.type === 'stick' && taken.count === 4 && !chest.layers[1][0], 'Bierze się z wierzchu');
-taken = S.takeFromCell(chest, 0, 4);
-check(taken.type === 'stone' && taken.count === 4 && chest.layers[0][0].count === 6, 'Potem ze spodu (część stosu)');
-
-held = S.putIntoCell(chest, 1, item('torch', 1), 1);
-check(held === null && chest.layers[0][1].type === 'torch', 'Jedna sztuka na pustą przegródkę');
-
-held = S.putIntoCell(chest, 1, item('torch', 70));
-check(chest.layers[0][1].count === 64 && held.count === 7, 'Stos najwyżej 64');
-
-
-// --- Szybkie wkładanie ----------------------------------------------------
+check(held === one && one.count === 5 && chest.slots[0].type === 'oak_planks', 'Niepełny stos nie wypiera innego');
+const taken = S.takeFromCell(chest, 0, 4);
+check(taken.type === 'oak_planks' && taken.count === 4 && chest.slots[0].count === 4, 'Wzięcie części stosu');
+check(S.takeFromCell(chest, 0).count === 4 && !chest.slots[0], 'Wzięcie reszty opróżnia pole');
+held = S.putIntoCell(chest, 26, item('torch', 1), 1);
+check(held === null && chest.slots[26].type === 'torch', 'Ostatnie pole dostępne bezpośrednio');
+held = S.putIntoCell(chest, 26, item('torch', 70));
+check(chest.slots[26].count === 64 && held.count === 7, 'Stos najwyżej 64');
+for (const invalid of [-1, 27, 1.5, NaN]) {
+    const object = item('stick', 4);
+    check(S.putIntoCell(chest, invalid, object) === object && !S.takeFromCell(chest, invalid), 'Nieprawidłowe pole nie zmienia przedmiotów');
+}
 
 chest = S.newChest(0, 0, 0);
-chest.layers[0][3] = item('stone', 60);
+chest.slots[3] = item('stone', 60);
 let left = S.insertIntoChest(chest, 'stone', 10);
-check(left === 0 && chest.layers[0][3].count === 64 && chest.layers[0][0].count === 6, 'Dokłada do takiego samego, reszta na pustą');
+check(left === 0 && chest.slots[3].count === 64 && chest.slots[0].count === 6, 'Dokłada do zgodnego stosu, reszta na puste pole');
 left = S.insertIntoChest(chest, 'dirt', 64 * 30);
-check(left === 64 * 30 - 64 * 22 && S.chestItemCount(chest) === 24, 'Pełna skrzynia: 24 stosy (12 + 12 na wierzchu)');
+check(left === 64 * 5 && S.chestItemCount(chest) === 27, 'Pełna skrzynia mieści dokładnie 27 stosów');
 
-
-// --- Zapis ----------------------------------------------------------------
-
-// Regression: Shift+click into a full inventory must not consume an item.
-// Test the real UI handler, both chest layers, partial/full transfers and
-// repeated clicks. Conservation includes the inventory and both layers.
-for (const layer of [0, 1]) for (const room of [0, 2, 5]) {
+// Regresja: pełny ekwipunek nie zużywa przedmiotu po Shift+klik.
+for (const cell of [0, 12, 26]) for (const room of [0, 2, 5]) {
     const inventory = Inventory.load({}, 'adventure');
     for (let slot = 0; slot < SLOT_COUNT; slot++) inventory.set(slot, item('stone', 64));
     if (room) inventory.set(0, item('oak_planks', 64 - room));
     const source = S.newChest(0, 20, 0);
-    source.layers[0][0] = item(layer ? 'dirt' : 'oak_planks', layer ? 7 : 5);
-    if (layer) source.layers[1][0] = item('oak_planks', 5);
+    source.slots[cell] = item('oak_planks', 5);
     let changes = 0;
     const screen = Object.create(InventoryScreen.prototype);
     Object.assign(screen, { chest: source, cursor: null, game: { inventory, chests: { changed: () => changes++ } } });
-    screen.clickChest(0, false, true);
-    const remainder = source.layers[layer][0]?.count ?? 0;
-    check(remainder === 5 - room, `Shift+klik warstwa ${layer}, miejsce ${room}: zabiera tylko przyjęte`);
+    screen.clickChest(cell, false, true);
+    const remainder = source.slots[cell]?.count ?? 0;
+    check(remainder === 5 - room, `Shift+klik pole ${cell}, miejsce ${room}: zabiera tylko przyjęte`);
     check((inventory.get(0)?.type === 'oak_planks' ? inventory.get(0).count : 0) === (room ? 64 : 0), 'Przedmioty trafiają do ekwipunku');
     check(screen.cursor === null && changes === (room ? 1 : 0), 'Brak zgubionego kursora i zbędnej zmiany zapisu');
     if (room === 0) {
-        for (let click = 0; click < 3; click++) screen.clickChest(0, false, true);
-        check(source.layers[layer][0].count === 5 && changes === 0, 'Powtórne kliknięcia pełnego ekwipunku niczego nie usuwają');
+        for (let click = 0; click < 3; click++) screen.clickChest(cell, false, true);
+        check(source.slots[cell].count === 5 && changes === 0, 'Powtórne kliknięcia pełnego ekwipunku niczego nie usuwają');
     }
-    if (layer) check(source.layers[0][0].count === 7, 'Przykryty stos pozostaje nietknięty');
-    check(JSON.stringify(S.restoreChest(S.chestState(source)).layers) === JSON.stringify(source.layers), 'Stan po transferze przechodzi zapis i odczyt');
+    assert.deepEqual(S.restoreChest(S.chestState(source)), source);
 }
 for (const count of [0, -1, 0.5, NaN, -Infinity]) {
     const source = S.newChest(0, 20, 0);
-    source.layers[0][0] = item('oak_planks', 5);
-    check(S.takeFromCell(source, 0, count) === null && source.layers[0][0].count === 5, `Niepoprawna/zerowa liczba ${count} nie zmienia skrzyni`);
+    source.slots[0] = item('oak_planks', 5);
+    check(S.takeFromCell(source, 0, count) === null && source.slots[0].count === 5, `Niepoprawna/zerowa liczba ${count} nie zmienia skrzyni`);
 }
 
 const restored = S.restoreChest(JSON.parse(JSON.stringify(S.chestState(chest))));
-check(JSON.stringify(restored.layers) === JSON.stringify(chest.layers), 'Zapis i odczyt bez zmian');
-const broken = S.restoreChest({ x: 1, y: 2, z: 3, layers: [[null, { type: 'nope', count: 3 }], [item('stone', 5), item('stone', -1)]] });
-check(broken.layers[0][0].type === 'stone' && !broken.layers[1][0] && !broken.layers[0][1] && !broken.layers[1][1], 'Uszkodzony zapis: wierzch bez spodu opada, złe stosy znikają');
+assert.deepEqual(restored, chest);
+const bottom = Array.from({length: 12}, (_, i) => ({type: 'raspberry', count: i + 1, fresh: (i + 1) / 12}));
+const top = Array.from({length: 12}, (_, i) => ({type: 'axe', count: 1, fresh: (i + 1) / 13}));
+const look = { main: 'red', trim: 'blue', pattern: 'check' };
+top[10] = {type: 'shirt_linen', count: 1, look};
+top[11] = {type: 'birch_firewood', count: 32, fresh: 0.3};
+const migrated = S.restoreChest({x: -5, y: 13, z: 10, layers: [bottom, top]});
+check(S.chestItemCount(migrated) === 24, 'Migracja pełnych dwóch warstw zachowuje wszystkie 24 stosy');
+assert.deepEqual(migrated.slots.slice(0, 12), bottom);
+assert.deepEqual(migrated.slots.slice(12, 22), top.slice(0, 10));
+check(migrated.slots[22].look.main === look.main && migrated.slots[22].look.pattern === look.pattern, 'Migracja zachowuje kolor i wzór ubrania');
+assert.deepEqual(migrated.slots[23], top[11]);
+assert.deepEqual(migrated.slots.slice(24), [null, null, null]);
+const firstSave = S.chestState(migrated);
+check(!('layers' in firstSave), 'Następny zapis używa tylko nowego formatu');
+assert.deepEqual(S.restoreChest(firstSave), migrated);
+assert.deepEqual(S.restoreChest({...firstSave, layers: [top, bottom]}), migrated);
+firstSave.slots[0].count++;
+check(migrated.slots[0].count === 1, 'Zapis jest niezależną kopią');
+const broken = S.restoreChest({ x: 1, y: 2, z: 3, layers: [[null, item('nope', 3)], [item('stone', 5), item('stone', -1)]] });
+check(broken.slots[12].type === 'stone' && S.chestItemCount(broken) === 1, 'Samotny stos górnej warstwy przetrwa, uszkodzone stosy pomijane');
 check(S.restoreChest({ x: 0.5, y: 0, z: 0 }) === null && S.restoreChest({ x: 0, y: 999, z: 0 }) === null, 'Zła pozycja - pomijana');
-
 
 // --- Blok -----------------------------------------------------------------
 
@@ -168,12 +165,6 @@ check(recipe && recipe.result[0] === 'chest' && recipe.pattern.join('') === 'PPP
 
 // --- Model ----------------------------------------------------------------
 
-for (let cell = 0; cell < S.CHEST_CELLS; cell++) {
-    const center = chestCellCenter(cell);
-    check(chestCellAt(center.x, center.z) === cell, `Przegródka ${cell} trafia w siebie`);
-}
-check(chestCellAt(0.49, 0) === -1 && chestCellAt(0, -0.49) === -1, 'Poza środkiem - żadna przegródka');
-check(chestCellCenter(0).x > chestCellCenter(3).x && chestCellCenter(0).z > chestCellCenter(8).z, 'Rząd 0 z tyłu, kolumna 0 z lewej (od przodu)');
 check(CHEST_FACES.some((face) => face.part === 'lid') && CHEST_FACES.some((face) => face.part === 'body'), 'Korpus i wieko');
 const ys = CHEST_FACES.flatMap((face) => face.vertices.map((v) => v[1]));
 check(Math.abs(Math.max(...ys) - CHEST_BOUNDS.max[1]) < 1e-9 && Math.min(...ys) === 0, 'Wysokość 14 pikseli');
@@ -181,4 +172,4 @@ check(CHEST_FACES.every((face) => face.uv.every(([u, v]) => u >= 0 && u <= 1 && 
 const latch = getChestFaces().filter((face) => face.part === 'lid').flatMap((face) => face.vertices);
 check(Math.max(...latch.map((v) => v[2])) > 15 / 16, 'Ikonka: zamek z przodu (do patrzącego)');
 
-console.log(`OK: skrzynie - ${checks} sprawdzeń (warstwy, wkładanie, zapis, skrzynie z 33 rodzajów desek, przepisy, model).`);
+console.log(`OK: skrzynie - ${checks} sprawdzeń (27 pól, migracja, wkładanie, zapis, skrzynie z 33 rodzajów desek, przepisy, model).`);

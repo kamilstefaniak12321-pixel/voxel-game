@@ -8,7 +8,7 @@ import { ChestRenderer } from '../rendering/ChestRenderer.js';
 //
 // Zawartość każdej skrzyni (ChestState.js) po pozycji bloku - zapisana
 // razem ze światem (worldInfo.chests, WorldSaver.js). PPM na skrzyni
-// otwiera ekwipunek ze skrzynią w strefie rzemieślniczej (onOpenChest
+// otwiera panel skrzyni z ekwipunkiem gracza (onOpenChest
 // - main.js); skrzynię z czymś w środku najpierw trzeba opróżnić, żeby
 // ją rozbić (nic nie ginie).
 // ------------------------------------------------------------
@@ -64,7 +64,7 @@ export class Chests {
     // Czy można rozbić blok (skrzynię - tylko pustą).
     canBreak(position) {
         if (!isChestType(this.blockType(position))) return true;
-        return isChestEmpty(this.get(position));
+        return !this.game.net?.chestInUse?.(position) && isChestEmpty(this.get(position));
     }
 
     // PPM na skrzyni - otwiera ją (z Shiftem i blokiem w ręce - stawia obok).
@@ -73,7 +73,8 @@ export class Chests {
         if (this.game.player.crouching && this.game.selectedBlock) return false;
         const chest = this.ensure(hit.block);
         if (!chest) return false;
-        if (this.game.onOpenChest) this.game.onOpenChest(chest);
+        if (this.game.net) this.game.net.openChest(chest);
+        else this.game.onOpenChest?.(chest);
         return true;
     }
 

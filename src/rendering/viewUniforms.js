@@ -93,6 +93,11 @@ export const viewUniforms = {
     uUnderwaterColor: { value: new THREE.Color() },
     uUnderwaterDensity: { value: 0.08 },
 
+    // Mgła chmury (od 1.46.0): kamera w niskiej chmurze - xyz kolor
+    // chmury (liniowy), w gęstość (0 - bez mgły). Ustawia Game.
+
+    uCloudFog: { value: new THREE.Vector4(1, 1, 1, 0) },
+
     // Kosmos (src/space/): wysoko nad ziemią daleki teren wygina się
     // w kulę o promieniu 1 / uCurvature (0 = płasko), a za jego końcem
     // jest kula Ziemi (uGlobe 0-1) - wtedy brzeg dalekiego terenu nie
@@ -224,6 +229,7 @@ export const VIEW_GLSL = /* glsl */ `
     uniform float uUnderwater;
     uniform vec3 uUnderwaterColor;
     uniform float uUnderwaterDensity;
+    uniform vec4 uCloudFog;
     uniform float uCurvature;
     uniform float uGlobe;
     uniform float uSeaLevel;

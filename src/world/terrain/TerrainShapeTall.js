@@ -77,9 +77,14 @@ export const ALTITUDE = [
 // z pogody zaczyna się w podobnym miejscu gór co granica śniegu biomów).
 export const TEMP_LAPSE_SCALE = 0.4;
 
-// Chmury 140 bloków wyżej niż w starym terenie: podstawa chmur niskich
-// ok. 350 (latem wyżej, zimą niżej) - nad najwyższymi szczytami.
-export const CLOUD_LIFT = 140;
+// Chmury jak w górach naprawdę (od 1.46.0): podstawa chmur niskich
+// zwykle ok. 300 (latem wyżej, zimą niżej) - najwyższe szczyty sięgają
+// chmur; w deszczu, mgle i przy pełnym zachmurzeniu opada nawet o 120
+// (ok. 180 - w chmurach są całe góry), przy pogodnym niebie podnosi się
+// o 40 (ok. 340 - chmury płyną nad szczytami).
+export const CLOUD_LIFT = 90;
+export const CLOUD_DROP = 120;
+export const CLOUD_RISE = 40;
 
 // Głębokie morze (bazalt na dnie) - głębiej niż w starym terenie.
 export const DEEP_SEA = [-12, -40];

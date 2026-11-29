@@ -5,8 +5,8 @@ import { seasonWeights } from '../sky/Seasons.js';
 import { LEGACY_TERRAIN_HEIGHT, SEA_LEVEL } from '../config.js';
 
 import { WeatherField, DAY_SECONDS, FLOW_SPEED, TEMP_LAPSE, emptySample, seaState, snowShare, tempAtHeight } from './WeatherField.js';
-import { cloudNoiseTexture } from './CloudNoise.js';
-import { cloudUniforms, CLOUD_LEVELS, CLOUD_THICKNESS, CLOUD_TILES, DUST_TOP } from './cloudShader.js';
+import { cloudNoiseTexture, CLOUD_NOISE_SIZE } from './CloudNoise.js';
+import { cloudUniforms, cloudThreshold, CLOUD_CELL, CLOUD_LEVELS, CLOUD_THICKNESS, CLOUD_TILES, DUST_TOP } from './cloudShader.js';
 
 // ------------------------------------------------------------
 // POGODA W GRZE (1.11.0)
@@ -35,6 +35,10 @@ const ROWS_PER_FRAME = 1;
 // O ile wyżej albo niżej stoi podstawa chmur w porach roku
 // (wiosna, lato, jesień, zima).
 const SEASON_BASE = [0, 22, -10, -24];
+
+// Podstawa chmur z pogodą (od 1.46.0, baseShiftTarget): tyle sekund trwa
+// zejście albo podniesienie chmur po zmianie pogody (ok. 3 godzin gry).
+const BASE_SHIFT_SECONDS = 180;
 
 // Mokra ziemia: po tylu dobach gry deszcz zmoczy ją całkiem (ok. 25 s),
 // a po tylu wyschnie (ok. 6 minut).
@@ -84,6 +88,24 @@ function ramp(a, b, x) {
     const t = clamp01((x - a) / (b - a));
 
     return t * t * (3 - 2 * t);
+
+}
+
+// smoothstep z GLSL (może mieć krawędzie w odwrotnej kolejności).
+const smoothstep = ramp;
+
+// Próbka tekstury RGBA (bajty, bok N, powtarzana) jak LinearFilter w GPU:
+// fx, fz - położenie w tekselach (środek tekselu i = i + 0.5 - 0.5).
+function bilinear(data, N, fx, fz, channel) {
+
+    const x0 = Math.floor(fx), z0 = Math.floor(fz);
+    const tx = fx - x0, tz = fz - z0;
+    const a = data[(mod(z0, N) * N + mod(x0, N)) * 4 + channel];
+    const b = data[(mod(z0, N) * N + mod(x0 + 1, N)) * 4 + channel];
+    const c = data[(mod(z0 + 1, N) * N + mod(x0, N)) * 4 + channel];
+    const d = data[(mod(z0 + 1, N) * N + mod(x0 + 1, N)) * 4 + channel];
+
+    return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz;
 
 }
 
@@ -465,10 +487,13 @@ export class Weather {
     // terrainTop - najwyższy możliwy teren (generator.top),
     // seaLevel  - poziom morza świata (teren 346: 96),
     // lapseScale - mnożnik ochłodzenia z wysokością (TEMP_LAPSE; teren 346: 0,4),
-    // cloudLift - o ile wyżej niż w starym terenie są chmury (teren 346).
+    // cloudLift - o ile wyżej niż w starym terenie są chmury (teren 346),
+    // cloudDrop, cloudRise - o ile podstawa chmur opada w deszczowej,
+    //   pochmurnej pogodzie i podnosi się w pogodnej, suchej (od 1.46.0,
+    //   teren 346: raz szczyty giną w chmurach, raz chmury płyną nad nimi).
 
     constructor(seed, { climate = null, warmth = null, sea = null, terrainTop = LEGACY_TERRAIN_HEIGHT,
-        seaLevel = SEA_LEVEL, lapseScale = 1, cloudLift = 0 } = {}) {
+        seaLevel = SEA_LEVEL, lapseScale = 1, cloudLift = 0, cloudDrop = 0, cloudRise = 0 } = {}) {
 
         this.field = new WeatherField(seed, { climate, warmth });
         this.seaAt = sea;
@@ -484,6 +509,15 @@ export class Weather {
         this.seaLevel = seaLevel;
         this.lapse = TEMP_LAPSE * lapseScale;
         this.cloudLift = cloudLift;
+        this.cloudDrop = cloudDrop;
+        this.cloudRise = cloudRise;
+
+        // Podstawa chmur z komendy (/pogoda chmury) albo null - z pogody.
+        this.baseOverride = null;
+
+        // Ile pogoda obniża (+) albo podnosi (-) podstawę chmur - zmienia
+        // się powoli (front nie spuszcza chmur w sekundę).
+        this.baseShift = null;
         this.dustTop = DUST_TOP + (seaLevel - SEA_LEVEL);
 
         this.map = new WeatherMap(this.field);
@@ -584,6 +618,10 @@ export class Weather {
         const local = this.local;
         const fresh = !this.ready;
 
+        // Pogoda liczona od nowa (start, sen, komenda) - podstawa chmur
+        // też od razu na swoje miejsce.
+        if (fresh) this.baseShift = null;
+
         // Wygładzenie w czasie (ok. 1,5 s); pierwsza próbka od razu.
         const k = this.ready ? 1 - Math.exp(-Math.max(0, dt) / 1.5) : 1;
 
@@ -600,14 +638,19 @@ export class Weather {
         // liczą się dopiero, gdy się zamykają - między kłębami świeci
         // słońce, a ich cienie rysują się osobno.
 
+        // Ponad chmurami niskimi (szczyt nad morzem chmur, lot) nie
+        // zasłaniają już one nieba - nad nimi świeci słońce (od 1.46.0).
+        const above = y > this.base && !fresh ? ramp(0, 16, y - this.base - this.cloudColumnAt(x, z)) : 0;
+        const lowCover = ramp(0.5, 0.95, local.low) * (1 - above);
+
         this.overcast = clamp01(
-            ramp(0.5, 0.95, local.low) +
-            0.5 * ramp(0.45, 1, local.mid) * (1 - ramp(0.5, 0.95, local.low)) +
+            lowCover +
+            0.5 * ramp(0.45, 1, local.mid) * (1 - lowCover) +
             0.18 * local.high
         );
 
         // Grube, piętrzące się chmury (deszczowe, burzowe) - ciemniej.
-        this.depth = ramp(0.7, 1, local.low) * ramp(0.35, 0.95, local.thick);
+        this.depth = ramp(0.7, 1, local.low) * ramp(0.35, 0.95, local.thick) * (1 - above);
 
         this.map.update(x, z, days, this.refresh);
         this.refresh = false;
@@ -621,7 +664,7 @@ export class Weather {
         // Mgła zasłania niebo jak chmury.
         this.overcast = Math.max(this.overcast, 0.75 * this.fog);
 
-        this.updateUniforms(days);
+        this.updateUniforms(days, dt);
         // Opad przy kamerze zanika w dolnej części warstwy, która go zasila.
         // Wyżej, patrząc w dół, nadal widzimy kurtyny deszczu nad terenem.
         const layerDepth = CLOUD_THICKNESS[0] + (CLOUD_THICKNESS[1] - CLOUD_THICKNESS[0]) * local.thick;
@@ -748,7 +791,7 @@ export class Weather {
     }
 
 
-    updateUniforms(days) {
+    updateUniforms(days, dt = 0) {
 
         const seconds = days * DAY_SECONDS;
         const angle = this.field.flow.angle;
@@ -784,8 +827,13 @@ export class Weather {
         // Podstawa chmur: latem wyżej, zimą niżej, w deszczu opada.
 
         const season = seasonWeights(days, 2, this.season);
-        const base = CLOUD_LEVELS.low + this.cloudLift +
-            season[0] * SEASON_BASE[0] + season[1] * SEASON_BASE[1] + season[2] * SEASON_BASE[2] + season[3] * SEASON_BASE[3];
+        const shift = this.baseShiftTarget();
+
+        // (Powoli - ok. 3 godzin gry: chmury nie spadają na góry w oczach.)
+        this.baseShift = this.baseShift === null ? shift : this.baseShift + (shift - this.baseShift) * (1 - Math.exp(-Math.max(0, dt) / BASE_SHIFT_SECONDS));
+
+        const base = this.baseOverride ?? (CLOUD_LEVELS.low + this.cloudLift - this.baseShift +
+            season[0] * SEASON_BASE[0] + season[1] * SEASON_BASE[1] + season[2] * SEASON_BASE[2] + season[3] * SEASON_BASE[3]);
 
         // Grubość warstwy, w której shader szuka chmur: tyle, ile ma
         // najwyższa chmura w okolicy (rośnie od razu, maleje powoli).
@@ -798,6 +846,95 @@ export class Weather {
         this.base = base;
 
         cloudUniforms.uCloudLevels.value.set(base, this.thickness, CLOUD_LEVELS.mid + this.cloudLift, CLOUD_LEVELS.high + this.cloudLift);
+
+    }
+
+
+    // O ile pogoda obniża podstawę chmur (bloki; ujemne - podnosi): nisko
+    // przy deszczu, mgle i zachmurzeniu (wilgotne powietrze), wysoko przy
+    // pogodnym, suchym niebie. W starym terenie (cloudDrop i cloudRise 0)
+    // podstawa zależy tylko od pory roku, jak dawniej.
+
+    baseShiftTarget() {
+
+        if (this.cloudDrop <= 0 && this.cloudRise <= 0) {
+            return 0;
+        }
+
+        const local = this.local;
+
+        const wet = clamp01(Math.max(
+            ramp(0.35, 0.95, local.low) * (0.55 + 0.45 * ramp(0.2, 0.8, local.thick)),
+            ramp(0.02, 0.4, local.rain),
+            ramp(0.1, 0.6, local.fog)));
+
+        const clear = (1 - ramp(0.15, 0.6, local.low)) * (1 - ramp(0.0, 0.1, local.rain));
+
+        return this.cloudDrop * wet - this.cloudRise * clear;
+
+    }
+
+
+    // Największe pokrycie chmurami niskimi (0-1, z mapy pogody) w kwadracie
+    // o boku 2 x radius wokół (x, z) - czy w pobliżu są w ogóle chmury
+    // (Game.renderLowClouds: bez nich przebieg bliski jest zbędny).
+
+    lowCoverNear(x, z, radius) {
+
+        const N = WEATHER_MAP_SIZE;
+        const data = this.map.data;
+        const x0 = Math.floor((x - radius) / WEATHER_MAP_TEXEL - 0.5), x1 = Math.floor((x + radius) / WEATHER_MAP_TEXEL - 0.5) + 1;
+        const z0 = Math.floor((z - radius) / WEATHER_MAP_TEXEL - 0.5), z1 = Math.floor((z + radius) / WEATHER_MAP_TEXEL - 0.5) + 1;
+
+        let most = 0;
+
+        for (let iz = z0; iz <= z1; iz++) {
+            for (let ix = x0; ix <= x1; ix++) {
+                most = Math.max(most, data[(mod(iz, N) * N + mod(ix, N)) * 4]);
+            }
+        }
+
+        return most / 255;
+
+    }
+
+
+    // Wysokość kolumny chmury niskiej nad podstawą w (x, z) - 0 bez chmury.
+    // Ten sam rachunek co lowColumn w cloudShader.js (z bliska: klocki
+    // co CLOUD_CELL), z mapy pogody i szumu chmur w pamięci - do mgły
+    // w chmurze wokół gracza (Game) i osiągnięć.
+
+    cloudColumnAt(x, z) {
+
+        const drift = cloudUniforms.uCloudDrift.value[0];
+        const cell = CLOUD_CELL;
+
+        const cx = (Math.floor((x + drift.x) / cell) + 0.5) * cell - drift.x;
+        const cz = (Math.floor((z + drift.y) / cell) + 0.5) * cell - drift.y;
+
+        const N = WEATHER_MAP_SIZE;
+        const cover = bilinear(this.map.data, N, cx / WEATHER_MAP_TEXEL - 0.5, cz / WEATHER_MAP_TEXEL - 0.5, 0) / 255;
+        const thick = bilinear(this.map.data, N, cx / WEATHER_MAP_TEXEL - 0.5, cz / WEATHER_MAP_TEXEL - 0.5, 1) / 255;
+
+        const noise = cloudNoiseTexture().image.data;
+        const M = CLOUD_NOISE_SIZE;
+        const lowScale = M / CLOUD_TILES.low;
+        const groupScale = M / CLOUD_TILES.group;
+
+        const puffs = bilinear(noise, M, (cx + drift.x) * lowScale - 0.5, (cz + drift.y) * lowScale - 0.5, 0) / 255;
+        const groups = bilinear(noise, M, (cx + drift.z) * groupScale - 0.5, (cz + drift.w) * groupScale - 0.5, 1) / 255;
+
+        const margin = cloudThreshold(cover) - (0.62 * puffs + 0.38 * groups);
+
+        if (margin <= 0) {
+            return 0;
+        }
+
+        const rough = bilinear(noise, M, (cx + drift.x) * lowScale - 0.5, (cz + drift.y) * lowScale - 0.5, 3) / 255;
+        const full = CLOUD_THICKNESS[0] + (CLOUD_THICKNESS[1] - CLOUD_THICKNESS[0]) * thick;
+        const height = full * smoothstep(-0.02, 0.3, margin) * (0.8 + 0.4 * rough);
+
+        return Math.max(cell, Math.ceil(height / (cell * 2)) * cell * 2);
 
     }
 

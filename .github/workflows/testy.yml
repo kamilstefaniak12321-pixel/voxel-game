@@ -89,6 +89,9 @@ jobs:
       - name: Głębia obrazu i przejścia szczegółowości w WebGL2
         timeout-minutes: 2
         run: node tools/sprawdz_glebie_webgl.mjs
+      - name: Chmury między górami (głębia chmur, mgła w chmurze) w prawdziwej grze
+        timeout-minutes: 4
+        run: node tools/sprawdz_chmury_gory_webgl.mjs
       - name: Tekstury drewna, mech i narzędzia w grze
         timeout-minutes: 2
         run: node tools/sprawdz_tekstury_drewna_webgl.mjs

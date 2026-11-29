@@ -41,6 +41,8 @@ import { DynamicLight } from '../world/DynamicLight.js';
 import { FarTerrain, setFarTerrainShadows } from '../world/FarTerrain.js';
 import { setAmbientOcclusion, setFastLeaves } from '../rendering/ChunkMesher.js';
 import { viewUniforms } from '../rendering/viewUniforms.js';
+import { worldCameraFar } from '../world/cameraRange.js';
+import { planCloudPasses } from '../sky/cloudPasses.js';
 import { updateAerialPerspective } from '../rendering/AtmosphereState.js';
 import { blockMaterial, plantMaterial, waterMaterial, leafMaterial, waterUniforms, setPotatoDefine, setLeafMaterialFast, setShadowDefine } from '../rendering/BlockRenderData.js';
 import { SunShadows } from '../rendering/Shadows.js';
@@ -139,6 +141,11 @@ import {
     SHAFT_FAR_REACH,
     isCreative
 } from '../config.js';
+
+
+// Mgła w niskiej chmurze (od 1.46.0): gęstość głęboko w chmurze - na
+// 10 blokach ok. 2/3 bieli, na 30 prawie cała.
+const CLOUD_FOG_DENSITY = 0.1;
 
 
 // Ile bloków nad najwyższym terenem świata (generator.top, od 1.44.0 -
@@ -546,7 +553,9 @@ export class Game extends GameInteraction {
             // i chmury wyżej (world/terrain/shapes.js).
             seaLevel: this.world.generator?.seaLevel ?? SEA_LEVEL,
             lapseScale: this.world.generator?.shape?.TEMP_LAPSE_SCALE ?? 1,
-            cloudLift: this.world.generator?.shape?.CLOUD_LIFT ?? 0
+            cloudLift: this.world.generator?.shape?.CLOUD_LIFT ?? 0,
+            cloudDrop: this.world.generator?.shape?.CLOUD_DROP ?? 0,
+            cloudRise: this.world.generator?.shape?.CLOUD_RISE ?? 0
         });
         this.sky.clouds.weather = this.weather;
 
@@ -1913,6 +1922,11 @@ export class Game extends GameInteraction {
         }
 
 
+        // Kamera w niskiej chmurze - mgła chmury na bliskim terenie.
+
+        if (this.weather) this.updateCloudFog(camera);
+
+
         // Pod wodą zamiast nieba i dalekiego terenu - tło w kolorze wody
         // (bliskie bloki i tak znikają w niebieskiej mgle).
 
@@ -1947,6 +1961,10 @@ export class Game extends GameInteraction {
             profile?.beginStage('farDraw');
             this.farTerrain.render(renderer, camera);
 
+            // Chmury niskie dalekie (od 1.46.0): po dalekim terenie, z jego
+            // głębią - szczyty za chmurą giną w niej, przed nią ją zasłaniają.
+            this.renderLowClouds(renderer, camera, true);
+
             // Dalekie pioruny: po dalekim terenie (góry je zasłaniają),
             // przed bliskim światem.
             this.lightning?.renderFar(renderer, camera, this.farTerrain);
@@ -1976,10 +1994,12 @@ export class Game extends GameInteraction {
 
         if (drawn) drawn.world += calls.calls - callsBefore;
 
-        // Lot ponad chmurami: chmury pod kamerą zasłaniają teren.
+        // Chmury niskie bliskie (z głębią bliskiego świata - zbocze góry
+        // w chmurze), potem średnie i wysokie pod kamerą (lot wysoko).
 
         if (!this.water.underwater) {
             profile?.beginStage('sky');
+            this.renderLowClouds(renderer, camera, false);
             this.sky.renderCloudsBelow?.(renderer, camera);
             profile?.endStage('sky');
         }
@@ -2032,6 +2052,88 @@ export class Game extends GameInteraction {
         this.campfires.renderer.updateBounce();
         this.woodpiles.renderer.updateBounce();
         this.torches.updateBounce();
+
+    }
+
+
+    // Mgła chmury (od 1.46.0): kamera w niskiej chmurze (np. na szczycie,
+    // na który zeszły chmury) - bliski teren tonie w bieli tym bardziej,
+    // im głębiej w chmurze (viewUniforms.uCloudFog; niebo zasłania biel
+    // z Clouds - cloudLayers).
+
+    updateCloudFog(camera) {
+
+        const fog = viewUniforms.uCloudFog.value;
+        const weather = this.weather;
+        const clouds = this.sky.clouds;
+
+        let density = 0;
+        let depth = 0;
+
+        if (weather && clouds?.active && !this.water.underwater) {
+
+            const p = camera.position;
+            const above = p.y - weather.base;
+
+            if (above > 0 && above < weather.thickness) {
+
+                const inside = weather.cloudColumnAt(p.x, p.z) - above;
+
+                if (inside > 0) {
+                    depth = inside;
+                    density = CLOUD_FOG_DENSITY * Math.min(1, inside / 8) * clouds.uniforms.uCloudView.value.w;
+                }
+
+            }
+
+        }
+
+        fog.w = density;
+        this.inCloud = density > 0;
+
+        // Ile bloków chmury jest jeszcze nad kamerą (0 - poza chmurą).
+        this.cloudDepth = depth;
+
+        if (density > 0) {
+            const u = clouds.uniforms;
+            fog.x = u.uCloudShade.value.r * 0.9 + u.uCloudLit.value.r * u.uCloudLayerLit.value.x * 0.25;
+            fog.y = u.uCloudShade.value.g * 0.9 + u.uCloudLit.value.g * u.uCloudLayerLit.value.x * 0.25;
+            fog.z = u.uCloudShade.value.b * 0.9 + u.uCloudLit.value.b * u.uCloudLayerLit.value.x * 0.25;
+        }
+
+    }
+
+
+    // Chmury z głębią (od 1.46.0): po dalekim terenie (far) i po bliskim
+    // świecie. Który przebieg i jaki odcinek chmur niskich - sky/cloudPasses.js.
+
+    renderLowClouds(renderer, camera, far) {
+
+        if (!this.weather || !this.sky.renderLowClouds) return;
+
+        const plan = this.cloudPasses ??= { far: 0, near: 0 };
+
+        if (!far) {
+            if (plan.near > 0) this.sky.renderLowClouds(renderer, camera, camera, false, 0, plan.near);
+            return;
+        }
+
+        const near = this.world.nearBounds(camera.position.x, camera.position.z);
+
+        planCloudPasses({
+            cameraY: camera.position.y,
+            base: this.weather.base,
+            nearTop: near.top,
+            nearReach: near.reach,
+            coverNear: this.weather.lowCoverNear(camera.position.x, camera.position.z, near.reach),
+            cloudDepth: this.cloudDepth ?? 0
+        }, plan);
+
+        if (plan.far === null) return;
+
+        const farCamera = this.farTerrain.active && this.farTerrain.shown.size > 0 ? this.farTerrain.camera : camera;
+
+        this.sky.renderLowClouds(renderer, camera, farCamera, true, plan.far, 1e9);
 
     }
 
@@ -2487,7 +2589,10 @@ export class Game extends GameInteraction {
             ? Math.min(HIGH_VIEW + 200, Math.max(0, this.camera.position.y - this.terrainTop()))
             : 0;
 
-        const far = base + Math.ceil(height * 1.15 / 64) * 64;
+        // Świat 346 (od 1.46.0): także do wierzchu wysokich gór i wież
+        // w bliskich chunkach (world/cameraRange.js).
+        const eye = this.camera.position;
+        const far = worldCameraFar(base, eye.y, this.world.nearBounds(eye.x, eye.z), height, this.terrainTop());
 
         if (far !== this.camera.far) {
 
@@ -3174,6 +3279,10 @@ export class Game extends GameInteraction {
 
         this.weather.dispose();
         plantWindUniforms.uPlantSway.value = this.settings.get('plantWind') ? 1 : 0;
+
+        // Mgła chmury nie zostaje po wyjściu ze świata (materiały są
+        // wspólne z tłem menu).
+        viewUniforms.uCloudFog.value.w = 0;
 
         this.shadows.dispose();
 

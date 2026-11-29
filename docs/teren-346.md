@@ -2,8 +2,8 @@
 
 > **Stan: projekt uzgodniony z Kamilem 28.11.2026.** Etap 1 - wersja
 > 1.44.0 (PR #198, wydana). Etap 2 - wersja 1.45.0 (PR #199): teren 346
-> jako próbny typ terenu. Dalej: chmury między górami, potem etap 3
-> (biomy 3 razy większe) - każde w osobnym PR.
+> jako próbny typ terenu. Chmury między górami - wersja 1.46.0. Dalej:
+> etap 3 (biomy 3 razy większe) - w osobnym PR.
 
 ## Co ustaliliśmy
 
@@ -85,10 +85,9 @@ domyślny dla nowych światów, dostępny w każdym trybie.
   terenie na blok (`TEMP_LAPSE_SCALE`) - śnieg z pogody zaczyna się
   w podobnym miejscu gór co granica śniegu biomów. Odwilż, `/pogoda`,
   prognoza i mapa liczą temperaturę od poziomu morza świata.
-- **Chmury - na razie nad szczytami.** Wszystkie piętra chmur są 140
-  bloków wyżej niż w starym terenie (`CLOUD_LIFT`; podstawa chmur
-  niskich ok. 350, latem wyżej, zimą niżej), ściana pyłu do ok. 408.
-  Chmury zachodzące na góry - następny krok (niżej).
+- **Chmury** - w 1.45.0 zawsze nad szczytami (140 bloków wyżej niż
+  w starym terenie); od 1.46.0 zachodzą na góry (niżej). Ściana pyłu do
+  ok. 408.
 - **Osiągnięcia** *Otchłań* (50 bloków pod wodą) i *Korona gór*
   (naturalny szczyt ponad 300).
 - **Komendy** `/teren profil` (poziom morza, granice skał i śniegu,
@@ -96,20 +95,43 @@ domyślny dla nowych światów, dostępny w każdym trybie.
   w okolicy).
 - Test: `tools/sprawdz_teren_346.mjs`.
 
-## Następny krok - chmury między górami (plan)
+## Chmury między górami (1.46.0)
 
 Kamil: chmury jak w rzeczywistości - czasem zachodzą na góry, czasem
-płyną nad nimi.
+płyną nad nimi. Opis techniczny: `docs/pogoda.md` (Chmury).
 
-- Podstawa chmur zależna od pogody i pory roku: przy wilgotnej,
-  deszczowej pogodzie i zimą nisko (szczyty w chmurach), przy pogodnej
-  i latem wysoko (chmury nad szczytami); mgła i chmury w dolinach.
-- Rysowanie chmur z głębią: dziś chmury nad kamerą są tłem nieba (teren
-  zawsze je zasłania), a chmury pod kamerą przykrywają cały teren. Przy
-  szczytach w chmurach chmura ma zasłaniać górę, gdy jest przed nią,
-  i odwrotnie - chmury liczone z odległością do terenu (osobno dla
-  dalekiego terenu i bliskich chunków).
-- Wejście na szczyt w chmurze: mgła chmury wokół gracza.
+![Pogodnie - szczyt widać z doliny; pochmurno - szczyt w chmurach; szczyt nad morzem chmur; przelotne chmury wokół góry](chmury-gory-1460.jpg)
+
+- **Podstawa chmur zależy od pogody** (tylko teren 346): zwykle ok. 300
+  (latem ok. 320, zimą ok. 275) - najwyższe szczyty sięgają chmur;
+  w deszczu, mgle i przy pełnym zachmurzeniu chmury schodzą nawet do
+  ok. 180 i leżą na górach; przy pogodnym niebie podnoszą się do ok. 340
+  i płyną nad szczytami. W symulacji 120 dób gry przy jednym szczycie:
+  ok. połowy czasu chmury nad szczytami, ok. 1/3 czasu szczyty 300+
+  w chmurach, ok. 1/4 czasu chmury poniżej 250. Zmiana trwa ok. 3 godzin
+  gry.
+- **Chmury z głębią.** Szczyt przed chmurą ją zasłania, szczyt za chmurą
+  albo w niej - ginie; z doliny widać zbocze wchodzące w chmury, ze
+  szczytu - morze chmur, z którego wystają sąsiednie szczyty. Działa dla
+  dalekiego terenu i bliskich chunków (także wież gracza).
+- **W chmurze** bliski teren tonie we mgle, reszta w bieli; **ponad
+  chmurami** świeci słońce, choć w dolinie jest pochmurno.
+- Wszystkie piętra chmur są w terenie 346 o 90 bloków wyżej niż w starym
+  (w 1.45.0: 140 - zawsze nad szczytami).
+- Stary teren: obraz chmur bez zmian (sprawdzone zdjęciami przed i po),
+  poza tym, że ponad chmurami jest teraz jasno.
+- **Kamera świata sięga wierzchu gór** (poprawka w tej samej wersji). Zasięg kamery bliskiego świata
+  liczył się z zasięgu widzenia w poziomie - przy terenie do 128 to
+  wystarczało, ale wierzch góry albo wieży 250 bloków nad głową (albo
+  dolina tyle pod szczytem) był dalej: bliskie chunki były tam ucinane
+  (góry zastępował uproszczony daleki teren, a wieże gracza po prostu
+  znikały - także w starych światach, luka z 1.44.0). Teraz kamera sięga
+  do najdalszego rogu bliskich chunków na całej ich wysokości
+  (`world/cameraRange.js`).
+- Osiągnięcie *Nad morzem chmur*, komenda `/pogoda chmury [wysokość|auto]`.
+- Testy: `tools/sprawdz_chmury_gory.mjs`, w prawdziwej grze
+  `tools/sprawdz_chmury_gory_webgl.mjs` (wieża na placu testowym ginie
+  w chmurze, wystaje nad morze chmur, mgła w chmurze).
 
 ## Etap 3 - biomy 3 razy większe (plan)
 
@@ -118,6 +140,20 @@ płyną nad nimi.
 - Mapa, `/biom znajdz`, osiągnięcia za biomy - sprawdzić zasięgi wyszukiwania.
 
 ## Luki i rzeczy do sprawdzenia
+
+- Chmury z głębią: na granicy bliskich chunków i dalekiego terenu chmura
+  bliska nie zna głębi dalekiego terenu - w wąskim pasie (dziury między
+  wczytanymi chunkami, pas przejścia przy zasięgu ponad 192) chmura może
+  zasłonić daleki teren, który jest przed nią.
+- Chmury z głębią: gdy kamera jest na wysokości warstwy chmur (ale poza
+  chmurą), oba przebiegi liczą swoje odcinki - w Chrome bez karty
+  graficznej klatka nad pełnym zachmurzeniem jest do ok. 1/3 droższa
+  (z ziemi i głęboko w chmurze - bez zmian w granicach pomiaru). Nie
+  mierzone na prawdziwej karcie ani telefonie.
+- Podstawa chmur jest jedna dla całego nieba (z pogody przy graczu) -
+  chmury na horyzoncie mają tę samą podstawę co nad głową.
+- Mgła w chmurze dotyczy bloków, wody, roślin i modeli; cząsteczki
+  (deszcz, śnieg, liście) rysują się po swojemu.
 
 - Teren 346: rzeki i jeziora mają te same liczby co w starym terenie
   (szerokość, głębokość koryta, próg wodospadu 5 bloków) - w wyższych

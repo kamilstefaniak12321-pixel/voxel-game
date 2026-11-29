@@ -49,7 +49,7 @@ export const WEATHER_COMMANDS = [
     {
         name: 'pogoda',
         aliases: ['weather'],
-        usage: '/pogoda | prognoza | ustaw <rodzaj> [nadciaga] | znajdz <rodzaj> [tp] | auto | deszcz [0-100] | sucho | dach | mgla [0-100] | tecza [wl|wyl] | piorun [odległość] [chmura] | grad [0-100] | temperatura <stopnie> | snieg [0-100] | pokrywa [0-100] | szron [0-100] | pyl [0-100] | haboob [teraz] | wir [0-100] | sztorm [0-100]',
+        usage: '/pogoda | prognoza | ustaw <rodzaj> [nadciaga] | znajdz <rodzaj> [tp] | auto | deszcz [0-100] | sucho | dach | chmury [wysokosc|auto] | mgla [0-100] | tecza [wl|wyl] | piorun [odległość] [chmura] | grad [0-100] | temperatura <stopnie> | snieg [0-100] | pokrywa [0-100] | szron [0-100] | pyl [0-100] | haboob [teraz] | wir [0-100] | sztorm [0-100]',
         description: 'Pogoda nad tobą, prognoza, szukanie frontów i burz; do sprawdzania - ustawienie pogody ' +
             `(rodzaje: ${KIND_WORDS.join(', ')}). Mapa pogody: /mapa pogoda.`,
 
@@ -88,6 +88,7 @@ export const WEATHER_COMMANDS = [
                 weather.field.aridOverride = null;
                 weather.dustOverride = null;
                 weather.seaOverride = null;
+                weather.baseOverride = null;
                 if (game.dustDevils) game.dustDevils.forced = null;
                 game.rainOverride = null;
 
@@ -166,6 +167,39 @@ export const WEATHER_COMMANDS = [
                 game.rainOverride = 0;
 
                 return 'Deszcz wyłączony do odwołania (/pogoda auto).';
+
+            }
+
+            // Podstawa chmur niskich (od 1.46.0): jak wysoko jest i ile
+            // obniża ją pogoda; z liczbą - ustawia ją do odwołania.
+            if (word === 'chmury' && args.length <= 2) {
+
+                if (args.length === 2 && simplify(args[1]) === 'auto') {
+                    weather.baseOverride = null;
+                    return 'Podstawa chmur znów zależy od pogody i pory roku.';
+                }
+
+                if (args.length === 2) {
+
+                    const y = parseNumber(args[1], 'wysokość podstawy chmur');
+
+                    if (y < 0 || y > 2000) {
+                        throw new CommandError('Wysokość podstawy chmur: od 0 do 2000.');
+                    }
+
+                    weather.baseOverride = y;
+
+                    return `Podstawa chmur niskich na wysokości ${Math.round(y)} do odwołania (/pogoda chmury auto).`;
+
+                }
+
+                const shift = Math.round(weather.baseShift ?? 0);
+                const why = shift > 0 ? ` - ${shift} niżej przez wilgotną pogodę` : shift < 0 ? ` - ${-shift} wyżej przy pogodnym niebie` : '';
+                const top = game.world?.generator?.top;
+                const peaks = top && top > 200 ? ' Najwyższe szczyty: ok. 320 - gdy chmury są niżej, szczyty giną w chmurach.' : '';
+
+                return `Podstawa chmur niskich: ${Math.round(weather.base)}${weather.baseOverride !== null ? ' (z komendy)' : why}.${peaks}` +
+                    (game.inCloud ? ' Jesteś w chmurze.' : '');
 
             }
 
@@ -448,13 +482,14 @@ export const WEATHER_COMMANDS = [
 
         complete(args) {
 
-            if (args.length === 1) return ['prognoza', 'ustaw', 'znajdz', 'auto', 'deszcz', 'sucho', 'dach', 'mgla', 'tecza', 'piorun', 'grad', 'temperatura', 'snieg', 'pokrywa', 'szron', 'pyl', 'haboob', 'wir', 'sztorm'];
+            if (args.length === 1) return ['prognoza', 'ustaw', 'znajdz', 'auto', 'deszcz', 'sucho', 'dach', 'chmury', 'mgla', 'tecza', 'piorun', 'grad', 'temperatura', 'snieg', 'pokrywa', 'szron', 'pyl', 'haboob', 'wir', 'sztorm'];
 
             const word = simplify(args[0]);
 
             if (args.length === 2 && ['ustaw', 'znajdz'].includes(word)) return KIND_WORDS;
             if (args.length === 2 && word === 'tecza') return ['wl', 'wyl'];
             if (args.length === 2 && word === 'haboob') return ['teraz'];
+            if (args.length === 2 && word === 'chmury') return ['auto', '200', '300', '400'];
             if (args.length >= 2 && args.length <= 3 && word === 'piorun') return ['chmura'];
             if (args.length === 3) return word === 'ustaw' ? ['nadciaga'] : word === 'znajdz' ? ['tp'] : [];
 

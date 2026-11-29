@@ -125,6 +125,19 @@ export const cloudUniforms = {
 };
 
 
+// Pokrycie nieba (0-1) -> próg szumu chmur niskich: to samo co
+// cloudThreshold w CLOUD_FIELD_GLSL (gra liczy kolumnę chmury przy
+// graczu - Weather.cloudColumnAt).
+
+export function cloudThreshold(cover) {
+
+    const ramp = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+    return 0.19 + 0.62 * cover + 0.2 * ramp(0.8, 1.0, cover) - 0.2 * (1 - ramp(0.0, 0.12, cover));
+
+}
+
+
 // Gdzie są chmury niskie: wspólne dla nieba i cieni.
 
 export const CLOUD_FIELD_GLSL = /* glsl */ `
@@ -179,8 +192,11 @@ export const CLOUD_SHADOW_GLSL = /* glsl */ `
         float groups = texture2D(uCloudNoise, (p + uCloudDrift[0].zw) / ${CLOUD_TILES.group.toFixed(1)}).g;
         float margin = cloudThreshold(weather.r) - (0.62 * puffs + 0.38 * groups);
 
-        // Cienka chmura daje jaśniejszy cień niż gruba.
-        float shade = smoothstep(0.0, 0.05, margin) * (0.62 + 0.38 * weather.g);
+        // Cienka chmura daje jaśniejszy cień niż gruba. Szczyty ponad
+        // podstawą chmur (teren 346) - cień zanika: chmura jest obok albo
+        // pod nimi, nie między nimi a słońcem.
+        float shade = smoothstep(0.0, 0.05, margin) * (0.62 + 0.38 * weather.g)
+            * (1.0 - smoothstep(uCloudLevels.x, uCloudLevels.x + 40.0, worldPosition.y));
 
         return 1.0 - uCloudShadow.x * shade;
 
@@ -328,6 +344,7 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
     uniform vec3 uCloudGlow;        // światło od spodu o wschodzie i zachodzie
     uniform vec3 uCloudLayerLit;    // ile światła dostają: niskie, średnie, wysokie
     uniform vec4 uCloudView;        // x przebieg, y jakość, z kąt piksela, w widoczność
+    uniform vec4 uCloudSegment;     // chmury niskie: xy odcinek (bloki w poziomie), z rodzaj rysowania
     uniform vec2 uCloudFlow;        // kierunek, z którego płyną (smugi pierzastych)
     uniform sampler2D uWeatherRain; // R opad, G burza, B mokra ziemia, A pył
     uniform vec4 uRainVeil;         // x czy pada w okolicy, y kierunek wiatru, z pochylenie
@@ -403,8 +420,31 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
         result.a += (1.0 - result.a) * alpha;
     }
 
-    // Chmury niskie na promieniu (ro, rd). Zwraca kolor i krycie.
-    vec4 lowClouds(vec3 ro, vec3 rd, vec3 sky) {
+    // Kolor nieba za chmurami na promieniu rd - liczony najwyżej raz na
+    // piksel i tylko wtedy, gdy coś na nim jest (większość pikseli
+    // przebiegu bliskiego nie trafia w żadną chmurę).
+    bool cloudSkyReady;
+    vec3 cloudSkyValue;
+
+    vec3 cloudSky(vec3 rd) {
+
+        if (!cloudSkyReady) {
+            cloudSkyValue = skyColor(normalize(vec3(rd.x, max(rd.y, 0.0), rd.z)));
+            cloudSkyReady = true;
+        }
+
+        return cloudSkyValue;
+
+    }
+
+    // Chmury niskie na promieniu (ro, rd). Zwraca kolor i krycie; hitT -
+    // odległość trafienia na promieniu (do głębi - zasłanianie terenu).
+    // Liczy się tylko odcinek promienia od uCloudSegment.x do .y bloków
+    // w poziomie (od 1.46.0: chmury przed dalekim terenem i przed bliskim
+    // światem rysują się osobno - Clouds.renderLow).
+    vec4 lowClouds(vec3 ro, vec3 rd, out float hitT) {
+
+        hitT = 0.0;
 
         float base = uCloudLevels.x;
         float top = base + uCloudLevels.y;
@@ -420,6 +460,16 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
 
         tFar = min(tFar, CLOUD_REACH / max(flat2, 1e-4));
 
+        // Odcinek promienia tego przebiegu (bliskie albo dalekie chmury).
+        // Kroki szukania zostają te same co dla całej warstwy - oba
+        // przebiegi razem dają dokładnie to, co jeden.
+        float segNear = uCloudSegment.x / max(flat2, 1e-4);
+        float segFar = uCloudSegment.y / max(flat2, 1e-4);
+
+        if (max(tNear, segNear) >= min(tFar, segFar)) {
+            return vec4(0.0);
+        }
+
         // Klocki widać z bliska; dalej są mniejsze od piksela i mieniłyby
         // się w ruchu, więc kształt przechodzi w gładki.
         float footprint = tNear * uCloudView.z;
@@ -428,8 +478,9 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
 
         // Czyste niebo na całym odcinku promienia - nie ma czego szukać
         // (mapa pogody jest gładka, cztery próbki wystarczą).
-        vec2 from = (ro.xz + rd.xz * tNear) * uWeatherScale;
-        vec2 to = (ro.xz + rd.xz * tFar) * uWeatherScale;
+        // (Tylko na odcinku tego przebiegu.)
+        vec2 from = (ro.xz + rd.xz * max(tNear, segNear)) * uWeatherScale;
+        vec2 to = (ro.xz + rd.xz * min(tFar, segFar)) * uWeatherScale;
         float cover = max(
             max(textureLod(uWeatherMap, from, 0.0).r, textureLod(uWeatherMap, mix(from, to, 0.33), 0.0).r),
             max(textureLod(uWeatherMap, mix(from, to, 0.67), 0.0).r, textureLod(uWeatherMap, to, 0.0).r));
@@ -452,6 +503,7 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
         float previous = tNear;
         float column = 0.0;
         bool hit = false;
+        bool first = false;
 
         for (int i = 0; i < 9; i++) {
 
@@ -462,12 +514,24 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
 
             t = mix(tNear, tFar, ro.y < base ? along * along : along);
 
+            // Poza odcinkiem tego przebiegu: dalej - koniec, bliżej - to
+            // należy do drugiego przebiegu.
+            if (t > segFar) break;
+
+            if (t < segNear) {
+                previous = t;
+                continue;
+            }
+
             vec3 p = ro + rd * t;
 
             column = lowColumn(p.xz, lod, snap);
 
             if (column > 0.0 && p.y - base <= column + 0.01) {
                 hit = true;
+                // Pierwszy krok w samej chmurze: wejście przez spód albo
+                // wierzch warstwy.
+                first = i == 0;
                 break;
             }
 
@@ -479,7 +543,9 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
             return vec4(0.0);
         }
 
-        bool first = t <= tNear + 1e-3;
+        // (Szukanie dokładniejsze nie cofa się przed początek odcinka.)
+        previous = max(previous, segNear);
+
         float before = previous;
 
         if (!first) {
@@ -579,7 +645,9 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
         float range = t * flat2;
         float alpha = mix(1.0, clamp(0.62 + column / 48.0, 0.0, 1.0), bottom) * cloudFade(range);
 
-        color = mix(color, sky, cloudHaze(range));
+        hitT = t;
+
+        color = mix(color, cloudSky(rd), cloudHaze(range));
 
         return vec4(color, alpha);
 
@@ -859,79 +927,116 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
 
     }
 
-    // Wszystkie warstwy na promieniu z kamery w kierunku rd.
-    //   przebieg 0 (uCloudView.x) - chmury nad kamerą, rysowane przed
-    //     terenem (teren je zasłania),
-    //   przebieg 1 - chmury pod kamerą (lot ponad chmurami), rysowane po
-    //     terenie.
+    // Odległość trafienia chmury niskiej na promieniu ostatniego
+    // cloudLayers (-1: brak) - z niej głębia piksela (Clouds.js).
+    float cloudHitT;
+
+    // Warstwy na promieniu z kamery w kierunku rd. Od 1.46.0 chmury rysują
+    // się po terenie, z głębią - chmura niska zasłania teren, który jest
+    // za nią, a teren przed nią zasłania ją (szczyty w chmurach). Rodzaj
+    // rysowania - uCloudSegment.z:
+    //   1 - dalekie (po dalekim terenie): w górę - pył, tęcza, halo, deszcz
+    //       pod chmurami, chmury niskie, średnie i wysokie; w dół (kamera
+    //       nad podstawą) - chmury niskie,
+    //   2 - bliskie (po bliskim świecie): chmury niskie przy kamerze,
+    //   0 - chmury średnie i wysokie pod kamerą (lot wysoko; po terenie,
+    //       bez głębi - są zawsze nad nim).
+    // Chmury niskie - tylko odcinek promienia uCloudSegment.xy (bloki
+    // w poziomie): bliskie do zasięgu bliskich chunków, dalekie od niego.
     vec4 cloudLayers(vec3 rd) {
 
         vec3 ro = uCloudCamera;
-        bool below = uCloudView.x > 0.5;
+        float mode = uCloudSegment.z;
 
-        if ((rd.y > 0.0) == below || abs(rd.y) < 1e-4) {
+        cloudHitT = -1.0;
 
-            // Pas nieba tuż pod poziomem oczu (z wysoka widać go między
-            // końcem dalekiego terenu a widnokręgiem): ściana pyłu sięga
-            // do samej ziemi, więc rysuje się i tam.
-            if (!below && uDust.x > 0.5 && rd.y > -0.3 && ro.y < uCloudLevels.x) {
-
-                vec4 dust = dustWall(ro, rd, skyColor(normalize(vec3(rd.x, 0.0, rd.z))));
-
-                return vec4(dust.rgb, dust.a * uCloudView.w);
-
-            }
-
-            return vec4(0.0);
-
+        // Promień dokładnie poziomy nie przecina żadnej warstwy - odrobinę
+        // go pochylamy (inaczej na wysokości oczu zostawała pusta kreska,
+        // widoczna w chmurze).
+        if (abs(rd.y) < 1e-4) {
+            rd.y = rd.y < 0.0 ? -1e-4 : 1e-4;
         }
 
-        vec3 sky = skyColor(normalize(vec3(rd.x, max(rd.y, 0.0), rd.z)));
+        bool up = rd.y > 0.0;
+
+        cloudSkyReady = false;
+
         vec4 result = vec4(0.0);
 
-        // Kamera w środku chmury: biało dookoła.
-        if (ro.y > uCloudLevels.x) {
+        if (mode < 0.5) {
 
-            float inside = lowColumn(ro.xz, 0.0, 1.0) - (ro.y - uCloudLevels.x);
-
-            if (inside > 0.0) {
-                cloudOver(result, uCloudShade * 0.9 + uCloudLit * uCloudLayerLit.x * 0.25, clamp(inside / 20.0, 0.0, 0.94));
+            if (up) {
+                return vec4(0.0);
             }
 
-        }
-
-        // Najbliżej kamery: pył (zasłania wszystko za sobą), tęcza i halo,
-        // potem deszcz pod chmurami.
-        if (!below && ro.y < uCloudLevels.x) {
-
-            if (uDust.x > 0.5) {
-                vec4 dust = dustWall(ro, rd, sky);
-                cloudOver(result, dust.rgb, dust.a);
-            }
-
-            vec4 optics = skyOptics(rd);
-
-            cloudOver(result, optics.rgb, optics.a);
-
-            if (uRainVeil.x > 0.5) {
-                vec4 veil = rainVeil(ro, rd, sky);
-                cloudOver(result, veil.rgb, veil.a);
-            }
-
-        }
-
-        // Od najbliższej warstwy do najdalszej.
-        if (below) {
-
-            if (ro.y > uCloudLevels.w) { vec4 c = highClouds(ro, rd, sky); cloudOver(result, c.rgb, c.a); }
-            if (ro.y > uCloudLevels.z) { vec4 c = midClouds(ro, rd, sky); cloudOver(result, c.rgb, c.a); }
-            if (ro.y > uCloudLevels.x) { vec4 c = lowClouds(ro, rd, sky); cloudOver(result, c.rgb, c.a); }
+            if (ro.y > uCloudLevels.w) { vec4 c = highClouds(ro, rd, cloudSky(rd)); cloudOver(result, c.rgb, c.a); }
+            if (ro.y > uCloudLevels.z) { vec4 c = midClouds(ro, rd, cloudSky(rd)); cloudOver(result, c.rgb, c.a); }
 
         } else {
 
-            if (ro.y < uCloudLevels.x + uCloudLevels.y) { vec4 c = lowClouds(ro, rd, sky); cloudOver(result, c.rgb, c.a); }
-            if (result.a < 0.99 && ro.y < uCloudLevels.z) { vec4 c = midClouds(ro, rd, sky); cloudOver(result, c.rgb, c.a); }
-            if (result.a < 0.99 && ro.y < uCloudLevels.w) { vec4 c = highClouds(ro, rd, sky); cloudOver(result, c.rgb, c.a); }
+            // Kamera w środku chmury: biało dookoła (bliski teren tonie
+            // w mgle chmury - uCloudFog w viewUniforms.js). Tylko tam,
+            // gdzie odcinek zaczyna się przy kamerze.
+            if (uCloudSegment.x <= 0.0 && ro.y > uCloudLevels.x) {
+
+                float inside = lowColumn(ro.xz, 0.0, 1.0) - (ro.y - uCloudLevels.x);
+
+                if (inside > 0.0) {
+                    cloudOver(result, uCloudShade * 0.9 + uCloudLit * uCloudLayerLit.x * 0.25, clamp(inside / 20.0, 0.0, 0.94));
+                }
+
+            }
+
+            // Najbliżej kamery (z chmurami dalekimi): pył (zasłania
+            // wszystko za sobą), tęcza i halo, potem deszcz pod chmurami.
+            if (mode < 1.5 && ro.y < uCloudLevels.x) {
+
+                if (up) {
+
+                    if (uDust.x > 0.5) {
+                        vec4 dust = dustWall(ro, rd, cloudSky(rd));
+                        cloudOver(result, dust.rgb, dust.a);
+                    }
+
+                    vec4 optics = skyOptics(rd);
+
+                    cloudOver(result, optics.rgb, optics.a);
+
+                    if (uRainVeil.x > 0.5) {
+                        vec4 veil = rainVeil(ro, rd, cloudSky(rd));
+                        cloudOver(result, veil.rgb, veil.a);
+                    }
+
+                }
+                else if (uDust.x > 0.5 && rd.y > -0.3) {
+
+                    // Pas nieba tuż pod poziomem oczu (z wysoka widać go
+                    // między końcem dalekiego terenu a widnokręgiem): ściana
+                    // pyłu sięga do samej ziemi, więc rysuje się i tam.
+                    vec4 dust = dustWall(ro, rd, skyColor(normalize(vec3(rd.x, 0.0, rd.z))));
+                    cloudOver(result, dust.rgb, dust.a);
+
+                }
+
+            }
+
+            if (up ? ro.y < uCloudLevels.x + uCloudLevels.y : ro.y > uCloudLevels.x) {
+
+                float t;
+                vec4 c = lowClouds(ro, rd, t);
+
+                if (c.a > 0.0) {
+                    cloudOver(result, c.rgb, c.a);
+                    cloudHitT = t;
+                }
+
+            }
+
+            // Za chmurami niskimi: średnie i wysokie (nad kamerą).
+            if (mode < 1.5 && up) {
+                if (result.a < 0.99 && ro.y < uCloudLevels.z) { vec4 c = midClouds(ro, rd, cloudSky(rd)); cloudOver(result, c.rgb, c.a); }
+                if (result.a < 0.99 && ro.y < uCloudLevels.w) { vec4 c = highClouds(ro, rd, cloudSky(rd)); cloudOver(result, c.rgb, c.a); }
+            }
 
         }
 

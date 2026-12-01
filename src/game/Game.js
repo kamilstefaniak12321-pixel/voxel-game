@@ -17,6 +17,7 @@ import { Chests } from './Chests.js';
 import { CarpenterTables } from './CarpenterTables.js';
 import { SewingTables } from './SewingTables.js';
 import { World } from '../world/World.js';
+import { blockCollisionExtent } from '../world/BlockCollision.js';
 import { waitForTreeShowcase } from '../world/trees/TreeShowcase.js';
 import { Player } from '../player/Player.js';
 import { VoxelRaycast } from '../interaction/VoxelRaycast.js';
@@ -892,6 +893,10 @@ export class Game extends GameInteraction {
         this.sewingTables = new SewingTables(this, worldInfo.sewingTables);
         // Drewutnie (1.34.0) - stosy polan do suszenia.
         this.woodpiles = new Woodpiles(this, worldInfo.woodpiles);
+        this.world.getWoodpileState = (x,y,z) => this.woodpiles.get({x,y,z});
+        this.world.getCampfireState = (x,y,z) => this.campfires.get({x,y,z});
+        this.world.getCampfireView = (x,y,z) => this.campfires.renderer.views.get(`${x},${y},${z}`);
+        this.world.getChestLidAngle = (x,y,z) => this.chests.renderer.views.get(`${x},${y},${z}`)?.lid.rotation.x ?? 0;
         // Dymarki (1.51.0, docs/metal.md).
         this.bloomeries = new Bloomeries(this, worldInfo.bloomeries);
         // Ścinanie drzew (1.36.0): karby i padające drzewa (bez zapisu).
@@ -1768,31 +1773,9 @@ export class Game extends GameInteraction {
     }
 
 
-    // Czy w pobliżu punktu (± radius) jest blok z kolizją.
-
     solidNear(point, radius) {
-
-        for (const dx of [-radius, radius]) {
-
-            for (const dy of [-radius, radius]) {
-
-                for (const dz of [-radius, radius]) {
-
-                    if (this.world.isSolid(
-                        Math.floor(point.x + dx),
-                        Math.floor(point.y + dy),
-                        Math.floor(point.z + dz)
-                    )) {
-                        return true;
-                    }
-
-                }
-
-            }
-
-        }
-
-        return false;
+        return blockCollisionExtent(this.world, point.x - radius, point.y - radius, point.z - radius,
+            point.x + radius, point.y + radius, point.z + radius) !== null;
 
     }
 

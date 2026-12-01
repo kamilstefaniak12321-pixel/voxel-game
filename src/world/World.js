@@ -2,6 +2,11 @@ import { isSeasonalPlant, shownPlantId } from '../blocks/plantSeasons.js';
 import * as THREE from 'three';
 import { shapeInfo } from '../blocks/woodShapes.js';
 import { shapeBoxes, connectMask } from './ShapeBoxes.js';
+import { FULL_BLOCK } from './BlockCollision.js';
+import { objectSelectionBoxes } from '../interaction/ObjectSelection.js';
+import { woodpileBoxes } from '../game/WoodpileState.js';
+import { vineSelectionBoxes } from '../interaction/VineSelection.js';
+import { maskRevision } from '../rendering/PlantDrawData.js';
 
 import { normalizeWorldExperiments, grassDetailAtDistance } from './WorldExperiments.js';
 import { ChunkGeneration } from './ChunkGeneration.js';
@@ -85,8 +90,11 @@ import {
 import { RegionBatches } from '../rendering/RegionBatches.js';
 import { setWorldSeaLevel } from './seaLevel.js';
 
-// Pełny blok - jedno pudełko kolizji (collisionBoxes).
-const FULL_COLLISION = Object.freeze([Object.freeze([0, 0, 0, 1, 1, 1])]);
+// Pełne bryły i nieruchome warianty mebli są współdzielone przez wszystkie
+// komórki o danym ID. Stan skrzyń, stosów i połączenia płotów zależą od miejsca.
+const fixedCollisions = [];
+let collisionAtlasRevision = -1;
+const WOODPILE_ID = getBlockId('woodpile');
 // ------------------------------------------------------------
 // Świat = mapa chunków.
 //
@@ -713,21 +721,39 @@ export class World {
     // Pudełka kolizji bloku [x0, y0, z0, x1, y1, z1] (0-1 w komórce, płot
     // do 1,5) albo null - bez kolizji. Pełny blok - jedno pudełko.
 
-    collisionBoxes(x, y, z) {
-
-        const id = this.getBlockId(x, y, z);
+    collisionBoxes(x, y, z, id = this.getBlockId(x, y, z)) {
 
         // (Liście krzewów jagodowych są "stałe", ale da się przez nie przejść.)
         if (!isSolidId(id) || isPassableId(id)) return null;
+        if (collisionAtlasRevision !== maskRevision) {
+            fixedCollisions.length = 0;
+            collisionAtlasRevision = maskRevision;
+        }
+        if (fixedCollisions[id] !== undefined) return fixedCollisions[id];
+        if (id === WOODPILE_ID) {
+            const pile = this.getWoodpileState?.(x, y, z);
+            const count = pile?.coal || pile?.logs.length;
+            return count ? woodpileBoxes(pile, count) : null;
+        }
 
         const info = shapeInfo(id);
 
-        if (!info) return FULL_COLLISION;
+        if (!info) {
+            const boxes = objectSelectionBoxes(this, id, x, y, z);
+            return boxes ?? (fixedCollisions[id] = FULL_BLOCK);
+        }
 
-        const boxes = shapeBoxes(id, 'collision',
+        let boxes = shapeBoxes(id, 'collision',
             info.kind === 'fence' ? connectMask((a, b, c) => this.getBlockId(a, b, c), x, y, z) : 0);
 
-        return boxes?.length ? boxes : null;
+        if (boxes?.length && info.kind.startsWith('vine_')) {
+            const support = vineSelectionBoxes(boxes, info, getBlockDefinition(getBlockTypeById(id)));
+            if (!support) return boxes; // Ponów po załadowaniu maski tekstury.
+            boxes = support;
+        }
+        const collision = boxes?.length ? boxes : null;
+        if (info.kind !== 'fence') fixedCollisions[id] = collision;
+        return collision;
 
     }
 

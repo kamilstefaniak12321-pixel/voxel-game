@@ -67,7 +67,7 @@ export function withRegionalSprites(model, base) {
 
     if (!base) return base;
 
-    const regional = table(model, base, (variant) => ({ ...base, uv: getAtlasUV(variant.simple.texture), sprite: null }));
+    const regional = table(model, base, (variant) => ({ ...base, texture: variant.simple.texture, uv: getAtlasUV(variant.simple.texture), sprite: null }));
 
     return regional ? { ...base, regional } : base;
 
@@ -75,18 +75,4 @@ export function withRegionalSprites(model, base) {
 
 // Wygląd rośliny w siedlisku: random - los z miejsca (0..1). Zwraca dane
 // tego samego rodzaju co base (albo samo base).
-export function pickRegionalPlant(base, habitat, random) {
-
-    const set = base.regional[habitat];
-
-    if (!set) return base;
-
-    const limits = set.limits;
-
-    let index = 0;
-
-    while (index < limits.length - 1 && random >= limits[index]) index++;
-
-    return set.options[index];
-
-}
+export { pickRegionalPlant } from './PlantDrawData.js';

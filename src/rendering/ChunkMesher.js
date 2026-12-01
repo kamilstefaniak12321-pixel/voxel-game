@@ -14,7 +14,7 @@ import { WATER_FLOW_UV, WATER_FALL_MARK } from './BlockRenderData.js';
 import { getWaterCornerHeight } from '../world/WaterSurface.js';
 import { atmosphericLightToBrightness } from './LightPolicy.js';
 import { getRiverPlantFaces, plantRandom, plantTransform, riverPlantTransform } from './RiverPlantGeometry.js';
-import { pickRegionalPlant } from './PlantRegionalVariants.js';
+import { pickRegionalPlant, REGIONAL_SALT } from './PlantDrawData.js';
 import { barkTile } from './BarkSheets.js';
 import { SEASONAL, FRUIT_SEASONAL, shownPlantId, nextPlantChange } from '../blocks/plantSeasons.js';
 import { getBushyGrassFaces } from './BushyGrassGeometry.js';
@@ -25,7 +25,7 @@ import { BUSHY_GRASS_TEXTURE } from '../blocks/bushyGrass.js';
 import { getAtlasUV } from './TextureAtlas.js';
 import { getPlantMeshTemplate, lightPlantMeshTemplate } from './PlantMeshTemplate.js';
 import { createPlantDetailLookup } from './PlantDistanceModels.js';
-import { PINE_UPPER_ID, pineBarkTransitionStage, mossCarpetVariant, GRASS_ID, grassTopVariant } from './SurfaceTextureVariants.js';
+import { PINE_UPPER_ID, pineBarkTransitionStage, mossCarpetVariant, GRASS_ID, grassTopVariant, getRotationAt } from './SurfaceTextureVariants.js';
 import { createCanopySampler } from './CanopyLighting.js';
 import { shapeInfo } from '../blocks/woodShapes.js';
 import { shapeBoxes, SIDE_BITS } from '../world/ShapeBoxes.js';
@@ -63,31 +63,6 @@ import {
     BLOCK_FACES,
     blockRenderData
 } from './BlockRenderData.js';
-
-// ------------------------------------------------------------
-// Zwraca liczbę 0-3 zależną tylko od pozycji bloku.
-// Ten sam blok zawsze dostaje ten sam obrót tekstury,
-// więc po przebudowaniu chunka nic się nie "przetasowuje".
-// ------------------------------------------------------------
-
-function getRotationAt(x, y, z) {
-
-    let h =
-        Math.imul(x, 73856093) ^
-        Math.imul(y, 19349663) ^
-        Math.imul(z, 83492791);
-
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-
-    h = h ^ (h >>> 16);
-
-    return h & 3;
-
-}
-
-
-// Liczba 0..1 zależna od pozycji bloku i "soli" (rośliny: obrót,
-// przesunięcie i wysokość każdej kępki trochę inne).
 
 // ------------------------------------------------------------
 // KOPIA OKOLICY CHUNKA
@@ -859,8 +834,6 @@ let meshHabitats = null;
 // etap kwiatu widać (src/blocks/plantSeasons.js); null - bez pór roku
 // (podglądy, testy): każdy blok wygląda jak jest.
 let meshDays = null;
-
-const REGIONAL_SALT = 57;
 
 function habitatOfColumn(lx, lz) {
     return meshHabitats ? meshHabitats[lz * S + lx] : 0;

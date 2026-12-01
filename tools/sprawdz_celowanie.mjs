@@ -38,11 +38,7 @@ const THREE = await import('three');
 const R = await import('../src/blocks/BlockRegistry.js');
 const { VoxelRaycast } = await import('../src/interaction/VoxelRaycast.js');
 const { BlockHighlight } = await import('../src/interaction/BlockHighlight.js');
-const { cellBoxes, FULL_CELL, FLAT_THICKNESS } = await import('../src/interaction/BlockBounds.js');
-const { getTorchInfo } = await import('../src/blocks/torches.js');
-const { getTorchBounds } = await import('../src/rendering/TorchGeometry.js');
-const { riverPlantBounds } = await import('../src/interaction/RiverPlantBounds.js');
-const { spritePlantBounds } = await import('../src/interaction/PlantBounds.js');
+const { cellBoxes, FULL_CELL, FLAT_THICKNESS, mayOverhang } = await import('../src/interaction/BlockBounds.js');
 const { BlockPlacer } = await import('../src/interaction/BlockPlacer.js');
 
 let checks = 0;
@@ -61,17 +57,6 @@ function makeWorld(blocks = {}) {
 }
 const vec = (x, y, z) => new THREE.Vector3(x, y, z);
 
-// Kształt bloku policzony niezależnie od celownika: pudełka w komórce
-// albo (pochodnia, roślina z modelem) jedno pudełko modelu.
-function shapeOf(world, id, x, y, z) {
-    const boxes = cellBoxes(world, id, x, y, z);
-    if (boxes.length) return boxes;
-    const type = R.getBlockTypeById(id), definition = R.getBlockDefinition(type);
-    const torch = getTorchInfo(id), river = R.getRiverPlant(id);
-    const bounds = torch ? getTorchBounds(torch.attach) : river ? riverPlantBounds(river, x, y, z)
-        : definition?.plant?.sprite ? spritePlantBounds(id, x, y, z) : null;
-    return bounds ? [[...bounds.min, ...bounds.max]] : [];
-}
 // Czy prosta równoległa do osi (axis) w punkcie (u, v) przechodzi przez
 // któreś pudełko - z marginesem: punkty tuż przy krawędzi pomijamy.
 function through(boxes, axis, u, v, margin = 0.012) {
@@ -87,43 +72,48 @@ function through(boxes, axis, u, v, margin = 0.012) {
 
 const scene = { add() {} };
 const highlight = new BlockHighlight(scene);
-const kinds = { full: 0, shaped: 0, model: 0 };
-const liquid = (id) => R.isLiquidId(id);
-let rays = 0, shapedHits = 0, passes = 0;
+const kinds = { full: 0, shaped: 0, overhang: 0, water: 0 };
+let rays = 0, passes = 0;
 const GRID = [0.03, 0.11, 0.2, 0.31, 0.42, 0.5, 0.58, 0.69, 0.8, 0.89, 0.97];
 
 for (const [type, definition] of Object.entries(R.BLOCK_TYPES)) {
     const id = definition.id;
-    if (!id || liquid(id)) continue;
+    if (!id) continue;
     const world = makeWorld({ '0,1,0': id });
     const ray = new VoxelRaycast(world, 8);
-    const boxes = shapeOf(world, id, 0, 1, 0);
+    const boxes = cellBoxes(world, id, 0, 1, 0);
+    if (R.isLiquidId(id) && !R.getRiverPlant(id)) {
+        kinds.water++;
+        const from = vec(0.5, 3.5, 0.5), down = vec(0, -1, 0);
+        check(!boxes.length && ray.cast(from, down).block?.type === 'stone', type + ': promień przechodzi przez wodę');
+        const surface = ray.cast(from, down, true);
+        check(surface.block?.type === type && surface.waterCorners?.length === 4, type + ': można wybrać taflę');
+        continue;
+    }
     check(boxes.length > 0, `${type}: ma kształt dla celownika`);
-    const full = cellBoxes(world, id, 0, 1, 0) === FULL_CELL;
-    kinds[full ? 'full' : cellBoxes(world, id, 0, 1, 0).length ? 'shaped' : 'model']++;
+    const full = boxes === FULL_CELL;
+    kinds[full ? 'full' : mayOverhang(id) ? 'overhang' : 'shaped']++;
     for (const box of boxes) {
         check(box.every(Number.isFinite) && box[0] < box[3] && box[1] < box[4] && box[2] < box[5], `${type}: poprawne pudełko`);
     }
     // Pełny blok musi być naprawdę pełnym sześcianem w grze.
     if (full) {
-        check(!['flat', 'cross', 'chest', 'structure', 'shape', 'door', 'riverPlant'].includes(definition.model), `${type}: model ${definition.model} nie jest pełną komórką`);
+        check(!definition.torch && [undefined, 'leaves', 'cube'].includes(definition.model), `${type}: model ${definition.model} nie jest pełną komórką`);
     }
-    else if (cellBoxes(world, id, 0, 1, 0).length) {
-        check(boxes.every((box) => box.every((value) => value >= -1e-9 && value <= 1 + 1e-9)), `${type}: kształt mieści się w komórce`);
+    else if (!mayOverhang(id)) {
+        check(boxes.every((box) => box.slice(0, 6).every((value) => value >= -1e-9 && value <= 1 + 1e-9)), `${type}: kształt mieści się w komórce`);
     }
 
-    let hits = 0;
     for (const u of GRID) for (const v of GRID) {
         // Z góry (wzdłuż -y) i z boku (wzdłuż -z).
         for (const axis of [1, 2]) {
-            const expected = through(boxes, axis, u, v + (axis === 2 ? 0 : 0));
+            const expected = through(boxes, axis, u, v);
             if (expected === null) continue;
-            const origin = axis === 1 ? vec(u, 3.5, v) : vec(u, 1 + v, 3.5);
+            const origin = axis === 1 ? vec(u, 5.5, v) : vec(u, 1 + v, 3.5);
             const hit = ray.cast(origin, axis === 1 ? vec(0, -1, 0) : vec(0, 0, -1));
             rays++;
             const onBlock = hit.hit && hit.block.x === 0 && hit.block.y === 1 && hit.block.z === 0;
             if (expected) {
-                hits++;
                 if (!onBlock) check(false, `${type}: promień ${axis === 1 ? 'z góry' : 'z boku'} (${u}, ${v}) powinien trafić w blok, a trafił w ${hit.block?.type ?? 'nic'}`);
             }
             else {
@@ -133,22 +123,20 @@ for (const [type, definition] of Object.entries(R.BLOCK_TYPES)) {
             }
         }
     }
-    check(hits > 0, `${type}: da się w niego trafić`);
-    if (!full) shapedHits++;
-
     // Ramka = trafiony kształt.
     const extent = [0, 1, 2].map((axis) => [Math.min(...boxes.map((box) => box[axis])), Math.max(...boxes.map((box) => box[axis + 3]))]);
     const aim = boxes[0], cx = (aim[0] + aim[3]) / 2, cz = (aim[2] + aim[5]) / 2;
-    const hit = ray.cast(vec(cx, 3.5, cz), vec(0, -1, 0));
+    const hit = ray.cast(vec(cx, 5.5, cz), vec(0, -1, 0));
     check(hit.hit && hit.block.type === type && hit.point && hit.point.y >= 1 + extent[1][0] - 1e-6 && hit.point.y <= 1 + extent[1][1] + 1e-6, `${type}: punkt trafienia leży na kształcie`);
     highlight.update(hit);
+    check(highlight.geometry.drawRange.count === 24 * boxes.length, type + ': każda bryła ma własny obrys');
     for (let axis = 0; axis < 3; axis++) {
         const size = full ? 1 : extent[axis][1] - extent[axis][0], center = full ? 0.5 : (extent[axis][0] + extent[axis][1]) / 2;
         const scale = highlight.mesh.scale.getComponent(axis), position = highlight.mesh.position.getComponent(axis) - [0, 1, 0][axis];
         check(Math.abs(scale - Math.max(0.01, size)) < 1e-6 && Math.abs(position - center) < 1e-6, `${type}: ramka pokazuje trafiany kształt (oś ${axis}: ${scale.toFixed(3)} / ${size.toFixed(3)})`);
     }
 }
-check(kinds.shaped > 1500 && kinds.full > 100 && kinds.model > 100, `Rodzaje: ${JSON.stringify(kinds)}`);
+check(kinds.shaped > 1500 && kinds.full > 100 && kinds.overhang > 100 && kinds.water > 0, `Rodzaje: ${JSON.stringify(kinds)}`);
 check(passes > 50000, `Promienie obok kształtu lecą dalej (${passes})`);
 
 
@@ -206,9 +194,8 @@ for (const plant of ['short_grass', 'tall_grass', 'poppy', 'dandelion', 'fern', 
     const type = Object.keys(R.BLOCK_TYPES).find((name) => R.BLOCK_TYPES[name].plant?.sprite);
     const world = makeWorld({ '0,1,0': id(type) });
     const ray = new VoxelRaycast(world, 8);
-    const bounds = spritePlantBounds(id(type), 0, 1, 0);
-    check(ray.cast(vec((bounds.min[0] + bounds.max[0]) / 2, 1.2, 3), vec(0, 0, -1)).block?.type === type, `${type}: trafiam w środek`);
-    if (bounds.min[0] > 0.05) check(ray.cast(vec(bounds.min[0] / 2, 1.2, 3), vec(0, 0, -1)).block?.type === 'stone', `${type}: obok rośliny promień leci dalej`);
+    const boxes = cellBoxes(world, id(type), 0, 1, 0), b = boxes[0];
+    check(ray.cast(vec((b[0]+b[3])/2, 1+(b[1]+b[4])/2, 3), vec(0, 0, -1)).block?.type === type, `${type}: trafiam w model`);
 }
 // Oko w kępce trawy (gracz stoi w trawie): trawa nie zasłania celu.
 {
@@ -225,6 +212,21 @@ for (const plant of ['short_grass', 'tall_grass', 'poppy', 'dandelion', 'fern', 
     const hit = ray.cast(vec(0.5, 1.5, 3), vec(0, 0, -1));
     check(hit.block.type === 'stone' && hit.normal.z === 1 && Math.abs(hit.distance - 2) < 1e-9 && Math.abs(hit.point.z - 1) < 1e-9 && hit.bounds === null, 'Pełny blok: ściana, odległość i punkt jak dotąd');
     check(ray.cast(vec(0.5, 5.5, 30), vec(0, 0, -1)).hit === false, 'Poza zasięgiem nie ma trafienia');
+    check(new VoxelRaycast(world, 2).cast(vec(.5, 1.5, 3), vec(0, 0, -1)).block?.z === 0, 'Ściana dokładnie na granicy zasięgu');
+    check(!new VoxelRaycast(world, 1.999).cast(vec(.5, 1.5, 3), vec(0, 0, -1)).hit, 'Ściana tuż poza zasięgiem');
 }
 
-console.log(`OK: celowanie - ${checks} sprawdzeń, ${rays} promieni, bloki: ${kinds.full} pełnych, ${kinds.shaped} z własnym kształtem w komórce, ${kinds.model} z modelem`);
+// Otwory sprawdzamy także niezależnie od wyliczonych pudełek.
+for (const [type, gapX, gapY, solidX, solidY] of [
+    ['oak_carpenter_table', .5, .47, .5, .92],
+    ['oak_fence_gate', .28, .65, .28, .48],
+    ['oak_slab', .5, .75, .5, .25],
+    ['oak_bed', .5, .12, .5, .31],
+]) {
+    const world = makeWorld({ '0,1,0': id(type), '0,1,-1': STONE });
+    const ray = new VoxelRaycast(world, 6);
+    check(ray.cast(vec(gapX, 1 + gapY, 2), vec(0, 0, -1)).block?.z === -1, type + ': celowanie przez prześwit');
+    check(ray.cast(vec(solidX, 1 + solidY, 2), vec(0, 0, -1)).block?.type === type, type + ': trafienie w widoczną część');
+}
+
+console.log(`OK: celowanie - ${checks} sprawdzeń, ${rays} promieni. Bloki: ${JSON.stringify(kinds)}`);

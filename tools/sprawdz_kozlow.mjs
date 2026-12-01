@@ -50,8 +50,9 @@ check(getBlockDefinition('sawhorse_z').inventory === false && itemExists('sawhor
     check(beamZ[2] === 0 && beamZ[5] === 1 && beamZ[3] - beamZ[0] < 0.3, 'drugi kozioł: belka wzdłuż Z');
     check(boxes.slice(1).every((box) => box[4] <= beam[1] + 1e-9) && boxes.slice(1).some((box) => box[1] === 0), 'nogi pod belką, stoją na ziemi');
     check(boxes.every((box) => box.every((value, index) => index > 5 || (value >= 0 && value <= 1))), 'kształt mieści się w bloku');
-    equal(shapeBoxes(15510, 'collision').length, 1, 'kolizja: jedno pudełko');
-    check(shapeBoxes(15510, 'collision')[0][4] < 1 && shapeBoxes(15511, 'outline')[0][3] - shapeBoxes(15511, 'outline')[0][0] < 1, 'niższy i węższy niż blok');
+    equal(shapeBoxes(15510, 'collision'), boxes, 'kolizja belki i nóg kozła wzdłuż X');
+    equal(shapeBoxes(15511, 'collision'), turned, 'kolizja belki i nóg kozła wzdłuż Z');
+    check(beam[4] < 1 && beamZ[3] - beamZ[0] < 1, 'niższy i węższy niż blok');
 }
 const recipe = RECIPES.find((entry) => entry.id === 'sawhorse');
 equal([recipe.result, recipe.ingredients], [['sawhorse', 1], ['konar', 'konar', 'konar']], 'przepis: 3 konary');

@@ -1,5 +1,11 @@
 import { getBlockId } from '../blocks/BlockRegistry.js';
 
+export function getRotationAt(x, y, z) {
+    let h = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return (h ^ (h >>> 16)) & 3;
+}
+
 // These are atlas variants only. Existing block IDs, inventory items and saves
 // retain the same meaning; the mesher selects a picture when it builds a face.
 export const PINE_TRANSITION_TEXTURES = [

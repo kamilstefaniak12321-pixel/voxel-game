@@ -4,6 +4,8 @@ import {RECIPES} from '../src/crafting/recipes.js';
 import {fillGrid,craftAll,craftFromGrid,gridResult,maxCrafts,stockOf} from '../src/crafting/Crafting.js';
 import {newCampfire,addFirewood,addTinder,updateCampfire,restoreCampfire,campfireDrops,fireIntensity,fireStage,burnSecondsLeft,logSeconds,emberSeconds,FIRE_WOODS,TINDERS} from '../src/game/CampfireState.js';
 import {itemExists,CREATIVE_ITEMS,getPlacedBlock} from '../src/items/ItemRegistry.js';
+import { getBlockId } from '../src/blocks/BlockRegistry.js';
+import { objectSelectionBoxes } from '../src/interaction/ObjectSelection.js';
 let checks=0;const check=(value,message)=>{assert.ok(value,message);checks++;};
 for(const wood of Object.keys(FIRE_WOODS)) {
  const inventory=Inventory.load({},'adventure'),recipe=RECIPES.find(r=>r.id===wood+'_firewood');
@@ -21,6 +23,18 @@ check(inv.craft[2].count===1&&inv.craft[3].count===1,'manual consumption');
 inv.slots.fill({type:'stone',count:64});const before=JSON.stringify(inv.craft);check(craftAll(inv)[1]===0&&JSON.stringify(inv.craft)===before,'full bag consumes nothing');
 check(!itemExists('campfire')&&!CREATIVE_ITEMS.includes('campfire')&&!getPlacedBlock('campfire'),'structure never inventory item');
 const fire=newCampfire(-1,60,-16);
+{
+ const state = newCampfire(-1,60,-16), select = () => objectSelectionBoxes({getCampfireState: () => state}, getBlockId('campfire'), -1,60,-16);
+ addFirewood(state, 'oak');
+ const log = select();
+ check(log.length === 1 && log[0][3] === .25 && log[0][4] === .25, 'Celownik: pojedyncze polano wypełnia ćwiartkę szerokości i wysokości');
+ for (let i=1;i<6;i++) addFirewood(state, 'oak');
+ check(select().length === 6 && Math.max(...select().map(b=>b[4])) === .5, 'Celownik: dwie warstwy z przerwami między polanami');
+ state.logs = []; state.ash = true;
+ check(Math.max(...select().map(b=>b[4])) === .125, 'Celownik: po wypaleniu najwyższe są węgielki');
+ state.pot = {};
+ check(select().some(b => b[4] > .5), 'Celownik: garnek stoi na popiele');
+}
 for(let i=0;i<5;i++)check(addFirewood(fire,'oak'),'add each log');
 check(!addTinder(fire,'tall_grass'),'no tinder below six');updateCampfire(fire,10,true);check(fire.ignition===0,'cannot light incomplete');
 check(addFirewood(fire,'birch')&&!addFirewood(fire,'pine'),'six maximum; mixed wood');

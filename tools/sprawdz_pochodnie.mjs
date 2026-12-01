@@ -165,6 +165,12 @@ const old=new Chunk(0,0);old.loadBlocks(new Uint8Array(old.blocks.length));check
     const ray=new VoxelRaycast(world,8);
     check(ray.cast(new THREE.Vector3(.5,2.4,2),new THREE.Vector3(0,0,-1)).block?.type==='torch','Celownik trafia w trzonek');
     check(ray.cast(new THREE.Vector3(.1,2.4,2),new THREE.Vector3(0,0,-1)).block?.type==='stone','Celownik omija pustą część komórki pochodni');
+    const tip = () => ray.cast(new THREE.Vector3(.5,2.95,2),new THREE.Vector3(0,0,-1)).block?.type;
+    check(tip() === 'torch', 'Pełny płomień sięga do czubka pochodni');
+    world.setBlock(0,2,0,'torch_dim');
+    check(tip() === 'stone', 'Czubek przygaszonego płomienia nie zasłania kamienia');
+    world.setBlock(0,2,0,'torch_out');
+    check(ray.cast(new THREE.Vector3(.5,2.8,2),new THREE.Vector3(0,0,-1)).block?.type === 'stone', 'Ogarek nie przechwytuje celownika nad trzonkiem');
 }
 
 // RGB światła zmienia się przy barwieniu, a pełna ściana go zatrzymuje.

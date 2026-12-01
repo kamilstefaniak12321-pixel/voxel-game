@@ -36,6 +36,7 @@ import {
 import { isLiquidId, isFallingWaterId, isPassableId } from '../blocks/BlockRegistry.js';
 import { worldSeaLevel } from '../world/seaLevel.js';
 import { waterSurfaceHeight } from '../world/WaterSurface.js';
+import { blockCollisionExtent, FULL_BLOCK } from '../world/BlockCollision.js';
 
 // Maksymalna odległość pokonywana w jednym kroku kolizji.
 // Szybszy ruch jest dzielony na kilka krótszych kroków,
@@ -51,7 +52,6 @@ const COLLISION_EPSILON = 0.0001;
 // Najwyższy stopień, na który się wchodzi bez skoku (schody, półbloki).
 const STEP_HEIGHT = 0.5 + 0.01;
 
-const FULL_BLOCK = [[0, 0, 0, 1, 1, 1]];
 
 // Ile razy szybciej gracz porusza się w locie (/latanie).
 
@@ -303,107 +303,20 @@ collidesAt(pos) {
 // dla direction < 0 największe max. Bez osi - true przy pierwszej kolizji.
 
 collisionExtent(pos, axis, direction) {
-
     const half = this.width / 2;
-
-    const minX = pos.x - half, maxX = pos.x + half;
-    const minY = pos.y, maxY = pos.y + this.height;
-    const minZ = pos.z - half, maxZ = pos.z + half;
-
-    const index = axis === 'x' ? 0 : axis === 'y' ? 1 : 2;
-    let extent = null;
-
-    // Płot sięga 1,5 bloku - sprawdzamy też warstwę pod stopami.
-    for (let x = Math.floor(minX); x <= Math.floor(maxX); x++) {
-
-        for (let y = Math.floor(minY) - 1; y <= Math.floor(maxY); y++) {
-
-            for (let z = Math.floor(minZ); z <= Math.floor(maxZ); z++) {
-
-                const boxes = this.world.collisionBoxes
-                    ? this.world.collisionBoxes(x, y, z)
-                    : (this.world.isSolid(x, y, z) ? FULL_BLOCK : null);
-
-                if (!boxes) continue;
-
-                for (const box of boxes) {
-
-                    if (maxX > x + box[0] && minX < x + box[3] &&
-                        maxY > y + box[1] && minY < y + box[4] &&
-                        maxZ > z + box[2] && minZ < z + box[5]) {
-
-                        if (!axis) return true;
-
-                        const origin = index === 0 ? x : index === 1 ? y : z;
-                        const value = direction > 0 ? origin + box[index] : origin + box[index + 3];
-
-                        extent = extent === null ? value
-                            : direction > 0 ? Math.min(extent, value) : Math.max(extent, value);
-
-                    }
-
-                }
-
-            }
-
-        }
-
-    }
-
-    return extent;
-
+    const index = axis === 'x' ? 0 : axis === 'y' ? 1 : axis === 'z' ? 2 : -1;
+    return blockCollisionExtent(this.world, pos.x - half, pos.y, pos.z - half,
+        pos.x + half, pos.y + this.height, pos.z + half, index, direction);
 }
 
-intersectsBlock(x, y, z) {
-
-    const half =
-        this.width / 2;
-
-
-    const playerMinX =
-        this.pos.x - half;
-
-    const playerMaxX =
-        this.pos.x + half;
-
-
-    const playerMinY =
-        this.pos.y;
-
-    const playerMaxY =
-        this.pos.y + this.height;
-
-
-    const playerMinZ =
-        this.pos.z - half;
-
-    const playerMaxZ =
-        this.pos.z + half;
-
-
-    const blockMinX = x;
-    const blockMaxX = x + 1;
-
-    const blockMinY = y;
-    const blockMaxY = y + 1;
-
-    const blockMinZ = z;
-    const blockMaxZ = z + 1;
-
-
-    return (
-
-        playerMaxX > blockMinX &&
-        playerMinX < blockMaxX &&
-
-        playerMaxY > blockMinY &&
-        playerMinY < blockMaxY &&
-
-        playerMaxZ > blockMinZ &&
-        playerMinZ < blockMaxZ
-
-    );
-
+intersectsBlock(x, y, z, id, boxes = id === undefined || !this.world?.collisionBoxes
+        ? FULL_BLOCK : this.world.collisionBoxes(x, y, z, id)) {
+    if (!boxes) return false;
+    const half = this.width / 2;
+    const px = this.pos.x - x, py = this.pos.y - y, pz = this.pos.z - z;
+    return boxes.some(([x0, y0, z0, x1, y1, z1]) =>
+        px + half > x0 && px - half < x1 && py + this.height > y0 && py < y1 &&
+        pz + half > z0 && pz - half < z1);
 }
 
 updateMovement(dt, input) {

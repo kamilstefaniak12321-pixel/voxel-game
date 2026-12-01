@@ -16,20 +16,15 @@ import { createModelMaterial } from './ModelMaterial.js';
 import { blockAtlasTexture, getAtlasUV } from './TextureAtlas.js';
 import { atmosphericLightToBrightness } from './LightPolicy.js';
 import { warmupObject } from './ShaderWarmup.js';
-import { WOODPILE_ROW, pileSign } from '../game/WoodpileState.js';
+import { logSlot, pileSign } from '../game/WoodpileState.js';
+export { logSlot } from '../game/WoodpileState.js';
 import { wetFactor } from '../items/moisture.js';
 
 const VIEW_RANGE = 64, MAX_VISIBLE = 48;
 // Polano: 4 x 4 x 16 pikseli (pierwsze polano ogniska, wzdłuż osi Z).
 const LOG = CAMPFIRE_LOGS[0];
-const THICK = 0.25;
 // O tyle ciemniejsze jest w pełni mokre polano.
 const WET_SHADE = 0.38;
-
-// Miejsce polana numer `index` w stosie: [w poprzek, wysokość].
-export function logSlot(index) {
-    return [(index % WOODPILE_ROW - (WOODPILE_ROW - 1) / 2) * THICK, (Math.floor(index / WOODPILE_ROW) + 0.5) * THICK];
-}
 
 // Geometria całego stosu (środek podstawy bloku w zerze).
 export function pileGeometry(pile) {

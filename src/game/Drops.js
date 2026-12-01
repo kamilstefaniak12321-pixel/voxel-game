@@ -31,6 +31,7 @@
 import { CHUNK_HEIGHT, WORLD_BORDER } from '../config.js';
 import { itemExists, currentType } from '../items/ItemRegistry.js';
 import { isLiquidId } from '../blocks/BlockRegistry.js';
+import { blockCollisionExtent } from '../world/BlockCollision.js';
 import { STACK_SIZE } from './Inventory.js';
 import { sunDries, DRY_SECONDS, DRY_SKY_LIGHT } from '../items/clay.js';
 import { driesInto } from '../items/drying.js';
@@ -222,6 +223,10 @@ export class Drops {
         if (this.solid(position.x, position.y, position.z)) {
             position.x = player.pos.x;
             position.z = player.pos.z;
+            if (this.solid(position.x, position.y, position.z)) {
+                position.x -= direction.x * HALF;
+                position.z -= direction.z * HALF;
+            }
         }
         return this.spawn(type, count, position, {
             x: direction.x * THROW_SPEED + (player.vel?.x ?? 0) * 0.5,
@@ -245,7 +250,7 @@ export class Drops {
     }
 
     solid(x, y, z) {
-        return this.game.world.isSolid(Math.floor(x), Math.floor(y), Math.floor(z));
+        return blockCollisionExtent(this.game.world, x - HALF, y, z - HALF, x + HALF, y + HALF * 2, z + HALF) !== null;
     }
 
     // Fizyka jednego przedmiotu: grawitacja, kolizje osobno w każdej osi.
@@ -274,14 +279,31 @@ export class Drops {
         const step = dt / steps;
 
         for (let i = 0; i < steps; i++) {
-            const nx = drop.x + drop.vx * step;
-            if (this.solid(nx + Math.sign(drop.vx) * HALF, drop.y + 0.05, drop.z)) drop.vx = 0; else drop.x = nx;
-            const nz = drop.z + drop.vz * step;
-            if (this.solid(drop.x, drop.y + 0.05, nz + Math.sign(drop.vz) * HALF)) drop.vz = 0; else drop.z = nz;
+            // Badamy cały odcinek przebytej drogi, także przy cienkich
+            // płytach i półkach pomiędzy początkiem a końcem kroku.
+            if (drop.vx) {
+                const nx = drop.x + drop.vx * step;
+                const edge = Math.sign(drop.vx) * HALF;
+                const wall = blockCollisionExtent(world, Math.min(drop.x, nx) + edge, drop.y, drop.z - HALF,
+                    Math.max(drop.x, nx) + edge, drop.y + HALF * 2, drop.z + HALF, 0, drop.vx);
+                drop.x = wall === null ? nx : wall - edge;
+                if (wall !== null) drop.vx = 0;
+            }
+            if (drop.vz) {
+                const nz = drop.z + drop.vz * step;
+                const edge = Math.sign(drop.vz) * HALF;
+                const wall = blockCollisionExtent(world, drop.x - HALF, drop.y, Math.min(drop.z, nz) + edge,
+                    drop.x + HALF, drop.y + HALF * 2, Math.max(drop.z, nz) + edge, 2, drop.vz);
+                drop.z = wall === null ? nz : wall - edge;
+                if (wall !== null) drop.vz = 0;
+            }
             const ny = drop.y + drop.vy * step;
-            if (drop.vy <= 0 && this.solid(drop.x, ny, drop.z)) {
-                // Na ziemi: staje na wierzchu bloku i wyhamowuje.
-                drop.y = Math.floor(ny) + 1;
+            const edge = drop.vy > 0 ? HALF * 2 : 0;
+            const surface = blockCollisionExtent(world, drop.x - HALF, Math.min(ny, drop.y) + edge, drop.z - HALF,
+                drop.x + HALF, Math.max(ny, drop.y) + edge, drop.z + HALF, 1, drop.vy);
+            if (surface === null) drop.y = ny;
+            else if (drop.vy <= 0) {
+                drop.y = surface;
                 drop.vy = 0;
                 drop.vx *= 0.5; drop.vz *= 0.5;
                 if (Math.hypot(drop.vx, drop.vz) < 0.3) {
@@ -290,8 +312,10 @@ export class Drops {
                     return;
                 }
             }
-            else if (drop.vy > 0 && this.solid(drop.x, ny + HALF * 2, drop.z)) drop.vy = 0;
-            else drop.y = ny;
+            else {
+                drop.y = surface - edge;
+                drop.vy = 0;
+            }
         }
 
         // Poniżej świata nic nie ma - przedmiot wraca na dno.
@@ -340,7 +364,8 @@ export class Drops {
 
     // Czy leżący przedmiot dalej ma na czym leżeć (ktoś wykopał blok).
     supported(drop) {
-        return this.solid(drop.x, drop.y - 0.05, drop.z);
+        return blockCollisionExtent(this.game.world, drop.x - HALF, drop.y - 0.05, drop.z - HALF,
+            drop.x + HALF, drop.y, drop.z + HALF) !== null;
     }
 
     update(dt) {

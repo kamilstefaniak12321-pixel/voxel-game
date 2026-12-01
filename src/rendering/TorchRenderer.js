@@ -4,7 +4,7 @@ import { getTorchInfo } from '../blocks/torches.js';
 import { COLOR_LEVEL, lightToBrightness } from '../world/Light.js';
 import { atmosphericLightToBrightness } from './LightPolicy.js';
 import { createTorchModel, disposeTorchModel, updateTorchTime } from './TorchMaterial.js';
-import { getTorchFlamePosition } from './TorchGeometry.js';
+import { getTorchFlamePosition, DIM_FLAME } from './TorchGeometry.js';
 import { setPotatoDefine } from './BlockRenderData.js';
 import { lightingUniforms } from './LightingDiagnostics.js';
 
@@ -13,7 +13,7 @@ const PARTICLE_RANGE = 28;
 const MAX_EMITTERS = 24;
 const SYNC_SECONDS = 0.15;
 // Wielkość płomienia przygasającej pochodni i odcień trzonka ogarka (1.35.0).
-const DIM_FLAME = 0.62, OUT_SHADE = 0.42;
+const OUT_SHADE = 0.42;
 const LAYER = CHUNK_SIZE * CHUNK_SIZE;
 
 const rgb = hex => {

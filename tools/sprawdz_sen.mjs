@@ -46,6 +46,7 @@ const { WOODS } = await import('../src/blocks/woods.js');
 const W = await import('../src/blocks/woodShapes.js');
 const { BEDDINGS, MAT_FIRST_ID, beddingOf, beddingItem, matId } = await import('../src/blocks/bedding.js');
 const { shapeBoxes, BED_TOP, MAT_TOP } = await import('../src/world/ShapeBoxes.js');
+const { cellBoxes } = await import('../src/interaction/BlockBounds.js');
 const { getBlockId, getBlockTypeById, getBlockDefinition, isSolidId, isOpaqueId, getDropType, AIR_ID } = await import('../src/blocks/BlockRegistry.js');
 const { itemExists, getItemLabel } = await import('../src/items/ItemRegistry.js');
 const { CarpenterTables, BENCH_PRODUCTS } = await import('../src/game/CarpenterTables.js');
@@ -62,7 +63,6 @@ const check = (condition, message) => { assert.ok(condition, message); checks++;
 const near = (a, b, message, tolerance = 1e-6) => check(Math.abs(a - b) < tolerance, `${message} (${a} ≈ ${b})`);
 const STONE = getBlockId('stone');
 const FACINGS = ['north', 'east', 'south', 'west'];
-const volume = (boxes) => boxes.reduce((sum, b) => sum + (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]), 0);
 
 
 // --- Bloki -----------------------------------------------------------------
@@ -144,10 +144,9 @@ const volume = (boxes) => boxes.reduce((sum, b) => sum + (b[3] - b[0]) * (b[4] -
     const headboard = (facing) => frame('head', facing).reduce((a, b) => (b[4] > a[4] ? b : a));
     check(headboard('north')[5] <= .25 && headboard('south')[2] >= .75 && headboard('east')[0] >= .75 && headboard('west')[3] <= .25, 'Wezgłowie po stronie kierunku');
     const collision = shapeBoxes(W.shapeId('oak', 'bed', { part: 'foot', bedding: 'linen' }), 'collision');
-    near(volume(collision), .5, 'Kolizja łóżka: pół bloku (wchodzi się bez skoku)');
-    // Celowanie: bryła bez szpary pod stelażem (promień nie przelatuje pod łóżkiem).
-    const outline = shapeBoxes(W.shapeId('oak', 'bed', { part: 'foot' }), 'outline');
-    check(outline.some((b) => b[1] === 0 && b[0] === 0 && b[3] === 1 && b[2] === 0 && b[5] === 1) && top(outline) === top(frame('foot')), 'Obrys łóżka: pełna skrzynia i szczyt');
+    check(JSON.stringify(collision) === JSON.stringify(made('foot', 'linen')), 'Kolizja łóżka obejmuje stelaż i materac');
+    const outline = cellBoxes(null, W.shapeId('oak', 'bed', { part: 'foot' }), 0, 0, 0);
+    assert.deepEqual(outline, frame('foot'), 'Celownik zachowuje prześwity pod stelażem');
     const mat = shapeBoxes(matId('straw', 'north', 'foot'));
     near(top(mat), MAT_TOP, 'Posłanie: 2 px grubości');
     check(shapeBoxes(matId('straw', 'north', 'head')).length === 2, 'Posłanie: przy głowie zgrubienie (poduszka)');

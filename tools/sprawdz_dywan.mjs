@@ -40,7 +40,7 @@ const { getRiverPlantFaces, plantTransform } = await import('../src/rendering/Ri
 const { buildChunkGeometry } = await import('../src/rendering/ChunkMesher.js');
 const { Chunk } = await import('../src/world/Chunk.js');
 const R = await import('../src/blocks/BlockRegistry.js');
-const { riverPlantBounds } = await import('../src/interaction/RiverPlantBounds.js');
+const { plantSelectionBoxes } = await import('../src/interaction/PlantSelection.js');
 
 let checks = 0;
 const check = (condition, message) => { assert.ok(condition, message); checks++; };
@@ -81,8 +81,11 @@ for (let variant = 0; variant < 8; variant++) {
 
 const transform = plantTransform(10, 5, 7, tuft);
 check(transform.cos === 1 && transform.sin === 0 && transform.x === 0.5 && transform.z === 0.5, 'dywan bez obrotu i przesunięcia');
-const bounds = riverPlantBounds(stages[2].riverPlant, 10, 5, 7);
-check(same(bounds.min, [0, 0, 0]) && bounds.max[0] === 1 && bounds.max[2] === 1 && bounds.max[1] < 0.25, 'celownik: cała komórka, nisko');
+const isolated = plantSelectionBoxes(null, stages[2].id, 10, 5, 7);
+check(isolated.length > 1 && isolated.every(box => box[4] < 0.25), 'celownik: osobne niskie części dywanu');
+const ledge = { getBlockId: (x,y,z) => x === 10 && y === 4 && z === 7 ? R.getBlockId('stone') : 0 };
+const hanging = plantSelectionBoxes(ledge, stages[2].id, 10, 5, 7);
+check(hanging.some(box => box[1] < -1/16) && isolated.every(box => box[1] >= -1/16), 'celownik schodzi za wiszącym pędem tylko przy krawędzi');
 
 
 // Prawdziwy ChunkMesher: sąsiad w tym samym chunku i za granicą chunka.

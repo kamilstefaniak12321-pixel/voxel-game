@@ -22,7 +22,32 @@ import { KILN_SECONDS } from '../items/metal.js';
 
 export const WOODPILE = 'woodpile';
 export const WOODPILE_ROW = 4;
+// Polana mają kwadratowy przekrój; cztery stykają się w jednym rzędzie.
+export function logSlot(index) {
+    return [(index % WOODPILE_ROW + .5) / WOODPILE_ROW - .5,
+        (Math.floor(index / WOODPILE_ROW) + .5) / WOODPILE_ROW];
+}
 export const WOODPILE_CAPACITY = 16;
+
+// Pełne warstwy stykają się bez przerw. Tylko ostatni rząd może być krótszy.
+const pileShapes = [];
+export function woodpileBoxes(pile, count) {
+    const alongX = pile?.axis === 'x';
+    const key = count * 2 + Number(alongX);
+    if (pileShapes[key]) return pileShapes[key];
+    const boxes = [];
+    const complete = count - count % WOODPILE_ROW;
+    if (complete) boxes.push([0, 0, 0, 1, complete / (WOODPILE_ROW * WOODPILE_ROW), 1]);
+    if (count > complete) {
+        const [start, height] = logSlot(complete);
+        const [end] = logSlot(count - 1);
+        const half = .5 / WOODPILE_ROW;
+        const left = .5 + start - half, right = .5 + end + half;
+        boxes.push(alongX ? [0, height - half, 1 - right, 1, height + half, 1 - left]
+            : [left, height - half, 0, right, height + half, 1]);
+    }
+    return pileShapes[key] = boxes;
+}
 
 const clamp01 = (value) => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
 const wetField = (wet) => (wet > 0 ? { wet } : {});

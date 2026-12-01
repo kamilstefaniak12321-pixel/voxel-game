@@ -854,6 +854,7 @@ export class World {
             return false;
         }
 
+        this.regionBatches?.blockEdited(x, z);
 
         // Chunk zmieniony przez gracza trafi do zapisu.
 

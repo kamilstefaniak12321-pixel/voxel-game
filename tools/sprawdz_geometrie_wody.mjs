@@ -111,7 +111,7 @@ function verifyTop(f, quad, x, y, z) {
         check(f.world.reads <= 18, 'Surface query has at most 18 block reads');
     }
     for (const vertex of quad.vertices) {
-        near(Math.hypot(...vertex.normal), 1, 'Unit surface normal');
+        near(Math.hypot(...vertex.normal), 1, 'Unit surface normal within SNORM8 precision', Math.sqrt(3) * .5 / 127);
         check(vertex.normal[1] > 0 && vertex.normal.every(Number.isFinite), 'Surface normal points upward');
     }
     for (let i = 0; i < 6; i += 3) {
@@ -204,8 +204,8 @@ let flowTop = topAt(mesh(flow), 4, 5, 4);
 check(flowTop.vertices[0].uv[0] > .5 && Math.abs(flowTop.vertices[0].uv[1] - .5) < 1e-6, 'Dynamic current points down the +X slope');
 const slope = WATER_SURFACE - getWaterBaseHeight(waterIdForLevel(3));
 for (const vertex of flowTop.vertices) {
-    near(vertex.normal[0], slope / Math.hypot(slope, 1), 'Planar slope has its geometric X normal');
-    near(vertex.normal[1], 1 / Math.hypot(slope, 1), 'Planar slope has its geometric Y normal');
+    near(vertex.normal[0], slope / Math.hypot(slope, 1), 'Planar slope has its geometric X normal', .5 / 127);
+    near(vertex.normal[1], 1 / Math.hypot(slope, 1), 'Planar slope has its geometric Y normal', .5 / 127);
     near(vertex.normal[2], 0, 'Planar slope has no false Z normal');
 }
 const originalTopology = flowTop.indices;

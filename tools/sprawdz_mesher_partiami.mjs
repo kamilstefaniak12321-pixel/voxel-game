@@ -88,6 +88,10 @@ for (const bushyGrass of [false, true]) {
     const plants = buildChunkGeometry(a.chunk, a.world, { terrain: false, plants: true });
     check(terrain.groups.every(group => group.count > 0 && group.materialIndex !== 1), 'Terrain has no plant/empty draws');
     check(plants.groups.every(group => group.count > 0 && group.materialIndex === 1), 'Plants have only a real plant draw');
+    for (const { attributes: { normal } } of [combined, terrain, plants]) {
+        check(normal.array instanceof Int8Array && normal.normalized && normal.array.byteLength === normal.count * 3,
+            'Chunk mesh stores three signed normalized bytes per normal');
+    }
     for (const group of combined.groups) for (const name of Object.keys(combined.attributes)) {
         equal(materialData(group.materialIndex === 1 ? plants : terrain, group.materialIndex, name),
             materialData(combined, group.materialIndex, name), `Split material ${group.materialIndex} ${name}, grass=${bushyGrass}`);
@@ -198,6 +202,11 @@ for (const [before, after, kind] of [[0, 94, 'place'], [97, 95, 'harvest']]) {
     equal(ranges?.length, 1, `${kind}: pending geometry retains its final-pose binding`);
     animations.bindGeometry(finished, ranges);
     delete finished.userData.plantAnimationRanges;
+    const { normal } = finished.attributes;
+    for (let i = 0; i < normal.count; i++) {
+        const length = Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i));
+        assert.ok(Math.abs(length - 1) <= Math.sqrt(3) * .5 / 127, `${kind}: pose keeps a unit-length normal`);
+    }
     sameGeometry(finished, visible, `${kind}: pending output equals the correct finished pose`);
     finished.dispose(); visible.dispose(); animations.dispose();
 }

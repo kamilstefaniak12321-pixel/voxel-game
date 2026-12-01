@@ -2650,7 +2650,7 @@ function* buildChunkGeometrySteps(chunk, world, { terrain, plants: includePlants
     try {
         const attributes = [
             ['position', positionBuffer, 3, false],
-            ['normal', normalBuffer, 3, false],
+            ['normal', normalBuffer, 3, true],
             ['uv', uvBuffer, 2, false],
             ['color', colorBuffer, 4, true],
             ['atmosphereLight', atmosphereLightBuffer, 4, true],
@@ -2661,9 +2661,17 @@ function* buildChunkGeometrySteps(chunk, world, { terrain, plants: includePlants
             ['plantMotion', plantMotionBuffer, 2, true]
         ];
         for (const [name, source, itemSize, normalized] of attributes) {
-            const target = new source.constructor(vertexCount * itemSize);
+            // Keep the original normals in scratch for canopy sampling. WebGL
+            // decodes signed normalized bytes for the terrain and shadow shaders.
+            const packedNormal = name === 'normal';
+            const target = packedNormal ? new Int8Array(vertexCount * itemSize) : new source.constructor(vertexCount * itemSize);
             for (let offset = 0; offset < target.length; offset += 32768) {
-                target.set(source.subarray(offset, Math.min(offset + 32768, target.length)), offset);
+                const end = Math.min(offset + 32768, target.length);
+                if (packedNormal) {
+                    for (let i = offset; i < end; i++) target[i] = Math.round(source[i] * 127);
+                } else {
+                    target.set(source.subarray(offset, end), offset);
+                }
                 yield;
             }
             geometry.setAttribute(name, new THREE.BufferAttribute(target, itemSize, normalized));

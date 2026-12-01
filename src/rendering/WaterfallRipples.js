@@ -154,7 +154,9 @@ export class WaterfallRipples {
         this.material = createMaterial(this.texture);
         this.geometry = new THREE.BufferGeometry();
         const vertices = RIPPLE_MAX_TILES * 4;
-        for (const [name, size] of [['position', 3], ['normal', 3], ['rippleParams', 4],
+        // Match the receiving water surface's normal for lighting and shadows.
+        this.geometry.setAttribute('normal', new THREE.Int8BufferAttribute(vertices * 3, 3, true).setUsage(THREE.DynamicDrawUsage));
+        for (const [name, size] of [['position', 3], ['rippleParams', 4],
             ['rippleMeta', 3], ['rippleLight', 4], ['rippleLife', 2]]) {
             this.geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(vertices * size), size)
                 .setUsage(THREE.DynamicDrawUsage));

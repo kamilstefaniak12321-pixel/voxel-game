@@ -454,6 +454,63 @@ const random = () => { state = (Math.imul(state, 1664525) + 1013904223) | 0; ret
 }
 
 
+// Odtwarzamy tekstury odbiorcy z danych, które dostał renderer.
+{
+    const weather = new Weather(42);
+    const { map } = weather, N = WEATHER_MAP_SIZE, T = WEATHER_MAP_TEXEL;
+    const textures = [map.texture, map.rainTexture, map.snowTexture];
+    const gpu = new Map(), strips = [];
+    function bind(texture) {
+        if (gpu.has(texture)) return;
+        check(texture.version > 0, 'Tekstura ma dane do pierwszego przesłania i odtworzenia kontekstu');
+        gpu.set(texture, texture.image.data.slice());
+        texture.onUpdate(texture);
+    }
+    const renderer = { copyTextureToTexture(pos, strip, texture) {
+        bind(texture);
+        const { width, height, data } = strip.image;
+        check(pos.x === 0 && width === N && data.length === N * height * 4, 'Pas zawiera całe wiersze RGBA');
+        gpu.get(texture).set(data, pos.y * N * 4);
+        strips.push([textures.indexOf(texture), pos.y, height]);
+    } };
+    function draw() {
+        strips.length = 0;
+        map.uploadRows(renderer);
+        for (const texture of textures) {
+            bind(texture);
+            equal(gpu.get(texture), texture.image.data, 'Stan na karcie zgadza się bajt w bajt z mapą w pamięci gry');
+        }
+    }
+
+    const z = (N / 2 - 2) * T; // Obieg zacznie się dwa wiersze przed zawinięciem.
+    map.update(0, z, 2);
+    map.update(0, z, 2.2); // Jeszcze bez tekstur GPU.
+    draw();
+    equal(strips, [], 'Pierwsze przesłanie obejmuje pełną aktualną mapę');
+    map.update(0, z, 2.2);
+    draw();
+    check(strips.length > 0 && strips.every(([, y, h]) => y === N - 1 && h === 1), 'Postój wysyła tylko zmieniony wiersz');
+    for (let k = 0; k < 4; k++) map.update(0, z, 2.2);
+    draw();
+    check(strips.some(([, y, h]) => y === 0 && h === 4), 'Kilka aktualizacji bez renderowania łączy kolejne wiersze za zawinięciem');
+    draw();
+    equal(strips, [], 'Druga klatka bez zmian nie wysyła wierszy');
+
+    map.update(5 * T, z - T, 2.3);
+    draw();
+    map.update(-10 * N * T, 11 * N * T, 4);
+    draw();
+    map.fillFresh(0);
+    draw();
+    weather.addPrecipitation(0, 0, 1, 0.02);
+    draw();
+    equal(strips, [[2, 0, 3], [2, N - 2, 2]], 'Opad z komendy obejmuje tylko pięć zawiniętych wierszy śniegu');
+    map.update(100, 100, 1.5, true);
+    gpu.clear(); // Nowy kontekst musi dostać pełną zawartość niezależnie od oczekujących pasów.
+    draw();
+    weather.dispose();
+}
+
 // --- 7. Pogoda w grze: światło, cienie, wiatr -------------------------------------
 
 {

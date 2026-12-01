@@ -1835,6 +1835,7 @@ export class Game extends GameInteraction {
         renderer.autoClear = false;
 
         renderer.info.reset();
+        this.weather?.map?.uploadRows(renderer);
 
 
         // Mapa cieni słońca (gdy trzeba) i cień gracza - przed światem.

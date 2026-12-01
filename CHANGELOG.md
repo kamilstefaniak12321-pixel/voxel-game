@@ -11,6 +11,20 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.54.1 - Mniej danych przy rysowaniu świata
+
+PR #211. Zmiany względem 1.54.0.
+
+- Mapy chmur, opadu i pokrywy śnieżnej przesyłają do karty graficznej
+  zmienione wiersze. Po ruchu lub zmianie pogody uzupełniają też nowe
+  fragmenty mapy.
+- Teren, rośliny i efekty na powierzchni wody zapisują kierunek
+  oświetlanej powierzchni w trzech bajtach na wierzchołek. Pozwala to
+  zachować skosy wody i liści przy mniejszych siatkach.
+- Podczas budowania zmienione chunki widać od razu. Sąsiednie fragmenty
+  regionu mogą dalej korzystać z gotowej siatki. Po odejściu od miejsca
+  budowy gra może połączyć wiele zmian w jedno scalenie.
+
 ## 1.54.0 - Drewniane okno skrzyni
 
 PR #210. Zmiany względem 1.53.0.

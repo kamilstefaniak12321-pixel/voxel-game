@@ -459,14 +459,15 @@ const random = () => { state = (Math.imul(state, 1664525) + 1013904223) | 0; ret
     const weather = new Weather(42);
     const { map } = weather, N = WEATHER_MAP_SIZE, T = WEATHER_MAP_TEXEL;
     const textures = [map.texture, map.rainTexture, map.snowTexture];
-    const gpu = new Map(), strips = [];
+    const gpu = new Map(), versions = new Map(), strips = [];
     function bind(texture) {
-        if (gpu.has(texture)) return;
+        if (gpu.has(texture) && versions.get(texture) === texture.version) return;
         check(texture.version > 0, 'Tekstura ma dane do pierwszego przesłania i odtworzenia kontekstu');
         gpu.set(texture, texture.image.data.slice());
+        versions.set(texture, texture.version);
         texture.onUpdate(texture);
     }
-    const renderer = { copyTextureToTexture(pos, strip, texture) {
+    const renderer = { domElement: new EventTarget(), copyTextureToTexture(pos, strip, texture) {
         bind(texture);
         const { width, height, data } = strip.image;
         check(pos.x === 0 && width === N && data.length === N * height * 4, 'Pas zawiera całe wiersze RGBA');
@@ -506,8 +507,12 @@ const random = () => { state = (Math.imul(state, 1664525) + 1013904223) | 0; ret
     draw();
     equal(strips, [[2, 0, 3], [2, N - 2, 2]], 'Opad z komendy obejmuje tylko pięć zawiniętych wierszy śniegu');
     map.update(100, 100, 1.5, true);
-    gpu.clear(); // Nowy kontekst musi dostać pełną zawartość niezależnie od oczekujących pasów.
     draw();
+    map.update(100, 100, 2.5);
+    gpu.clear(); // Nowy kontekst musi dostać pełną zawartość niezależnie od oczekujących pasów.
+    renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+    draw();
+    equal(strips, [], 'Odtworzenie całej tekstury obejmuje też wiersze czekające przed utratą kontekstu');
     weather.dispose();
 }
 

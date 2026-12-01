@@ -124,9 +124,16 @@ class WeatherTexture extends THREE.DataTexture {
         this.dirtyRows = new Uint8Array(size);
         this.firstRow = size;
         this.endRow = 0;
-        this.uploaded = false;
         this.onUpdate = () => { this.uploaded = true; };
-        this.needsUpdate = true; // Three odczyta pełną tablicę także po odtworzeniu kontekstu.
+        this.requestFullUpload();
+    }
+
+    requestFullUpload() {
+        this.uploaded = false;
+        this.dirtyRows.fill(0, this.firstRow, this.endRow);
+        this.firstRow = this.dirtyRows.length;
+        this.endRow = 0;
+        this.needsUpdate = true;
     }
 
     changedRow(row) {
@@ -145,6 +152,12 @@ class WeatherTexture extends THREE.DataTexture {
             if (!this.dirtyRows[row]) { row++; continue; }
             const start = row;
             while (row < this.endRow && this.dirtyRows[row]) row++;
+            if (row - start === this.image.height) {
+                // Pełna mapa czeka na zwykłe przesłanie Three. Także po utracie
+                // kontekstu jej inicjalizacja i aktualizacja są jednym zapisem.
+                this.requestFullUpload();
+                return;
+            }
             strip.image.width = width;
             strip.image.height = row - start;
             strip.image.data = data.subarray(start * stride, row * stride);
@@ -188,6 +201,11 @@ export class WeatherMap {
         // (pora roku i klimat) - obie na poziomie morza - A szron.
         this.snowTexture = new WeatherTexture(N);
         this.snow = this.snowTexture.image.data;
+        this.onContextRestored = () => {
+            this.texture.requestFullUpload();
+            this.rainTexture.requestFullUpload();
+            this.snowTexture.requestFullUpload();
+        };
 
         this.fresh = new Float32Array(N * N);
         this.temp = new Float32Array(N * N);
@@ -472,6 +490,12 @@ export class WeatherMap {
     }
 
     uploadRows(renderer) {
+        if (this.canvas !== renderer.domElement) {
+            this.canvas?.removeEventListener('webglcontextrestored', this.onContextRestored);
+            this.canvas = renderer.domElement;
+            this.canvas?.addEventListener('webglcontextrestored', this.onContextRestored);
+            this.onContextRestored();
+        }
         this.texture.uploadRows(renderer, this.strip, this.stripPosition);
         this.rainTexture.uploadRows(renderer, this.strip, this.stripPosition);
         this.snowTexture.uploadRows(renderer, this.strip, this.stripPosition);
@@ -522,6 +546,7 @@ export class WeatherMap {
 
     dispose() {
 
+        this.canvas?.removeEventListener('webglcontextrestored', this.onContextRestored);
         this.texture.dispose();
         this.rainTexture.dispose();
         this.snowTexture.dispose();

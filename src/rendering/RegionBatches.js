@@ -14,9 +14,9 @@
 //     doczytany sąsiad), rysuje się SAM, od razu, dokładnie jak dawniej;
 //     z klejonej geometrii znika w tej samej klatce (zmiana zakresów
 //     rysowania - bez wysyłania danych na kartę),
-//   - gdy region jest spokojny przez FOLD_DELAY, jego chunki są sklejane
-//     od nowa - najwyżej FOLDS_PER_FRAME regionów na klatkę, najbliższe
-//     najpierw.
+//   - w okolicy budowania zostawiamy aktualne części regionu na karcie;
+//     po odejściu wiele zmian wystarcza skleić raz. Kolejka obsługuje
+//     najwyżej FOLDS_PER_FRAME regionów na klatkę, najbliższe najpierw.
 // Przy szybkim locie regiony ciągle się zmieniają, więc gra rysuje jak
 // dawniej; gdy gracz stoi albo idzie, okolica skleja się w kilka sekund.
 //
@@ -94,7 +94,7 @@ export class RegionBatches {
         region = this.regions.get(key);
 
         if (!region) {
-            region = { key, rx, rz, chunks: new Set(), mesh: null, members: new Map(), dirty: false, dirtyAt: 0 };
+            region = { key, rx, rz, chunks: new Set(), mesh: null, members: new Map(), dirty: false, dirtyAt: 0, edited: false };
             this.regions.set(key, region);
         }
 
@@ -103,6 +103,20 @@ export class RegionBatches {
 
         return region;
 
+    }
+
+    // Edycja na skraju regionu może zmienić ściany i cieniowanie po obu
+    // stronach. Nowy region nadal składa się normalnie po wczytaniu.
+    blockEdited(x, z) {
+        if (!this.enabled) return;
+        const side = CHUNK_SIZE * REGION_SIZE;
+        const lastX = Math.floor((x + 1) / side), lastZ = Math.floor((z + 1) / side);
+        for (let rz = Math.floor((z - 1) / side); rz <= lastZ; rz++) {
+            for (let rx = Math.floor((x - 1) / side); rx <= lastX; rx++) {
+                const region = this.regions.get(regionKey(rx, rz));
+                if (region?.mesh) region.edited = true;
+            }
+        }
     }
 
     // Chunk dostał nową geometrię terenu, zmienił ją albo stracił mesh.
@@ -127,6 +141,15 @@ export class RegionBatches {
         if (!chunk.mesh) {
             region.chunks.delete(chunk);
             this.byChunk.delete(chunk);
+            // Stary układ grup może jeszcze służyć sąsiadom po wyładowaniu
+            // chunka. Zachowujemy przerwę w indeksach, zwalniamy referencję.
+            for (const entry of region.layout ?? []) {
+                if (entry.chunk === chunk) entry.chunk = null;
+            }
+        }
+        if (region.edited && region.mesh && region.members.size < 2) {
+            for (const member of region.members.keys()) member.mesh.visible = true;
+            this.releaseMesh(region);
         }
 
         region.dirty = true;
@@ -200,6 +223,13 @@ export class RegionBatches {
 
             for (const region of this.regions.values()) {
 
+                if (region.edited) {
+                    // Region oraz pas jednego chunka obejmują także budowę
+                    // zza jego granicy. Po odejściu wraca do zwykłej kolejki.
+                    const x = centerCx - region.rx * REGION_SIZE, z = centerCz - region.rz * REGION_SIZE;
+                    if (x >= -1 && x <= REGION_SIZE && z >= -1 && z <= REGION_SIZE) continue;
+                    region.edited = false;
+                }
                 if (!region.dirty || this.clock - region.dirtyAt < FOLD_DELAY) continue;
 
                 const dx = (region.rx + 0.5) * REGION_SIZE - centerCx - 0.5, dz = (region.rz + 0.5) * REGION_SIZE - centerCz - 0.5;
@@ -404,6 +434,7 @@ export class RegionBatches {
         this.enabled = enabled;
 
         for (const region of this.regions.values()) {
+            region.edited = false;
             if (!enabled) {
                 this.releaseMesh(region);
                 for (const chunk of region.chunks) if (chunk.mesh) chunk.mesh.visible = true;
@@ -416,16 +447,19 @@ export class RegionBatches {
 
     getStats() {
 
-        let merged = 0, members = 0, solo = 0, waiting = 0;
+        let merged = 0, members = 0, solo = 0, waiting = 0, deferred = 0;
 
         for (const region of this.regions.values()) {
             if (region.mesh) merged++;
             members += region.members.size;
             for (const chunk of region.chunks) if (chunk.mesh && !region.members.has(chunk)) solo++;
-            if (region.dirty) waiting++;
+            if (region.dirty) {
+                if (region.edited) deferred++;
+                else waiting++;
+            }
         }
 
-        return { enabled: this.enabled, regions: this.regions.size, merged, members, solo, waiting, ...this.stats };
+        return { enabled: this.enabled, regions: this.regions.size, merged, members, solo, waiting, deferred, ...this.stats };
 
     }
 

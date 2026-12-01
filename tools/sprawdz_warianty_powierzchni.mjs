@@ -43,9 +43,9 @@ function fixture(cx = 0, cz = 0) {
     return { chunk, world };
 }
 function faceUV(geometry, center, normal) {
-    const p = geometry.attributes.position.array, n = geometry.attributes.normal.array;
+    const p = geometry.attributes.position.array, n = geometry.attributes.normal;
     for (let i = 0; i < geometry.attributes.position.count; i += 4) {
-        if (!normal.every((v, k) => n[i * 3 + k] === v)) continue;
+        if (!normal.every((v, k) => n.getComponent(i, k) === v)) continue;
         if (!center.every((v, k) => Math.abs(v - (p[i * 3 + k] + p[(i + 1) * 3 + k]
             + p[(i + 2) * 3 + k] + p[(i + 3) * 3 + k]) / 4) < 1e-5)) continue;
         return Array.from(geometry.attributes.uv.array.slice(i * 2, (i + 4) * 2));

@@ -235,9 +235,7 @@ export class PlantAnimations {
                 a.position.array[p] = event.lx + transform.x + cos * v[0] - sin * v[2];
                 a.position.array[p + 1] = event.y + v[1];
                 a.position.array[p + 2] = event.lz + transform.z + sin * v[0] + cos * v[2];
-                a.normal.array[p] = cos * v[3] - sin * v[5];
-                a.normal.array[p + 1] = v[4];
-                a.normal.array[p + 2] = sin * v[3] + cos * v[5];
+                a.normal.setXYZ(vertexIndex, cos * v[3] - sin * v[5], v[4], sin * v[3] + cos * v[5]);
                 a.plantMotion.array[vertexIndex * 2] = v[6];
                 if (family.shadeHeight) {
                     // Match the static young model's shade at the endpoints.

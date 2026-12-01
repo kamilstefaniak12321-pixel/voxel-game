@@ -110,10 +110,68 @@ function bilinear(data, N, fx, fz, channel) {
 }
 
 
-// Mapa pogody w teksturze. Punkt świata (ix, iz) leży zawsze w tym samym
-// miejscu tekstury (zawinięcie), więc gdy gracz idzie, dolicza się tylko
-// nowy pasek z przodu - reszta zostaje.
+// Każda mapa zbiera swoje zmienione wiersze między dwiema klatkami.
+class WeatherTexture extends THREE.DataTexture {
 
+    constructor(size) {
+        super(new Uint8Array(size * size * 4), size, size, THREE.RGBAFormat);
+        this.wrapS = this.wrapT = THREE.RepeatWrapping;
+        this.magFilter = this.minFilter = THREE.LinearFilter;
+        this.generateMipmaps = false;
+
+        // Widok na te same cztery bajty pozwala porównać cały teksel po zaokrągleniu.
+        this.texels = new Uint32Array(this.image.data.buffer);
+        this.dirtyRows = new Uint8Array(size);
+        this.firstRow = size;
+        this.endRow = 0;
+        this.onUpdate = () => { this.uploaded = true; };
+        this.requestFullUpload();
+    }
+
+    requestFullUpload() {
+        this.uploaded = false;
+        this.dirtyRows.fill(0, this.firstRow, this.endRow);
+        this.firstRow = this.dirtyRows.length;
+        this.endRow = 0;
+        this.needsUpdate = true;
+    }
+
+    changedRow(row) {
+        if (!this.uploaded) return;
+        this.dirtyRows[row] = 1;
+        this.firstRow = Math.min(row, this.firstRow);
+        this.endRow = Math.max(row + 1, this.endRow);
+    }
+
+    uploadRows(renderer, strip, position) {
+        if (this.firstRow >= this.endRow) return;
+        const { width, data } = this.image;
+        const stride = width * 4;
+        let row = this.firstRow;
+        while (row < this.endRow) {
+            if (!this.dirtyRows[row]) { row++; continue; }
+            const start = row;
+            while (row < this.endRow && this.dirtyRows[row]) row++;
+            if (row - start === this.image.height) {
+                // Pełna mapa czeka na zwykłe przesłanie Three. Także po utracie
+                // kontekstu jej inicjalizacja i aktualizacja są jednym zapisem.
+                this.requestFullUpload();
+                return;
+            }
+            strip.image.width = width;
+            strip.image.height = row - start;
+            strip.image.data = data.subarray(start * stride, row * stride);
+            renderer.copyTextureToTexture(position.set(0, start), strip, this);
+        }
+        this.dirtyRows.fill(0, this.firstRow, this.endRow);
+        this.firstRow = this.dirtyRows.length;
+        this.endRow = 0;
+    }
+
+}
+
+// Punkt świata (ix, iz) leży zawsze w tym samym miejscu tekstury
+// (zawinięcie), więc gdy gracz idzie, dolicza się tylko nowy pasek.
 export class WeatherMap {
 
     constructor(field) {
@@ -121,23 +179,19 @@ export class WeatherMap {
         const N = WEATHER_MAP_SIZE;
 
         this.field = field;
-        this.data = new Uint8Array(N * N * 4);
-
-        this.texture = new THREE.DataTexture(this.data, N, N, THREE.RGBAFormat);
-        this.texture.wrapS = this.texture.wrapT = THREE.RepeatWrapping;
-        this.texture.magFilter = this.texture.minFilter = THREE.LinearFilter;
-        this.texture.generateMipmaps = false;
+        this.texture = new WeatherTexture(N);
+        this.data = this.texture.image.data;
+        // Źródło copyTextureToTexture jest widokiem na tablicę mapy, bez osobnego bufora GPU.
+        this.strip = new THREE.DataTexture();
+        this.stripPosition = new THREE.Vector2();
 
         // Druga tekstura (od 1.12.0): R opad, G burza, B mokra ziemia,
         // A pył w powietrzu (od 1.15.0; na mokrej ziemi go nie ma).
         // Mokra ziemia pamięta deszcz: moknie w kilkadziesiąt
         // sekund, schnie kilka minut - dlatego trzyma własny stan (wet)
         // i czas ostatniego liczenia każdego punktu (wetTime).
-        this.rain = new Uint8Array(N * N * 4);
-        this.rainTexture = new THREE.DataTexture(this.rain, N, N, THREE.RGBAFormat);
-        this.rainTexture.wrapS = this.rainTexture.wrapT = THREE.RepeatWrapping;
-        this.rainTexture.magFilter = this.rainTexture.minFilter = THREE.LinearFilter;
-        this.rainTexture.generateMipmaps = false;
+        this.rainTexture = new WeatherTexture(N);
+        this.rain = this.rainTexture.image.data;
 
         this.wet = new Float32Array(N * N);
         this.wetTime = new Float64Array(N * N).fill(-1);
@@ -145,11 +199,13 @@ export class WeatherMap {
         // Trzecia tekstura (od 1.14.0): R świeży opad (pamięta go jak
         // mokra ziemia deszcz), G temperatura teraz, B temperatura powolna
         // (pora roku i klimat) - obie na poziomie morza - A szron.
-        this.snow = new Uint8Array(N * N * 4);
-        this.snowTexture = new THREE.DataTexture(this.snow, N, N, THREE.RGBAFormat);
-        this.snowTexture.wrapS = this.snowTexture.wrapT = THREE.RepeatWrapping;
-        this.snowTexture.magFilter = this.snowTexture.minFilter = THREE.LinearFilter;
-        this.snowTexture.generateMipmaps = false;
+        this.snowTexture = new WeatherTexture(N);
+        this.snow = this.snowTexture.image.data;
+        this.onContextRestored = () => {
+            this.texture.requestFullUpload();
+            this.rainTexture.requestFullUpload();
+            this.snowTexture.requestFullUpload();
+        };
 
         this.fresh = new Float32Array(N * N);
         this.temp = new Float32Array(N * N);
@@ -202,13 +258,19 @@ export class WeatherMap {
         const N = WEATHER_MAP_SIZE;
         const sample = this.sample;
         const z = (iz + 0.5) * WEATHER_MAP_TEXEL;
-        const row = mod(iz, N) * N;
+        const textureRow = mod(iz, N);
+        const row = textureRow * N;
+        let cloudsChanged = false, rainChanged = false, snowChanged = false;
 
         for (let ix = x0; ix < x1; ix++) {
 
             this.field.sample((ix + 0.5) * WEATHER_MAP_TEXEL, z, t, sample, this.systems);
 
-            const k = (row + mod(ix, N)) * 4;
+            const cell = row + mod(ix, N);
+            const k = cell * 4;
+            const oldClouds = this.texture.texels[cell];
+            const oldRain = this.rainTexture.texels[cell];
+            const oldSnow = this.snowTexture.texels[cell];
 
             this.data[k] = Math.round(sample.low * 255);
             this.data[k + 1] = Math.round(sample.thick * 255);
@@ -219,7 +281,6 @@ export class WeatherMap {
                 this.sweepThick = sample.thick;
             }
 
-            const cell = k >> 2;
             // (Mokro robi się od deszczu, nie od śniegu.)
             const target = Math.min(1, sample.rain * 3) * (1 - snowShare(sample.temp));
             const elapsed = t - this.wetTime[cell];
@@ -277,6 +338,10 @@ export class WeatherMap {
             this.snow[k + 2] = tempByte(sample.tempSlow);
             this.snow[k + 3] = Math.round(sample.frost * 255);
 
+            cloudsChanged ||= oldClouds !== this.texture.texels[cell];
+            rainChanged ||= oldRain !== this.rainTexture.texels[cell];
+            snowChanged ||= oldSnow !== this.snowTexture.texels[cell];
+
             if (sample.temp < this.sweepTemp) this.sweepTemp = sample.temp;
             if (sample.tempSlow < this.sweepSlow) this.sweepSlow = sample.tempSlow;
             if (sample.frost > this.sweepFrost) this.sweepFrost = sample.frost;
@@ -301,6 +366,9 @@ export class WeatherMap {
 
         }
 
+        if (cloudsChanged) this.texture.changedRow(textureRow);
+        if (rainChanged) this.rainTexture.changedRow(textureRow);
+        if (snowChanged) this.snowTexture.changedRow(textureRow);
     }
 
 
@@ -418,10 +486,19 @@ export class WeatherMap {
 
         this.originX = originX;
         this.originZ = originZ;
-        this.texture.needsUpdate = true;
-        this.rainTexture.needsUpdate = true;
-        this.snowTexture.needsUpdate = true;
 
+    }
+
+    uploadRows(renderer) {
+        if (this.canvas !== renderer.domElement) {
+            this.canvas?.removeEventListener('webglcontextrestored', this.onContextRestored);
+            this.canvas = renderer.domElement;
+            this.canvas?.addEventListener('webglcontextrestored', this.onContextRestored);
+            this.onContextRestored();
+        }
+        this.texture.uploadRows(renderer, this.strip, this.stripPosition);
+        this.rainTexture.uploadRows(renderer, this.strip, this.stripPosition);
+        this.snowTexture.uploadRows(renderer, this.strip, this.stripPosition);
     }
 
 
@@ -457,17 +534,19 @@ export class WeatherMap {
         this.fresh.fill(value);
         this.maxFresh = this.sweepFresh = value;
 
+        const byte = Math.round(value * 255);
         for (let k = 0; k < this.snow.length; k += 4) {
-            this.snow[k] = Math.round(value * 255);
+            if (this.snow[k] === byte) continue;
+            this.snow[k] = byte;
+            this.snowTexture.changedRow(Math.floor(k / (WEATHER_MAP_SIZE * 4)));
         }
-
-        this.snowTexture.needsUpdate = true;
 
     }
 
 
     dispose() {
 
+        this.canvas?.removeEventListener('webglcontextrestored', this.onContextRestored);
         this.texture.dispose();
         this.rainTexture.dispose();
         this.snowTexture.dispose();
@@ -765,18 +844,21 @@ export class Weather {
         for (let dz = -2; dz <= 2; dz++) {
             for (let dx = -2; dx <= 2; dx++) {
 
-                const cell = mod(cz + dz, N) * N + mod(cx + dx, N);
+                const row = mod(cz + dz, N);
+                const cell = row * N + mod(cx + dx, N);
                 const fresh = Math.min(1, map.fresh[cell] + gain);
 
                 map.fresh[cell] = fresh;
-                map.snow[cell * 4] = Math.round(fresh * 255);
+                const byte = Math.round(fresh * 255);
+                if (map.snow[cell * 4] !== byte) {
+                    map.snow[cell * 4] = byte;
+                    map.snowTexture.changedRow(row);
+                }
 
                 if (fresh > map.maxFresh) map.maxFresh = fresh;
 
             }
         }
-
-        map.snowTexture.needsUpdate = true;
 
     }
 

@@ -53,20 +53,20 @@ const random = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return s
 function chunkGeometry({ quads = { 0: 6, 3: 4, 2: 2 }, canopy = false } = {}) {
     const order = [0, 1, 3, 2].filter((m) => quads[m] > 0);
     const total = order.reduce((sum, m) => sum + quads[m], 0);
-    const position = new Float32Array(total * 12), normal = new Float32Array(total * 12), uv = new Float32Array(total * 8);
+    const position = new Float32Array(total * 12), normal = new Int8Array(total * 12), uv = new Float32Array(total * 8);
     const color = new Uint8Array(total * 16), tint = new Uint8Array(total * 16), occlusion = new Uint8Array(total * 4);
     const index = new Uint32Array(total * 6);
     for (let q = 0; q < total; q++) {
         const x = Math.floor(random() * 15), y = Math.floor(random() * 60), z = Math.floor(random() * 15);
         const corners = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]];
-        corners.forEach(([a, b, c], k) => { position.set([x + a, y + b, z + c + Math.round(random() * 8) / 16], (q * 4 + k) * 3); normal.set([0, 0, 1], (q * 4 + k) * 3); uv.set([a, b], (q * 4 + k) * 2); });
+        corners.forEach(([a, b, c], k) => { position.set([x + a, y + b, z + c + Math.round(random() * 8) / 16], (q * 4 + k) * 3); normal.set(q % 2 ? [-90, 90, 0] : [0, 0, 127], (q * 4 + k) * 3); uv.set([a, b], (q * 4 + k) * 2); });
         for (let k = 0; k < 16; k++) { color[q * 16 + k] = Math.floor(random() * 256); tint[q * 16 + k] = Math.floor(random() * 256); }
         for (let k = 0; k < 4; k++) occlusion[q * 4 + k] = Math.floor(random() * 256);
         index.set([0, 2, 1, 2, 3, 1].map((v) => q * 4 + v), q * 6);
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
-    geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3, true));
     geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geometry.setAttribute('color', new THREE.BufferAttribute(color, 4, true));
     geometry.setAttribute('tint', new THREE.BufferAttribute(tint, 4, true));
@@ -161,6 +161,8 @@ check(REGION_SIZE === 2 && FOLD_DELAY > 0.2 && FOLD_DELAY <= 2 && FOLDS_PER_FRAM
     check(regionMeshes(world).length === 1 && now.draws === 3, 'Jeden region: 3 polecenia rysowania zamiast 12');
     check([...world.chunks.values()].every((chunk) => chunk.mesh.visible === false), 'Sklejone chunki nie rysują się osobno');
     const geometry = region.geometry;
+    check(geometry.attributes.normal.normalized && geometry.attributes.normal.array instanceof Int8Array,
+        'Region zachowuje trzy znormalizowane bajty normalnej na wierzchołek');
     check(geometry.attributes.position.count === [...world.chunks.values()].reduce((sum, chunk) => sum + chunk.mesh.geometry.attributes.position.count, 0), 'Wierzchołki: suma chunków');
     check(geometry.groups.length === 3 && geometry.groups.map((group) => group.materialIndex).join() === '0,3,2', 'Grupy: bloki, liście, woda - po jednej');
     check(geometry.index.array instanceof Uint16Array && Math.max(...geometry.index.array) < geometry.attributes.position.count, 'Indeksy w zakresie (16 bitów przy małej geometrii)');
@@ -217,6 +219,53 @@ check(REGION_SIZE === 2 && FOLD_DELAY > 0.2 && FOLD_DELAY <= 2 && FOLDS_PER_FRAM
     check(world.batches.regions.size === 0 && world.batches.byChunk.size === 0 && world.scene.children.length === 0, 'Pusty region znika bez śladu');
 }
 
+
+// Seria edycji przy granicy dwóch regionów. Stare zakresy znikają od razu
+// również ze środka grupy materiału. Dopiero po odejściu sklejamy od nowa.
+{
+    const world = makeWorld();
+    for (let cz = 0; cz < 2; cz++) for (let cx = -2; cx < 2; cx++) world.set(cx, cz);
+    world.settle();
+    const left = world.batches.regions.get('-1,0'), right = world.batches.regions.get('0,0');
+    const leftMesh = left.mesh, rightMesh = right.mesh;
+    const folds = world.batches.getStats().folds;
+    for (let step = 0; step < 3; step++) {
+        world.batches.blockEdited(-1, 8);
+        world.set(-1, 0, { quads: { 0: step + 1, 3: 2 } });
+        world.set(0, 0, { quads: { 2: step + 1 } });
+        world.settle(40, -1, 0);
+        same(world, 'Obie strony po edycji na granicy');
+        check(left.mesh === leftMesh && right.mesh === rightMesh && world.batches.getStats().folds === folds,
+            'Kolejne edycje na granicy zachowują oba bufory regionów');
+    }
+    check(world.batches.getStats().deferred === 2, 'Oba regiony czekają na odejście gracza');
+    const removed = world.remove(1, 0);
+    check(right.layout.every(e => e.chunk !== removed), 'Zachowany układ grup zwalnia wyładowany chunk');
+    same(world, 'Usunięcie chunka wstrzymanego regionu');
+    world.batches.blockEdited(8, 24);
+    world.set(0, 1);
+    check(right.mesh === null && world.chunks.get('1,1').mesh.visible, 'Po odłączeniu trzech chunków stary bufor jest zwolniony, czwarty chunk jest widoczny');
+    same(world, 'Wyczerpanie poprzedniego regionu');
+    world.settle(40, 4, 0);
+    same(world, 'Oba scalone po odejściu');
+    check(world.batches.getStats().folds === folds + 2 && world.batches.getStats().deferred === 0 &&
+        world.batches.getStats().members === 7, 'Każdy z edytowanych regionów zostaje scalony raz po odejściu');
+}
+{
+    const world = makeWorld();
+    for (let cz = 0; cz < 4; cz++) for (let cx = 0; cx < 4; cx++) world.set(cx, cz);
+    world.settle();
+    world.batches.blockEdited(31, 31);
+    for (const [cx, cz] of [[1, 1], [1, 2], [2, 1], [2, 2]]) world.set(cx, cz);
+    world.settle(40, 1, 1);
+    check(world.batches.getStats().deferred === 4 && world.batches.getStats().folds === 4, 'Na rogu także skośny region zachowuje stary bufor');
+    same(world, 'Edycja narożnika');
+    world.batches.setEnabled(false);
+    same(world, 'Wyłączenie podczas budowy');
+    world.batches.setEnabled(true);
+    world.settle(40, 1, 1);
+    check(world.batches.getStats().members === 16 && world.batches.getStats().deferred === 0, 'Ponowne włączenie przywraca pełne łączenie');
+}
 
 // --- Wiele regionów, ujemne współrzędne, kolejność --------------------------------------
 
@@ -288,6 +337,7 @@ check(REGION_SIZE === 2 && FOLD_DELAY > 0.2 && FOLD_DELAY <= 2 && FOLDS_PER_FRAM
 
 {
     const world = source('src/world/World.js');
+    check(/this\.regionBatches\?\.blockEdited\(x, z\)/.test(world), 'World przekazuje położenie zmienionego bloku do łączenia');
     check((world.match(/this\.regionBatches\?\.changed\(chunk\)/g) ?? []).length === 4, 'World: cztery miejsca zmiany mesha terenu zgłaszają ją do łączenia');
     check(/chunk\.mesh = null;\s*this\.regionBatches\?\.changed\(chunk\);/.test(world), 'World: usunięty mesh znika z regionu od razu');
     check(/if \(!plants\) this\.regionBatches\?\.changed\(chunk\);/.test(world), 'World: rośliny nie ruszają sklejonego terenu');

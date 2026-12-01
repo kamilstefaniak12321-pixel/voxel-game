@@ -105,9 +105,11 @@ export class WaterfallFoam {
         this.texture = createFoamPattern();
         this.material = createMaterial(this.texture);
         this.geometry = new THREE.BufferGeometry();
-        for (const [name, size] of [['position', 3], ['normal', 3], ['effectLight', 4], ['effectShade', 1],
+        const vertices = RIPPLE_MAX_TILES * 4;
+        this.geometry.setAttribute('normal', new THREE.Int8BufferAttribute(vertices * 3, 3, true).setUsage(THREE.DynamicDrawUsage));
+        for (const [name, size] of [['position', 3], ['effectLight', 4], ['effectShade', 1],
             ['foamParams', 4], ['foamFlow', 2], ['foamPhase', 1], ['foamWave', 1]]) {
-            this.geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(RIPPLE_MAX_TILES * 4 * size), size)
+            this.geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(vertices * size), size)
                 .setUsage(THREE.DynamicDrawUsage));
         }
         this.geometry.setIndex(new THREE.BufferAttribute(new Uint16Array(RIPPLE_MAX_TILES * 6), 1).setUsage(THREE.DynamicDrawUsage));

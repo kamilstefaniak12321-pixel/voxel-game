@@ -83,9 +83,9 @@ for (const leafDetail of [0, 1, 2]) {
     chunk.setId(9, 8, 8, getBlockId('stone'));
     const geometry = build(chunk, { terrain: true, leafDetail });
     const group = geometry.groups.find(g => g.materialIndex === 3);
-    const normals = geometry.attributes.normal.array;
+    const normals = geometry.attributes.normal;
     for (let i = group.start / 6 * 4; i < (group.start + group.count) / 6 * 4; i++)
-        check(normals[i * 3] !== 1, 'Leaf face next to opaque stone is culled at every level');
+        check(normals.getX(i) !== 1, 'Leaf face next to opaque stone is culled at every level');
 }
 
 setLeafParts(false);

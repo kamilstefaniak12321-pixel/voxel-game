@@ -37,6 +37,8 @@ const PS = await import('../src/blocks/plantSeasons.js');
 const I = await import('../src/items/ItemRegistry.js');
 const FOODS = (await import('../src/items/foods.js')).FOODS;
 const { GROUPS } = await import('../src/crafting/recipes.js');
+const { objectSelectionBoxes } = await import('../src/interaction/ObjectSelection.js');
+const { setPlantMaskReader } = await import('../src/rendering/PlantDrawData.js');
 
 // --- Bloki ------------------------------------------------------------------
 
@@ -81,6 +83,27 @@ check(JSON.stringify(boxes('vine_grape_leaves_trellis', 'collision')) === JSON.s
 check(boxes('vine_kiwi_ripe_roof').some((box) => box[6] === 2) && !boxes('vine_kiwi_leaves_roof').some((box) => box[6] === 2) &&
     !boxes('vine_grape_ripe_roof').some((box) => box[6] === 2), 'Pergola: kiwi i marakuja wiszą pod daszkiem, winogrona nie');
 check(R.getBlockDefinition('vine_kiwi_ripe_roof').shapeTextures.join() === 'vine_kiwi_ripe,vine_kiwi_hang', 'Tekstury liści i wiszących owoców');
+
+// Kontrolowana maska: pusta ramka, po jednym pikselu drewna na każdym brzegu.
+const frame = {width: 16, height: 16, pixels: Uint8Array.from({length: 256}, (_, i) =>
+    Number(i % 16 === 0 || i % 16 === 15 || i < 16 || i >= 240))};
+setPlantMaskReader(() => frame);
+{
+    const select = type => objectSelectionBoxes(null, R.getBlockId(type), 0,0,0);
+    const covers = (parts, point) => parts.some(part => point.every((v, a) => v > part[a] && v < part[a + 3]));
+    for (const [type, rail, hole] of [
+        ['vine_trellis', [.03,.5,.5], [.5,.5,.5]],
+        ['vine_trellis_z', [.5,.5,.03], [.5,.5,.5]],
+        ['bean_wigwam', [-.45,2,.5], [.3,2,.5]],
+        ['pergola', [.03,.95,.5], [.5,.95,.5]]
+    ]) {
+        const parts = select(type);
+        check(covers(parts, rail) && !covers(parts, hole), type + ': widoczne drewno i przelot przez prześwit');
+    }
+    setPlantMaskReader(() => ({width: 1, height: 1, pixels: Uint8Array.of(1)}));
+    check(covers(select('vine_trellis'), [.5,.5,.5]), 'Po wymianie atlasu zniknął poprzedni prześwit');
+}
+setPlantMaskReader(null);
 
 // --- Świat na niby -------------------------------------------------------------
 

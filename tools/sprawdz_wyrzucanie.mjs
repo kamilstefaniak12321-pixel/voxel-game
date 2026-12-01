@@ -191,6 +191,14 @@ const only = (game) => [...game.drops.drops.values()];
     run(dug, 2);
     check(lying.rest && lying.y === 10, 'Po wykopaniu bloku spada o jeden niżej');
 
+    // Półka ma tylko 1/16 grubości. Szybki lot przecina ją w jednym kroku.
+    const shelf = makeGame();
+    shelf.world.collisionBoxes = (x, y, z) => x === 5 && y === 11 && z === 5
+        ? [[0, .25, 0, 1, .3125, 1]] : shelf.world.isSolid(x, y, z) ? [[0, 0, 0, 1, 1, 1]] : null;
+    const onShelf = shelf.drops.spawn('stone', 1, { x: 5.5, y: 12.5, z: 5.5 }, { x: 0, y: -15, z: 0 });
+    run(shelf, 1);
+    check(onShelf.rest && onShelf.y === 11.3125, 'Przedmiot ląduje na rzeczywistej półce i pozostaje podparty');
+
     // Woda hamuje.
     const water = [];
     for (let y = 11; y < 20; y++) water.push([8, y, 8]);

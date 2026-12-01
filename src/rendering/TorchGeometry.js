@@ -5,6 +5,7 @@
 
 export const TORCH_FRAME_COUNT = 20;
 export const TORCH_FRAME_SECONDS = 0.1;
+export const DIM_FLAME = 0.62;
 export const TORCH_ANIMATION_SECONDS = TORCH_FRAME_COUNT * TORCH_FRAME_SECONDS;
 export const TORCH_COLORS = Object.freeze(['plain', 'white', 'orange', 'magenta',
     'light_blue', 'yellow', 'lime', 'pink', 'gray', 'light_gray', 'cyan',
@@ -30,6 +31,7 @@ const FACE_NORMAL = {
 const WALL_ROTATION = { west: 0, east: Math.PI, north: -Math.PI / 2, south: Math.PI / 2 };
 const faceCache = new Map();
 const boundsCache = new Map();
+const selectionCache = new Map();
 
 function attachment(value) { return TORCH_ATTACHMENTS.includes(value) ? value : 'down'; }
 
@@ -111,4 +113,37 @@ export function getTorchBounds(attach = 'down') {
 /** Punkt emisji iskier przy czubku płomienia, względem środka bloku (x/z=0). */
 export function getTorchFlamePosition(attach = 'down') {
     return rotateWall([8,14,8], attachment(attach));
+}
+
+// Przekroje z rzeczywistych ścian: pochodnia ścienna jest pochylona,
+// więc jedno pudełko obejmowałoby także spory trójkąt pustej przestrzeni.
+export function torchSelectionBoxes(attach, stage) {
+    const key = attach + ':' + stage;
+    if (selectionCache.has(key)) return selectionCache.get(key);
+    const faces = getTorchFaces('plain', attach);
+    const pivot = getTorchFlamePosition(attach);
+    const boxes = [];
+    for (const part of ['shaft', 'flame']) {
+        if (part === 'flame' && stage === 'out') continue;
+        const sides = faces.filter(face => face.part === part).slice(0, 4);
+        const slices = attach === 'down' ? 1 : 4;
+        const scale = part === 'flame' && stage === 'dim' ? DIM_FLAME : 1;
+        for (let i = 0; i < slices; i++) {
+            const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+            for (const {vertices} of sides) for (let edge = 0; edge < 2; edge++) {
+                for (let axis = 0; axis < 3; axis++) {
+                    const top = vertices[edge][axis], bottom = vertices[edge + 2][axis];
+                    for (const t of [i / slices, (i + 1) / slices]) {
+                        const value = (axis === 1 ? 0 : .5) + pivot[axis] +
+                            (bottom + (top - bottom) * t - pivot[axis]) * scale;
+                        box[axis] = Math.min(box[axis], value);
+                        box[axis + 3] = Math.max(box[axis + 3], value);
+                    }
+                }
+            }
+            boxes.push(box);
+        }
+    }
+    selectionCache.set(key, boxes);
+    return boxes;
 }

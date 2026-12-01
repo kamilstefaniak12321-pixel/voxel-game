@@ -51,6 +51,8 @@ const W = await import('../src/blocks/woodShapes.js');
 const { shapeBoxes, connectMask, rotateBox } = await import('../src/world/ShapeBoxes.js');
 const { getBlockId, getBlockTypeById, getBlockDefinition, isSolidId, isOpaqueId, getDropType, getDropCount, AIR_ID } = await import('../src/blocks/BlockRegistry.js');
 const { World } = await import('../src/world/World.js');
+const { blockCollisionExtent } = await import('../src/world/BlockCollision.js');
+const { setPlantMaskReader } = await import('../src/rendering/PlantDrawData.js');
 const { Player } = await import('../src/player/Player.js');
 const { BlockPlacer } = await import('../src/interaction/BlockPlacer.js');
 const { CarpenterTables, TABLE_PRODUCTS, TABLE_CAPACITY, BENCH_PRODUCTS, restoreTable } = await import('../src/game/CarpenterTables.js');
@@ -118,7 +120,10 @@ map.set('0,0,-1', W.shapeId('oak', 'gate', { facing: 'east' }));        // furtk
 check(connectMask(getId, 0, 0, 0) === (1 | 2 | 8), `Płot: z płotem, kamieniem i furtką wzdłuż (maska ${connectMask(getId, 0, 0, 0)})`);
 check(shapeBoxes(fence, 'collision', 0).every((box) => box[4] === 1.5), 'Płot: kolizja 1,5 bloku');
 check(shapeBoxes(W.shapeId('oak', 'gate', { open: true }), 'collision').length === 0, 'Otwarta furtka - bez kolizji');
-check(volume(shapeBoxes(W.shapeId('oak', 'table'), 'collision')) === 1, 'Stół - pełna kolizja');
+for (const facing of W.SHAPE_FACINGS) for (const part of ['a', 'b']) {
+    const table = W.shapeId('oak', 'table', { facing, part });
+    assert.deepEqual(shapeBoxes(table, 'collision'), shapeBoxes(table), 'Stół - kolizja blatu, nóg i półki po obrocie');
+}
 
 
 // --- Kolizje gracza ------------------------------------------------------------
@@ -148,6 +153,33 @@ function walk(world, from, velocity, seconds) {
         player.resolveMovement(1 / 60);
     }
     return player;
+}
+
+{
+    const world = makeWorld();
+    world.set(0, 0, 0, 'chest');
+    const query = (...bounds) => blockCollisionExtent(world, ...bounds) !== null;
+    check(query(.2, .8, .2, .3, .85, .3) && !query(0, .8, .2, .04, .85, .3), 'Kamera może minąć brzeg korpusu skrzyni');
+    check(!query(.4, 1, 1.01, .6, 1.5, 1.4), 'Zamknięte wieko nie blokuje sąsiedniej komórki');
+    world.hasRaisedChestLid = true;
+    world.getChestLidAngle = () => 1.85;
+    check(query(.4, 1, 1.01, .6, 1.5, 1.4), 'Podniesione wieko jest przeszkodą w sąsiedniej kolumnie i warstwie');
+    world.set(0, 0, 0, 'woodpile');
+    world.getWoodpileState = () => ({ axis: 'z', logs: ['oak'] });
+    const atop = walk(world, [.13, 1.2, .5], [0, 0, 0], 1);
+    check(Math.abs(atop.pos.y - .25) < .001, 'Gracz staje na pierwszym polanie na wysokości ćwierci bloku');
+    world.getWoodpileState = () => ({ axis: 'z', logs: [] });
+    check(!query(.1, .1, .1, .2, .2, .2), 'Po zdjęciu ostatniego polana znika fizyczna kolizja');
+    world.set(0, 0, 0, 'tall_grass');
+    check(!query(.2, .2, .2, .8, .8, .8), 'Gracz i kamera przechodzą przez trawę');
+
+    world.set(0, 0, 0, 'vine_trellis');
+    const mask = filled => ({ width: 1, height: 1, pixels: Uint8Array.of(filled) });
+    setPlantMaskReader(() => mask(1));
+    check(query(.4, .4, .4, .6, .6, .6), 'Nieprzezroczysta podpora przecina pole kolizji');
+    setPlantMaskReader(() => mask(0));
+    check(!query(.4, .4, .4, .6, .6, .6), 'Przeładowanie atlasu odświeża fizyczne prześwity podpory');
+    setPlantMaskReader(null);
 }
 
 {
@@ -229,6 +261,13 @@ function walk(world, from, velocity, seconds) {
     check(placer.placeBlock(otherWood, 'oak_slab') === 'oak_slab' && world.getBlockId(2, 1, 0) === getBlockId('oak_slab'), 'Inne drewno - zwykły półblok obok');
     world.set(0, 1, 0, AIR_ID);
     check(placer.placeBlock(hitTop, 'oak_fence_gate') === getBlockTypeById(W.shapeId('oak', 'gate', { facing: 'south' })), 'Furtka - w poprzek kierunku patrzenia');
+    const standing = new Player(world, new THREE.PerspectiveCamera());
+    const solidPlacer = new BlockPlacer(world, standing);
+    standing.pos.set(1.5, .5, .5);
+    world.set(1, 0, 0, AIR_ID);
+    check(solidPlacer.placeBlock(hitSideLow, 'oak_slab') === 'oak_slab', 'Półblok można postawić tuż pod stopami');
+    check(solidPlacer.placeBlock(onSlab, 'oak_slab') === false, 'Połączenie półbloków nie może wypełnić miejsca gracza');
+    check(!standing.intersectsBlock(1, 0, 0, getBlockId('tall_grass')), 'Trawa nie ma fizycznej kolizji z graczem');
 }
 
 

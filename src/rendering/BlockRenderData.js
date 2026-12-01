@@ -1,6 +1,7 @@
 import { leafSeasonUniforms, leafCode, LEAF_VERTEX_PARS_GLSL, LEAF_VERTEX_GLSL, LEAF_FRAGMENT_PARS_GLSL, LEAF_FRAGMENT_GLSL } from './LeafSeasons.js';
 import { BARK_SHEETS, BARK_GRID, barkLookup } from './BarkSheets.js';
 import { LYING_TURNS } from '../blocks/lyingLogs.js';
+import { setPlantDrawData } from './PlantDrawData.js';
 import * as THREE from 'three';
 import { campfireLightUniforms, CAMPFIRE_LIGHT_GLSL } from './CampfireLight.js';
 import { SURFACE_LIGHTING_GLSL } from './SurfaceLighting.js';
@@ -1423,6 +1424,7 @@ const LYING_END_FACES = { x: [0, 1], z: [4, 5] };
 
 export const blockRenderData =
     new Array(MAX_BLOCK_ID + 1).fill(null);
+setPlantDrawData(blockRenderData);
 
 
 for (
@@ -1478,6 +1480,7 @@ for (
 
         cross: definition.model === 'cross'
             ? {
+                texture: getFaceTexture(definition.textures, 'front'),
                 uv: getAtlasUV(getFaceTexture(definition.textures, 'front')),
                 planes: definition.plant?.planes ?? 2,
                 height: definition.plant?.height ?? 1,

@@ -7,6 +7,7 @@ import {
     isWaterloggedPlantId,
     isWaterSourceId,
     isSolidId,
+    isPassableId,
     isReplaceableId,
     getBlockId,
     getBlockTypeById,
@@ -87,7 +88,7 @@ export class BlockPlacer {
     // Postawiony blok (nazwa - np. wieniec w wersji na tę ścianę)
     // albo false.
 
-    placeBlock(hit, blockType) {
+    placeBlock(hit, blockType, collisionBoxes) {
 
         // Schody, półbloki, płoty, furtki (0.90.0) - kierunek i połowa.
         const item = shapeItem(blockType);
@@ -96,7 +97,7 @@ export class BlockPlacer {
             const shaped = this.shapeVariant(hit, item);
             if (!shaped) return false;
             if (shaped.merge) {
-                if (this.player?.intersectsBlock(shaped.merge.x, shaped.merge.y, shaped.merge.z)) return false;
+                if (this.player?.intersectsBlock(shaped.merge.x, shaped.merge.y, shaped.merge.z, getBlockId(shaped.type))) return false;
                 return this.world.setBlock(shaped.merge.x, shaped.merge.y, shaped.merge.z, shaped.type) ? shaped.type : false;
             }
             blockType = shaped.type;
@@ -251,9 +252,8 @@ export class BlockPlacer {
         // nie blokują).
 
         if (
-            !isPlantId(getBlockId(blockType)) &&
-            !attach &&
-            this.player.intersectsBlock(x, y, z)
+            isSolidId(plantId) && !isPassableId(plantId) &&
+            this.player?.intersectsBlock(x, y, z, plantId, collisionBoxes)
         ) {
             return false;
         }

@@ -38,21 +38,23 @@ export class Beds {
 
     // Dwa bloki pod łóżko albo posłanie: nogi w target, wezgłowie dalej
     // w stronę patrzenia. null - nie ma miejsca albo podłoża.
-    cells(target, yaw, player) {
+    cells(target, yaw) {
         const facing = lookFacing(yaw);
         const [dx, dz] = FACING_VECTOR[facing];
         const head = { x: target.x + dx, y: target.y, z: target.z + dz };
         for (const cell of [target, head]) {
             if (!this.cellFree(cell)) return null;
             if (!this.world.isSolid(cell.x, cell.y - 1, cell.z)) return null;
-            if (player?.intersectsBlock(cell.x, cell.y, cell.z)) return null;
         }
         return { facing, foot: target, head };
     }
 
     // Stawia obie części albo nic. ids(part) - numer bloku części.
-    placePair(spot, ids) {
-        const foot = getBlockTypeById(ids('foot')), head = getBlockTypeById(ids('head'));
+    placePair(spot, ids, player) {
+        const footId = ids('foot'), headId = ids('head');
+        if (player?.intersectsBlock(spot.foot.x, spot.foot.y, spot.foot.z, footId) ||
+            player?.intersectsBlock(spot.head.x, spot.head.y, spot.head.z, headId)) return false;
+        const foot = getBlockTypeById(footId), head = getBlockTypeById(headId);
         if (!this.world.setBlock(spot.foot.x, spot.foot.y, spot.foot.z, foot)) return false;
         if (!this.world.setBlock(spot.head.x, spot.head.y, spot.head.z, head)) {
             this.world.setBlock(spot.foot.x, spot.foot.y, spot.foot.z, null);
@@ -63,16 +65,16 @@ export class Beds {
 
     // Stelaż łóżka z danego drewna. Zwraca typ postawionego bloku albo false.
     placeBed(target, wood, yaw, player) {
-        const spot = this.cells(target, yaw, player);
+        const spot = this.cells(target, yaw);
         if (!spot) return false;
-        return this.placePair(spot, (part) => shapeId(wood, 'bed', { facing: spot.facing, part }));
+        return this.placePair(spot, (part) => shapeId(wood, 'bed', { facing: spot.facing, part }), player);
     }
 
     // Posłanie na ziemi.
     placeMat(target, bedding, yaw, player) {
-        const spot = this.cells(target, yaw, player);
+        const spot = this.cells(target, yaw);
         if (!spot) return false;
-        return this.placePair(spot, (part) => matId(bedding, spot.facing, part));
+        return this.placePair(spot, (part) => matId(bedding, spot.facing, part), player);
     }
 
     // Obie części łóżka albo posłania, do którego należy blok:

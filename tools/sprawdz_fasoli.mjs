@@ -56,7 +56,8 @@ const boxes = (type, purpose = 'render') => S.shapeBoxes(R.getBlockId(type), pur
 check(JSON.stringify(boxes('pea_net')) === JSON.stringify(boxes('vine_trellis')) && JSON.stringify(boxes('pea_net_z')) === JSON.stringify(boxes('vine_trellis_z')),
     'Siatka: kształt kratki, w dwie strony');
 check(R.getBlockDefinition('pea_net').textures.all === 'pea_net' && R.getBlockDefinition('pea_net_z').drops === 'pea_net', 'Siatka: własna tekstura; obrócona oddaje siatkę');
-check(boxes('pea_brush').length === 2 && boxes('vine_pea_leaves_brush').length === 6 && boxes('pea_brush', 'collision').length === 1, 'Chrust: dwie skrzyżowane płyty; z grochem liście z czterech stron');
+check(boxes('pea_brush').length === 2 && boxes('vine_pea_leaves_brush').length === 6, 'Chrust: dwie skrzyżowane płyty; z grochem liście z czterech stron');
+assert.deepEqual(boxes('vine_pea_leaves_brush', 'collision'), boxes('pea_brush'), 'Kolizja obejmuje obie podpory pod grochem');
 
 const wigwam = R.getBlockDefinition('bean_wigwam');
 check(wigwam.model === 'shape' && wigwam.cutout && wigwam.solid === false && wigwam.needsGround && wigwam.modelIcon === 'item_bean_wigwam', 'Wigwam: bez kolizji, stoi na ziemi, płaska ikonka');

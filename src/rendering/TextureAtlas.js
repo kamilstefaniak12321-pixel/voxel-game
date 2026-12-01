@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setPlantMaskReader } from './PlantDrawData.js';
 import { drawPineBarkTextures } from './WoodAtlasTextures.js';
 import { drawStoneToolTextures } from './StoneToolTextures.js';
 import { WORLD_ATLAS_TILES } from './TextureSheetData.js';
@@ -557,31 +558,24 @@ export function getTileColors(tileName) {
 const tileMasks = new Map();
 
 export function getTileMask(tileName) {
-
-    if (tileMasks.has(tileName)) {
-        return tileMasks.get(tileName);
-    }
-
     const tile = ATLAS_TILES[tileName];
+    return tile && (tile.w ?? 1) === 1 && (tile.h ?? 1) === 1 ? readAtlasMask(tileName)?.pixels ?? null : null;
+}
 
-    if (!atlasPixels || !tile || (tile.w ?? 1) !== 1 || (tile.h ?? 1) !== 1) {
-        return null;
+function readAtlasMask(tileName) {
+    if (tileMasks.has(tileName)) return tileMasks.get(tileName);
+    const tile = ATLAS_TILES[tileName];
+    if (!atlasPixels || !tile) return null;
+    const width = (tile.w ?? 1) * ATLAS_TILE_SIZE, height = (tile.h ?? 1) * ATLAS_TILE_SIZE;
+    const stride = ATLAS_COLUMNS * ATLAS_TILE_SIZE;
+    const pixels = new Uint8Array(width * height);
+    for (let y = 0; y < height; y++) {
+        const row = (tile.y * ATLAS_TILE_SIZE + y) * stride + tile.x * ATLAS_TILE_SIZE;
+        for (let x = 0; x < width; x++) pixels[y * width + x] = atlasPixels[(row + x) * 4 + 3] >= 128 ? 1 : 0;
     }
-
-    const mask = new Uint8Array(ATLAS_TILE_SIZE * ATLAS_TILE_SIZE);
-    const width = ATLAS_COLUMNS * ATLAS_TILE_SIZE;
-
-    for (let y = 0; y < ATLAS_TILE_SIZE; y++) {
-        for (let x = 0; x < ATLAS_TILE_SIZE; x++) {
-            const i = ((tile.y * ATLAS_TILE_SIZE + y) * width + tile.x * ATLAS_TILE_SIZE + x) * 4;
-            mask[y * ATLAS_TILE_SIZE + x] = atlasPixels[i + 3] >= 128 ? 1 : 0;
-        }
-    }
-
-    tileMasks.set(tileName, mask);
-
-    return mask;
-
+    const result = { width, height, pixels };
+    tileMasks.set(tileName, result);
+    return result;
 }
 
 
@@ -621,6 +615,7 @@ function computeAtlasAverages(image) {
         const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
 
         atlasPixels = pixels;
+        setPlantMaskReader(readAtlasMask);
 
 
         for (let ty = 0; ty < ATLAS_ROWS; ty++) {

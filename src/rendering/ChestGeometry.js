@@ -56,7 +56,9 @@ function faceUv(face, region, corner) {
 // Prostopadłościan w pikselach; faces: { ściana: obszar tekstury }.
 // Wszystkie skrzynie (z każdego drewna) mają ten sam układ tekstury,
 // więc ściany są wspólne, a tekstura - podmieniana (chestFaces).
+export const CHEST_PART_BOXES = [];
 function box(part, from, to, faces) {
+    CHEST_PART_BOXES.push({part, box: [...from, ...to].map(value => value * P)});
     return Object.entries(faces).map(([face, region]) => {
         const corners = FACE_CORNERS[face].corners(from, to);
         return {

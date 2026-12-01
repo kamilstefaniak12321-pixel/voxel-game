@@ -36,6 +36,7 @@ const { InventoryScreen } = await import('../src/ui/InventoryScreen.js');
 const { CHEST_BLOCKS, CHEST_KINDS, WOOD_CHESTS, chestFacingForYaw, isChestId, isChestType, chestTexture, chestPlanks, CHEST_FACINGS } = await import('../src/blocks/chest.js');
 const { getBlockId, getBlockDefinition, isSolidId } = await import('../src/blocks/BlockRegistry.js');
 const { CHEST_FACES, getChestFaces, CHEST_BOUNDS } = await import('../src/rendering/ChestGeometry.js');
+const { objectSelectionBoxes } = await import('../src/interaction/ObjectSelection.js');
 const { getRecipe, findRecipe } = await import('../src/crafting/Crafting.js');
 const { WORLD_ATLAS_TILES: ATLAS_TILES } = await import('../src/rendering/TextureSheetData.js');
 
@@ -171,5 +172,12 @@ check(Math.abs(Math.max(...ys) - CHEST_BOUNDS.max[1]) < 1e-9 && Math.min(...ys) 
 check(CHEST_FACES.every((face) => face.uv.every(([u, v]) => u >= 0 && u <= 1 && v >= 0 && v <= 1)), 'UV w kafelku');
 const latch = getChestFaces().filter((face) => face.part === 'lid').flatMap((face) => face.vertices);
 check(Math.max(...latch.map((v) => v[2])) > 15 / 16, 'Ikonka: zamek z przodu (do patrzącego)');
+for (const [type, x, z] of [['chest', .5, .03], ['chest_east', .97, .5], ['chest_south', .5, .97], ['chest_west', .03, .5]]) {
+    const boxes = objectSelectionBoxes(null, getBlockId(type), 0,0,0);
+    check(boxes.some(b => x > b[0] && x < b[3] && z > b[2] && z < b[5] && .6 > b[1] && .6 < b[4]), type + ': zamek jest celem z właściwej strony');
+}
+const raised = objectSelectionBoxes({getChestLidAngle: () => Math.PI / 2}, getBlockId('chest'), 0,0,0);
+check(raised.some(b => b[4] >= 1.5 && b[2] >= .9), 'Otwarte wieko sięga nad blok przy tylnym zawiasie');
+check(raised.every(b => !(b[0] < .5 && b[3] > .5 && b[1] < .4 && b[4] > .4 && b[2] < .5 && b[5] > .5)), 'Wnętrze otwartej skrzyni jest puste');
 
 console.log(`OK: skrzynie - ${checks} sprawdzeń (27 pól, migracja, wkładanie, zapis, skrzynie z 33 rodzajów desek, przepisy, model).`);

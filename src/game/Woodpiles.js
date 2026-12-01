@@ -20,7 +20,7 @@
 // Odkryty - pali się zwyczajnie i węgla jest mniej albo wcale.
 // ------------------------------------------------------------
 
-import { WOODPILE, WOODPILE_CAPACITY, newWoodpile, restoreWoodpile, addLogs, takeLogs, topRun, woodpileDrops, pileWet, pileRoom } from './WoodpileState.js';
+import { WOODPILE, WOODPILE_CAPACITY, newWoodpile, restoreWoodpile, addLogs, takeLogs, topRun, woodpileDrops, pileWet, pileRoom, woodpileBoxes } from './WoodpileState.js';
 import { fuelName, fuelWood } from './CampfireState.js';
 import { getBlockId, getBlockDefinition, getBlockTypeById, isLiquidId, isSolidId, isOpaqueId } from '../blocks/BlockRegistry.js';
 import { KILN_MIN_LOGS, KILN_SECONDS, KILN_SIDES, KILN_RUINED, LIGHT_SECONDS, coalYield } from '../items/metal.js';
@@ -156,7 +156,13 @@ export class Woodpiles {
 
             if (wood) {
                 const have = game.mode === 'adventure' ? held?.count ?? 0 : WOODPILE_CAPACITY;
-                const added = addLogs(pile, wood, crouching ? have : 1, wetOf(held?.type === type ? held : null));
+                let count = Math.min(crouching ? have : 1, pileRoom(pile));
+                if (count > 0) {
+                    while (count > 0 && game.player?.intersectsBlock?.(pile.x, pile.y, pile.z, getBlockId(WOODPILE),
+                        woodpileBoxes(pile, pile.logs.length + count))) count--;
+                    if (!count) { this.notice('Odsuń się, żeby dołożyć polano.'); return true; }
+                }
+                const added = addLogs(pile, wood, count, wetOf(held?.type === type ? held : null));
                 if (added === 0) { this.notice('Stos jest pełny - 16 polan. Ułóż następny obok.'); return true; }
                 if (game.mode === 'adventure') inventory.take(inventory.selected, added);
                 this.version++;
@@ -194,10 +200,10 @@ export class Woodpiles {
             !isSolidId(world.getBlockId(target.x, target.y - 1, target.z))) {
             this.notice('Stos drewna ułóż na suchym, stałym podłożu.'); return true;
         }
-        if (game.placer.placeBlock(hit, WOODPILE)) {
-            // Polana leżą wzdłuż spojrzenia - od przodu widać ich czoła.
-            const yaw = game.player?.yaw ?? 0;
-            const pile = newWoodpile(target.x, target.y, target.z, Math.abs(Math.sin(yaw)) > Math.abs(Math.cos(yaw)) ? 'x' : 'z');
+        // Pierwsze polano leży już w docelowej osi podczas sprawdzania kolizji.
+        const yaw = game.player?.yaw ?? 0;
+        const pile = newWoodpile(target.x, target.y, target.z, Math.abs(Math.sin(yaw)) > Math.abs(Math.cos(yaw)) ? 'x' : 'z');
+        if (game.placer.placeBlock(hit, WOODPILE, woodpileBoxes(pile, 1))) {
             addLogs(pile, wood, 1, wetOf(held?.type === type ? held : null));
             this.piles.set(keyOf(pile), pile);
             if (game.mode === 'adventure') inventory.take(inventory.selected, 1);

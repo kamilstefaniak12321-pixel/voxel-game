@@ -4,10 +4,9 @@
 // Pudełka [x0, y0, z0, x1, y1, z1] w blokach (0-1 w komórce) dla schodów,
 // półbloków, płotów, furtek, stołu stolarskiego, łóżek i posłań
 // (woodShapes.js, bedding.js):
-// - render: co rysuje ChunkMesher (i ikonka, i model w dłoni),
+// - render: geometria modelu w świecie i przedmiotu, także podstawa celowania,
 // - collision: kolizje gracza (płot i zamknięta furtka - 1,5 bloku, nie
-//   da się ich przeskoczyć; otwarta furtka - bez kolizji),
-// - outline: celownik i obrys wskazanego bloku.
+//   da się ich przeskoczyć; otwarta furtka - bez kolizji).
 // Kształty opisane dla kierunku "north" (tył schodów, przód stołu,
 // furtka w poprzek osi z) i obracane wokół osi pionowej.
 //
@@ -54,7 +53,6 @@ const FENCE_POST = px(6, 0, 6, 10, 16, 10);
 const FENCE_RAILS = [px(7, 12, 0, 9, 15, 6), px(7, 6, 0, 9, 9, 6)];
 const FENCE_POST_COLLISION = px(6, 0, 6, 10, 24, 10);
 const FENCE_ARM_COLLISION = px(6, 0, 0, 10, 24, 6);
-const FENCE_ARM_OUTLINE = px(6, 6, 0, 10, 15, 6);
 
 // --- Furtka (north: w poprzek osi z, wzdłuż x; otwiera się na północ) ---
 
@@ -69,7 +67,6 @@ const GATE_OPEN = [
     px(14, 6, 1, 16, 9, 7), px(14, 12, 1, 16, 15, 7), px(14, 9, 1, 16, 12, 3)
 ];
 const GATE_COLLISION = [px(0, 0, 6, 16, 24, 10)];
-const GATE_OUTLINE_CLOSED = [px(0, 5, 7, 16, 16, 9)];
 
 // --- Stół stolarski (north: przód na -z, część B na -x) --------------------
 
@@ -82,10 +79,8 @@ const TABLE_PART = {
     a: [px(13, 0, 1, 15, 13, 3), px(13, 0, 13, 15, 13, 15), px(9, 9, 0, 13, 13, 1)], // nogi i imadło
     b: [px(1, 0, 1, 3, 13, 3), px(1, 0, 13, 3, 13, 15)]
 };
-// Niski otoczak ze ściętymi krawędziami. Obrys ma niewielki zapas dla dotyku.
+// Niski otoczak ze ściętymi krawędziami.
 const PEBBLE = [px(4, 0, 5, 12, 2, 11), px(3, 1, 6, 13, 3, 10), px(5, 2, 5, 11, 4, 10)];
-const PEBBLE_OUTLINE = [px(2, 0, 3, 14, 5, 13)];
-const FULL = [[0, 0, 0, 1, 1, 1]];
 
 // Kozioł (1.38.0): belka wzdłuż X, nogi rozstawione w Z (dół szerzej).
 const SAWHORSE = [
@@ -95,7 +90,6 @@ const SAWHORSE = [
         px(x, 0, 12, x + 2, 5, 15), px(x, 5, 10, x + 2, 9, 13)
     ])
 ];
-const SAWHORSE_SOLID = [px(0, 0, 3, 16, 12, 13)];
 
 // --- Drzwi i klapy (0.91.0) ------------------------------------------------
 // Drzwi z modelu Kamila (drzwi.bbmodel): płyta 16 x 32 x 2 px przy
@@ -142,14 +136,6 @@ const BED_FRAME = {
 const BED_BEDDING = {
     head: [px(2, 6, 2, 14, 10, 16), px(3, 10, 3, 13, 12, 8)].map(slot1),   // materac i poduszka
     foot: [px(2, 6, 0, 14, 10, 14)].map(slot1)
-};
-// Kolizja do połowy bloku: na łóżko wchodzi się bez skoku (materac się ugina).
-const BED_COLLISION = { frame: [px(0, 0, 0, 16, 8, 16)], made: [px(0, 0, 0, 16, 8, 16)] };
-// Celowanie (promień wzroku i obrys): pełne bryły bez szpar pod stelażem,
-// żeby łatwo było trafić w łóżko - skrzynia stelaża i szczyt.
-const BED_OUTLINE = {
-    head: [px(0, 0, 0, 16, 8, 16), px(0, 0, 0, 16, 15, 2)],
-    foot: [px(0, 0, 0, 16, 8, 16), px(0, 0, 14, 16, 12, 16)]
 };
 // Posłanie na ziemi: gruby na 2 px materac z poduszką, bez kolizji.
 const MAT = {
@@ -202,25 +188,16 @@ const VINE_SHAPES = {
     vine_trellis: {
         support: [px(0, 0, 7.5, 16, 16, 8.5)],
         leaves: [px(0, 0, 6.4, 16, 16, 6.5), px(0, 0, 9.5, 16, 16, 9.6)].map(slot(1)),
-        collision: [px(0, 0, 7, 16, 16, 9)],
-        outline: [px(0, 0, 7, 16, 16, 9)],
-        vineOutline: [px(0, 0, 6.4, 16, 16, 9.6)]
     },
     vine_pole: {
         support: [px(7, 0, 7, 9, 16, 9)],
         leaves: [px(2.5, 0, 2.5, 13.5, 16, 13.5)].map(slot(1)),
-        collision: [px(6.5, 0, 6.5, 9.5, 16, 9.5)],
-        outline: [px(6.5, 0, 6.5, 9.5, 16, 9.5)],
-        vineOutline: [px(2.5, 0, 2.5, 13.5, 16, 13.5)]
     },
     // Chrust na groch (1.31.0): dwie skrzyżowane płyty gałązek; groch
     // oplata je z obu stron.
     vine_brush: {
         support: [px(0, 0, 7.5, 16, 16, 8.5), px(7.5, 0, 0, 8.5, 16, 16)],
         leaves: [px(0, 0, 6.4, 16, 16, 6.5), px(0, 0, 9.5, 16, 16, 9.6), px(6.4, 0, 0, 6.5, 16, 16), px(9.5, 0, 0, 9.6, 16, 16)].map(slot(1)),
-        collision: [px(5, 0, 5, 11, 16, 11)],
-        outline: [px(2, 0, 2, 14, 16, 14)],
-        vineOutline: [px(1, 0, 1, 15, 16, 15)]
     },
     // Fasola i groch bez podpory (1.31.0): dwie skrzyżowane płyty z liśćmi,
     // bez kolizji.
@@ -228,8 +205,6 @@ const VINE_SHAPES = {
         support: [],
         leaves: [px(0, 0, 7.95, 16, 16, 8.05), px(7.95, 0, 0, 8.05, 16, 16)].map(slot(1)),
         collision: [],
-        outline: [px(2, 0, 2, 14, 12, 14)],
-        vineOutline: [px(2, 0, 2, 14, 12, 14)]
     },
     // Wigwam z tyczek (1.31.0): dwie skrzyżowane płyty 2 x 3 bloki z całym
     // obrazkiem (info.sprite - ChunkMesher rozciąga na nie teksturę), bez
@@ -238,30 +213,22 @@ const VINE_SHAPES = {
         support: [px(-8, 0, 7.95, 24, 48, 8.05), px(7.95, 0, -8, 8.05, 48, 24)],
         leaves: [],
         collision: [],
-        // (Celownik sprawdza tylko komórkę bloku - celuje się w dół wigwamu.)
-        outline: [px(1, 0, 1, 15, 16, 15)],
-        vineOutline: [px(1, 0, 1, 15, 16, 15)]
     },
     vine_roof: {
         support: [px(0, 14, 0, 16, 16, 16)],
         leaves: [px(0, 12, 0, 16, 15.9, 16)].map(slot(1)),
         hang: [px(0, 0, 7.95, 16, 16, 8.05), px(7.95, 0, 0, 8.05, 16, 16)].map(slot(2)),
-        collision: [px(0, 14, 0, 16, 16, 16)],
-        outline: [px(0, 14, 0, 16, 16, 16)],
-        vineOutline: [px(0, 12, 0, 16, 16, 16)],
-        hangOutline: [px(0, 4, 0, 16, 16, 16)]
     }
 };
 
 function vineShapeBoxes(info, purpose) {
     const shape = VINE_SHAPES[info.kind];
     const turn = (boxes) => (info.facing ? boxes.map((box) => rotateBox(box, info.facing)) : boxes);
-    if (purpose === 'collision') return turn(shape.collision);
-    if (purpose === 'outline') return turn(info.support ? shape.outline : info.hang ? shape.hangOutline : shape.vineOutline);
+    if (purpose === 'collision') return turn(shape.collision ?? shape.support);
     return turn(info.support ? shape.support : [...shape.support, ...shape.leaves, ...(info.hang ? shape.hang : [])]);
 }
 
-// Pudełka kształtu. purpose: 'render' | 'collision' | 'outline'; mask -
+// Pudełka kształtu. purpose: 'render' | 'collision'; mask -
 // połączenia płotu (connectMask).
 export function shapeBoxes(id, purpose = 'render', mask = 0) {
     const info = shapeInfo(id);
@@ -284,14 +251,14 @@ export function shapeBoxes(id, purpose = 'render', mask = 0) {
             const boxes = [purpose === 'collision' ? FENCE_POST_COLLISION : FENCE_POST];
             for (const side of SHAPE_FACINGS) {
                 if (!(mask & SIDE_BITS[side])) continue;
-                const arms = purpose === 'collision' ? [FENCE_ARM_COLLISION] : purpose === 'outline' ? [FENCE_ARM_OUTLINE] : FENCE_RAILS;
+                const arms = purpose === 'collision' ? [FENCE_ARM_COLLISION] : FENCE_RAILS;
                 for (const arm of arms) boxes.push(rotateBox(arm, side));
             }
             return boxes;
         }
         case 'gate': {
             if (purpose === 'collision') return info.open ? [] : GATE_COLLISION.map((box) => rotateBox(box, info.facing));
-            const source = purpose === 'outline' && !info.open ? GATE_OUTLINE_CLOSED : info.open ? GATE_OPEN : GATE_CLOSED;
+            const source = info.open ? GATE_OPEN : GATE_CLOSED;
             return source.map((box) => rotateBox(box, info.facing));
         }
         case 'door': {
@@ -303,14 +270,12 @@ export function shapeBoxes(id, purpose = 'render', mask = 0) {
             return [rotateBox(box, info.facing)];
         }
         case 'bed': {
-            if (purpose === 'collision') return info.bedding ? BED_COLLISION.made : BED_COLLISION.frame;
-            const boxes = purpose === 'outline' ? [...BED_OUTLINE[info.part], ...(info.bedding ? BED_BEDDING[info.part] : [])]
-                : info.bedding ? [...BED_FRAME[info.part], ...BED_BEDDING[info.part]] : BED_FRAME[info.part];
+            const boxes = info.bedding ? [...BED_FRAME[info.part], ...BED_BEDDING[info.part]] : BED_FRAME[info.part];
             return boxes.map((box) => rotateBox(box, info.facing));
         }
         case 'pebble':
             if (purpose === 'collision') return [];
-            return purpose === 'outline' ? PEBBLE_OUTLINE : PEBBLE;
+            return PEBBLE;
         case 'gourd':
             return GOURD;
         case 'mat':
@@ -319,11 +284,10 @@ export function shapeBoxes(id, purpose = 'render', mask = 0) {
         case 'table':
         // Stół krawiecki (1.27.0, sewingTable.js) - ten sam kształt.
         case 'sewing':
-            if (purpose === 'collision' || purpose === 'outline') return FULL;
             return [...TABLE_COMMON, ...TABLE_PART[info.part]].map((box) => rotateBox(box, info.facing));
         // Kozioł (1.38.0, blocks/sawhorse.js): belka na czterech nogach.
         case 'sawhorse':
-            return (purpose === 'collision' || purpose === 'outline' ? SAWHORSE_SOLID : SAWHORSE).map((box) => rotateBox(box, info.facing));
+            return SAWHORSE.map((box) => rotateBox(box, info.facing));
         default:
             return null;
     }

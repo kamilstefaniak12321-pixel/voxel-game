@@ -10,8 +10,8 @@ import { PLANT_MODELS, PLANT_MODEL_LEVELS, resolvePlantModel } from '../blocks/p
 // PRZEŁĄCZANIE POZIOMU MODELI ROŚLIN (Ustawienia -> Modele)
 //
 // Zmienia tylko dane rysowania (blockRenderData - "cross" albo
-// "riverPlant") roślin z assets/models/rosliny/ - bloki, zapisy,
-// celownik, ikonki i przedmiot w dłoni zostają. Po zmianie chunki
+// "riverPlant") roślin z assets/models/rosliny/. Celownik czyta te
+// same dane. Po zmianie chunki
 // przebudowują się stopniowo tylko w pobliżu (World.remeshPlants - main.js).
 //
 //   simple   -> cross (obrazek: własny 16 x 16 albo z atlasu bloku);
@@ -89,7 +89,7 @@ export function applyPlantModelLevel(level) {
 
                     data.riverPlant = null;
                     data.cross = withRegionalSprites(model, stage.simple
-                        ? { uv: getAtlasUV(stage.simple.texture), planes: 2, height: size, width: 0.45 * size, sprite: null }
+                        ? { texture: stage.simple.texture, uv: getAtlasUV(stage.simple.texture), planes: 2, height: size, width: 0.45 * size, sprite: null }
                         : original.cross);
 
                 }

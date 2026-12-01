@@ -15,7 +15,7 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { readTexturePng } from './texture_regions.mjs';
+import { readTexturePng, readTextureRegion } from './texture_regions.mjs';
 
 // Moduły przeglądarki (pliki, tekstury, mapa) - zaślepki z tymi samymi
 // nazwami eksportów (funkcje nic nie robią). Komendy i świat - prawdziwe.
@@ -196,5 +196,51 @@ for (const level of PLANT_MODEL_LEVELS) {
     check(TEXTS.plantModels(level).length > 15 && TEXTS.modelNotes.plantModels(level).length > 20, `Napis i opis: ${level}`);
 }
 check(TEXTS.plantWind(true) && TEXTS.plantAnimations(false) && TEXTS.modelNotes.plantWind && TEXTS.modelNotes.plantAnimations, 'Napisy wiatru i animacji');
+
+// Real atlas silhouettes: an arrow through a wreath hole reaches the wall,
+// while the adjacent visible needles and the visible portion of a grass
+// tuft remain targetable. Repeat after changing models at the same position.
+const { setPlantMaskReader } = await import('../src/rendering/PlantDrawData.js');
+const { plantSelectionBoxes } = await import('../src/interaction/PlantSelection.js');
+const { VoxelRaycast } = await import('../src/interaction/VoxelRaycast.js');
+const { Vector3 } = await import('three');
+const masks = new Map();
+function authoredMask(texture) {
+    if (!texture) return null;
+    if (masks.has(texture)) return masks.get(texture);
+    const { width, height, rgba } = readTextureRegion(PLANT_MODEL_TEXTURES[texture] ?? texture);
+    const pixels = Uint8Array.from({ length: width * height }, (_, i) => Number(rgba[i * 4 + 3] >= 128));
+    const mask = { width, height, pixels };
+    masks.set(texture, mask);
+    return mask;
+}
+let target = getBlockId('spruce_wreath');
+const targetWorld = { getBlockId: (x,y,z) => x === 0 && y === 5 && z === 0 ? target : y === 4 || z === -1 ? getBlockId('stone') : 0 };
+const aim = new VoxelRaycast(targetWorld, 5);
+const sideHit = (x,y) => aim.cast(new Vector3(x,5+y,2),new Vector3(0,0,-1)).block?.type;
+check(sideHit(.53,.53) === 'spruce_wreath', 'Awaryjne pudełko wieńca przed załadowaniem atlasu');
+setPlantMaskReader(authoredMask);
+check(sideHit(.53,.53) === 'stone' && sideHit(.12,.53) === 'spruce_wreath', 'Pierścień i pusty środek wieńca z rzeczywistej tekstury atlasu');
+target = getBlockId('low_strawberry_plant');
+const plate = BLOCK_TYPES.low_strawberry_plant;
+const topMask = authoredMask(plate.textures.top), sideMask = authoredMask(plate.textures.side);
+for (let v = 0; v < 16; v++) for (let u = 0; u < 16; u++) {
+    const x = (u+.5)/16, z = (v+.5)/16, y = 1-z;
+    const fromAbove = aim.cast(new Vector3(x,7,z),new Vector3(0,-1,0)).block?.type;
+    check(fromAbove === (topMask.pixels[v*16+u] ? 'low_strawberry_plant' : 'stone'), 'Truskawki: widoczne piksele wierzchu');
+    check(sideHit(x,y) === (y < plate.flat.height && sideMask.pixels[v*16+u] ? 'low_strawberry_plant' : 'stone'), 'Truskawki: dolne wiersze rysunku boku');
+}
+target = getBlockId('short_grass');
+for (const level of PLANT_MODEL_LEVELS) {
+    applyPlantModelLevel(level);
+    const boxes = plantSelectionBoxes(targetWorld,target,0,5,0);
+    let grass = 0, ground = 0;
+    for (let x = 0; x < 12; x++) for (let z = 0; z < 12; z++) {
+        const hit = aim.cast(new Vector3((x+.5)/12,7,(z+.5)/12),new Vector3(0,-1,0));
+        if (hit.block?.type === 'short_grass') grass++;
+        if (hit.block?.type === 'stone') ground++;
+    }
+    check(boxes.length > 1 && grass > 0 && ground > grass && grass + ground === 144, `${level}: celownik może trafić źdźbła i ziemię między nimi (${grass}/144)`);
+}
 
 console.log(`OK: modele roślin - ${checks} sprawdzeń (${PLANT_MODELS.length} roślin, ${stageCount} etapów, 3 poziomy, wiatr i animacje do wyłączenia).`);

@@ -58,6 +58,8 @@ const { itemExists } = await import('../src/items/ItemRegistry.js');
 const { ACHIEVEMENTS } = await import('../src/achievements/list.js');
 const { GUIDE } = await import('../src/ui/guide.js');
 const { pileGeometry, logSlot } = await import('../src/rendering/WoodpileRenderer.js?real');
+const { BlockPlacer } = await import('../src/interaction/BlockPlacer.js');
+const { Player } = await import('../src/player/Player.js');
 
 let checks = 0;
 const check = (value, message) => { assert.ok(value, message); checks++; };
@@ -118,8 +120,13 @@ const near = (actual, expected, message, tolerance = 1e-9) => check(Math.abs(act
     check(definition.inventory === false && definition.creative === false && definition.drops === null && !itemExists(WOODPILE), 'Stosu nie ma w ekwipunku - układa się go polanami');
     check(isSolidId(id) && !isOpaqueId(id) && definition.flat.attach === 'down', 'Stały, przepuszcza światło, stoi na podłożu');
     const boxes = cellBoxes(null, id, 0, 60, 0);
-    equal(boxes, [[0, 0, 0, 1, 1, 1]], 'Celownik: cały blok');
-    check(boxes !== FULL_CELL, 'Osobne pudełko (to nie zwykły sześcian)');
+    equal(boxes, [[0, 0, 0, .25, .25, 1]], 'Brak stanu stosu: widoczny cel pojedynczego polana');
+    const world = { getWoodpileState: () => ({ axis: 'x', logs: ['oak'] }) };
+    equal(cellBoxes(world, id, 0, 60, 0), [[0, 0, .75, 1, .25, 1]], 'Jedno polano odwrócone wraz ze stosem');
+    world.getWoodpileState = () => ({ axis: 'x', logs: [], coal: WOODPILE_CAPACITY });
+    const full = cellBoxes(world, id, 0, 60, 0);
+    near(full.reduce((volume, [x0, y0, z0, x1, y1, z1]) => volume + (x1-x0)*(y1-y0)*(z1-z0), 0), 1, 'Cały stos po zwęgleniu wypełnia blok');
+    check(boxes !== FULL_CELL, 'Osobne pudełko polana');
     check(/\| 10000-10099 \|[^\n]*stos drewna 10001/.test(read('docs/numery-blokow.md')), 'Numer w docs/numery-blokow.md');
 }
 
@@ -174,6 +181,26 @@ const setup = (items, { mode = 'adventure', yaw = 0 } = {}) => {
     const click = (hit, slot, crouching = false) => { inventory.selected = slot; return piles.interact(hit, game.selectedBlock, crouching); };
     return { game, piles, inventory, notices, sounds, achieved, blocks, ground, onPile, click, count: (type) => inventory.count(type), pile: () => piles.get({ x: 0, y: 60, z: 0 }) };
 };
+
+{
+    const t = setup([makeItem('oak_firewood', 16)], { yaw: Math.PI / 2 });
+    const { world, player } = t.game;
+    Object.assign(player, { width: .6, height: 1.8, intersectsBlock: Player.prototype.intersectsBlock });
+    world.getBlock = (x, y, z) => t.blocks.has(`${x},${y},${z}`) ? WOODPILE : null;
+    world.setBlock = (x, y, z, type) => { t.blocks.set(`${x},${y},${z}`, getBlockId(type)); return true; };
+    t.game.placer = new BlockPlacer(world, player);
+    player.pos = { x: .5, y: 60, z: .9 };
+    t.click(t.ground, 0, true);
+    check(!t.pile() && t.count('oak_firewood') === 16, 'Pierwsze polano w osi X nie może powstać w graczu');
+    player.pos.z = .1;
+    t.click(t.ground, 0, true);
+    check(t.pile()?.axis === 'x' && t.count('oak_firewood') === 15, 'Pierwsze polano mieści się w wolnej części komórki');
+    player.pos.z = .9; player.pos.y = 60.25;
+    t.click(t.onPile, 0, true);
+    check(t.pile().logs.length === 4 && t.count('oak_firewood') === 12, 'Gracz na stosie może uzupełnić rząd pod stopami');
+    t.click(t.onPile, 0);
+    check(t.pile().logs.length === 4 && t.count('oak_firewood') === 12, 'Polano przecinające gracza pozostaje w ekwipunku');
+}
 
 {
     const t = setup([makeItem('oak_firewood', 20, 0.4), makeItem('birch_firewood', 6), null, makeItem('oak_planks', 4)]);

@@ -107,12 +107,11 @@ export class CarpenterTables {
         const facing = oppositeFacing(look);
         const [dx, dz] = FACING_VECTOR[rightOf(look)];
         const b = { x: target.x + dx, y: target.y, z: target.z + dz };
-        for (const cell of [target, b]) {
-            if (!this.cellFree(cell)) return false;
-            if (player?.intersectsBlock(cell.x, cell.y, cell.z)) return false;
-        }
-        const typeA = getBlockTypeById(shapeId(wood, 'table', { facing, part: 'a' }));
-        const typeB = getBlockTypeById(shapeId(wood, 'table', { facing, part: 'b' }));
+        if (!this.cellFree(target) || !this.cellFree(b)) return false;
+        const idA = shapeId(wood, 'table', { facing, part: 'a' });
+        const idB = shapeId(wood, 'table', { facing, part: 'b' });
+        if (player?.intersectsBlock(target.x, target.y, target.z, idA) || player?.intersectsBlock(b.x, b.y, b.z, idB)) return false;
+        const typeA = getBlockTypeById(idA), typeB = getBlockTypeById(idB);
         if (!this.world.setBlock(target.x, target.y, target.z, typeA)) return false;
         if (!this.world.setBlock(b.x, b.y, b.z, typeB)) {
             this.world.setBlock(target.x, target.y, target.z, null);
@@ -214,12 +213,13 @@ export class CarpenterTables {
         const up = { x: target.x, y: target.y + 1, z: target.z };
         if (!this.cellFree(target) || !this.cellFree(up)) return false;
         if (!this.world.isSolid(target.x, target.y - 1, target.z)) return false;
-        if (player?.intersectsBlock(target.x, target.y, target.z) || player?.intersectsBlock(up.x, up.y, up.z)) return false;
         const [lx, lz] = FACING_VECTOR[oppositeFacing(rightOf(facing))];
         const left = shapeInfo(this.world.getBlockId(target.x + lx, target.y, target.z + lz));
         const hinge = left?.kind === 'door' && left.facing === facing && left.hinge === 'left' ? 'right' : 'left';
-        const lower = getBlockTypeById(shapeId(wood, 'door', { facing, part: 'lower', hinge }));
-        const upper = getBlockTypeById(shapeId(wood, 'door', { facing, part: 'upper', hinge }));
+        const lowerId = shapeId(wood, 'door', { facing, part: 'lower', hinge });
+        const upperId = shapeId(wood, 'door', { facing, part: 'upper', hinge });
+        if (player?.intersectsBlock(target.x, target.y, target.z, lowerId) || player?.intersectsBlock(up.x, up.y, up.z, upperId)) return false;
+        const lower = getBlockTypeById(lowerId), upper = getBlockTypeById(upperId);
         if (!this.world.setBlock(target.x, target.y, target.z, lower)) return false;
         if (!this.world.setBlock(up.x, up.y, up.z, upper)) {
             this.world.setBlock(target.x, target.y, target.z, null);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CAMPFIRE_LOGS } from './CampfireGeometry.js';
+import { ASH_OUTLINE, COAL_POSITIONS, COAL_SIZE, KINDLING_STICKS, KINDLING_SIZE, TINDER_SIZE, POT_PARTS, potHeight, smooth } from './CampfireLayout.js';
 import { createModelMaterial } from './ModelMaterial.js';
 import { blockAtlasTexture, getAtlasUV } from './TextureAtlas.js';
 import { CampfireLight } from './CampfireLight.js';
@@ -19,24 +20,8 @@ const VIEW_RANGE = 72, MAX_VISIBLE = 32, PARTICLES = 96;
 // Ile razy gęstszy dym niż zwykle i ile iskier na sekundę.
 const SMOKE_RATE = [.3, 1, 1.7, 2.5];
 const SPARK_RATE = [0, .35, .9, 2.2];
-// Patyki rozpałki wetknięte w szpary między górnymi polanami i sterczące
-// na boki (obok garnka, jeśli stoi): [x, y, z, pochylenie].
-const KINDLING_STICKS = [[.28, .44, .1875, .65], [-.28, .44, -.1875, -.65]];
-
-// Garnek na ognisku (1.20.0): gliniane pudełko 10 x 7 x 10 pikseli bez
-// wieka - dno, cztery ścianki i uszy; w środku tafla wody albo potrawy.
-// Ścianki: [szerokość, wysokość, głębokość, x, y, z] w pikselach.
-const POT_PARTS = [
-    [10, 1, 10, 0, .5, 0],
-    [10, 6, 1, 0, 4, -4.5], [10, 6, 1, 0, 4, 4.5],
-    [1, 6, 8, -4.5, 4, 0], [1, 6, 8, 4.5, 4, 0],
-    [1, 2, 3, -5.5, 5, 0], [1, 2, 3, 5.5, 5, 0]
-];
 const POT_CLAY = 0x96583e, POT_WATER_COLOR = 0x4f83b8;
 const DISH_COLOR = new THREE.Color();
-// Na czym stoi garnek: pełny stos, niski stos, sam popiół.
-const potHeight = (fire) => fire.logs.length > 3 ? .5 : fire.logs.length > 0 ? .25 : .07;
-const smooth = t => t * t * (3 - 2 * t);
 
 function logGeometry(index, wood) {
     const data = CAMPFIRE_LOGS[index], uv = getAtlasUV(`campfire_${wood}`, 0);
@@ -122,15 +107,12 @@ export class CampfireRenderer {
         };
         this.flameMaterial.customProgramCacheKey = () => 'campfire-flame-flipbook-v2';
         // A square, pixel-stepped footprint instead of a round mound.
-        const ashOutline = new THREE.Shape([
-            [-7,-5],[-6,-5],[-6,-7],[5,-7],[5,-6],[7,-6],
-            [7,5],[6,5],[6,7],[-5,7],[-5,6],[-7,6]
-        ].map(([x,z]) => new THREE.Vector2(x/16,z/16)));
+        const ashOutline = new THREE.Shape(ASH_OUTLINE.map(([x,z]) => new THREE.Vector2(x/16,z/16)));
         this.ashGeometry = new THREE.ExtrudeGeometry(ashOutline,{depth:1/16,bevelEnabled:false,steps:1});
         this.ashGeometry.rotateX(-Math.PI/2);
-        this.coalGeometry = new THREE.BoxGeometry(1/8, 1/16, 3/16);
-        this.tinderGeometry = new THREE.BoxGeometry(.36, .035, .3);
-        this.kindlingGeometry = new THREE.BoxGeometry(.55, 1 / 16, 1 / 16);
+        this.coalGeometry = new THREE.BoxGeometry(...COAL_SIZE);
+        this.tinderGeometry = new THREE.BoxGeometry(...TINDER_SIZE);
+        this.kindlingGeometry = new THREE.BoxGeometry(...KINDLING_SIZE);
         this.potGeometries = POT_PARTS.map(([w, h, d]) => new THREE.BoxGeometry(w / 16, h / 16, d / 16));
         this.potContentGeometry = new THREE.PlaneGeometry(8 / 16, 8 / 16);
         this.potContentGeometry.rotateX(-Math.PI / 2);
@@ -209,10 +191,9 @@ export class CampfireRenderer {
         const coalMaterial = createModelMaterial({lighting, baselineLambert:true});
         coalMaterial.color.set(0x231d19); coalMaterial.emissive.set(0xff3406);
         const coals = new THREE.Group();
-        const coalPositions = [[-4,-3],[-1,-4],[3,-4],[-4,0],[0,0],[4,0],[-3,4],[1,3],[4,4]];
-        for(let i=0;i<coalPositions.length;i++) {
+        for(let i=0;i<COAL_POSITIONS.length;i++) {
             const coal = new THREE.Mesh(this.coalGeometry,coalMaterial);
-            const [x,z]=coalPositions[i]; coal.position.set(x/16,3/32,z/16);
+            const [x,z]=COAL_POSITIONS[i]; coal.position.set(x/16,3/32,z/16);
             coal.rotation.y=(i%3)*Math.PI/2; coals.add(coal);
         }
         const tinderMaterial = createModelMaterial({lighting, baselineLambert:true});
@@ -298,7 +279,7 @@ export class CampfireRenderer {
         const pot = fire.pot;
         view.pot.visible = Boolean(pot);
         if (!pot) { view.potY = undefined; return; }
-        const target = fire.phase === 'collapsing' ? .5 - .43 * smooth(fire.collapse) : potHeight(fire);
+        const target = potHeight(fire);
         view.potY = view.potY === undefined ? target : view.potY + (target - view.potY) * Math.min(1, dt * 6);
         view.pot.position.y = view.potY;
         const dish = pot.dish ?? (pot.items.length >= POT_MINIMUM ? dishFor(pot.items) : null);

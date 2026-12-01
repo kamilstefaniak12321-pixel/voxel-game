@@ -11,6 +11,19 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.54.2 - Celowanie i kolizje zgodne z kształtem bloków
+
+PR #212. Zmiany względem 1.54.1.
+
+- Można wykopać blok za kępką trawy, celując obok źdźbeł, albo zebrać
+  samą kępkę. Celownik uwzględnia też prześwity w pnączach i dekoracjach,
+  przerwy między żerdziami furtki oraz wolne miejsce pod blatem stołu.
+- Biała ramka pokazuje części modelu, w które można trafić. Zmienia
+  kształt m.in. przy otwieraniu skrzyni i dokładaniu polan do stosu.
+- Pełne bloki zatrzymują gracza całą bryłą. Na pierwszej warstwie
+  polan można stanąć na wysokości ćwierci bloku. Upuszczone przedmioty
+  opierają się na rzeczywistej wysokości półek i półbloków.
+
 ## 1.54.1 - Mniej danych przy rysowaniu świata
 
 PR #211. Zmiany względem 1.54.0.

@@ -154,12 +154,10 @@ export class SewingTables {
         const facing = oppositeFacing(look);
         const [dx, dz] = FACING_VECTOR[rightOf(look)];
         const b = { x: target.x + dx, y: target.y, z: target.z + dz };
-        for (const cell of [target, b]) {
-            if (!this.cellFree(cell)) return false;
-            if (player?.intersectsBlock(cell.x, cell.y, cell.z)) return false;
-        }
-        const typeA = getBlockTypeById(sewingTableId(facing, 'a'));
-        const typeB = getBlockTypeById(sewingTableId(facing, 'b'));
+        if (!this.cellFree(target) || !this.cellFree(b)) return false;
+        const idA = sewingTableId(facing, 'a'), idB = sewingTableId(facing, 'b');
+        if (player?.intersectsBlock(target.x, target.y, target.z, idA) || player?.intersectsBlock(b.x, b.y, b.z, idB)) return false;
+        const typeA = getBlockTypeById(idA), typeB = getBlockTypeById(idB);
         if (!this.world.setBlock(target.x, target.y, target.z, typeA)) return false;
         if (!this.world.setBlock(b.x, b.y, b.z, typeB)) {
             this.world.setBlock(target.x, target.y, target.z, null);

@@ -151,12 +151,15 @@ export class ChestRenderer {
             }
             for (const key of [...this.views.keys()]) if (!keep.has(key)) this.removeView(key);
         }
+        let raised = false;
         for (const view of this.views.values()) {
             const target = this.chests.open === view.chest ? 1 : 0;
             const step = dt / CHEST_OPEN_SECONDS;
             view.open = target > view.open ? Math.min(target, view.open + step) : Math.max(target, view.open - step * 1.4);
             view.lid.rotation.x = chestLidAngle(view.open);
+            raised ||= view.open > 0;
         }
+        this.game.world.hasRaisedChestLid = raised;
     }
 
     setLowDetail(on) {

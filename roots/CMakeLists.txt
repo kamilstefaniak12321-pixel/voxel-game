@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(VariousRoots VERSION 0.1.1 LANGUAGES C CXX)
+project(VariousRoots VERSION 0.1.2 LANGUAGES C CXX)
 
 include(FetchContent)
 include(CTest)
@@ -66,7 +66,12 @@ add_custom_target(roots_assets
 add_dependencies(VariousRoots roots_assets)
 
 if(BUILD_TESTING)
-    foreach(test IN ITEMS terrain player world save)
+    option(ROOTS_TEST_GRAPHICS "Run pixel tests with a hidden OpenGL window" OFF)
+    set(roots_tests terrain player world save)
+    if(ROOTS_TEST_GRAPHICS)
+        list(APPEND roots_tests pixels)
+    endif()
+    foreach(test IN LISTS roots_tests)
         add_executable(test_${test} tests/${test}.cpp)
         target_link_libraries(test_${test} PRIVATE roots_engine)
         # Asercje w testach obowiązują również przy kompilacji Release.

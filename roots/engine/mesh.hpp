@@ -34,7 +34,8 @@ struct Atlas {
             check(image.data && image.width==64 && image.height==64,"Wymagana tekstura 64x64: "+name);
             ImageFormat(&image,PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
             tiles[index]=LoadTextureFromImage(image);
-            SetTextureFilter(tiles[index],TEXTURE_FILTER_BILINEAR);
+            SetTextureFilter(tiles[index],TEXTURE_FILTER_POINT);
+            SetTextureWrap(tiles[index],TEXTURE_WRAP_CLAMP);
             for (int y=0;y<128;++y) for (int x=0;x<128;++x) {
                 int i=(index/n*128+y)*dim+index%n*128+x;
                 pixel[i]=static_cast<Color*>(image.data)[((y+32)%64)*64+(x+32)%64];
@@ -54,8 +55,10 @@ struct Atlas {
         texture=LoadTextureFromImage(atlas);
         UnloadImage(atlas);
         GenTextureMipmaps(&texture);
-        SetTextureFilter(texture,TEXTURE_FILTER_TRILINEAR);
-        SetTextureFilter(texture,TEXTURE_FILTER_ANISOTROPIC_4X);
+        // W każdej skali pobieramy jeden piksel. Przy oddalaniu kamery
+        // przejście między kolejnymi rozmiarami tekstury pozostaje płynne.
+        SetTextureFilter(texture,TEXTURE_FILTER_POINT);
+        rlTextureParameters(texture.id,RL_TEXTURE_MIN_FILTER,RL_TEXTURE_FILTER_NEAREST_MIP_LINEAR);
     }
     ~Atlas(){ for(auto t:all) UnloadTexture(t); UnloadTexture(texture); }
 private:
@@ -63,7 +66,10 @@ private:
 };
 
 // Alfa atrybutu wierzchołka wybiera materiał w shaderze. Nie jest kryciem.
-enum Layer : uint8_t { Block=0, Blade=60, Crown=90, Lake=128, Distant=255 };
+enum Layer : uint8_t {
+    Block=0, Blade=60, Crown=90, Lake=128,
+    DistantTop=253, DistantX=254, DistantZ=255
+};
 struct Geometry {
     const Content& data;
     std::vector<Vector3> pos;
@@ -77,10 +83,12 @@ struct Geometry {
         pos.push_back(p); uv.push_back(t);
         colors.push_back({channel(col.r),channel(col.g),channel(col.b),uint8_t(type)});
     }
-    void tri(int id, Vector3 a,Vector3 b,Vector3 c,float sa,float sb,float sc) {
+    void tri(const Atlas& atlas,int id, Vector3 a,Vector3 b,Vector3 c,float sa,float sb,float sc) {
         const auto col=colorOf(data.materials[id].color);
-        Layer type=id==8 ? Lake : Distant;
-        vertex(a,{},col,sa,type); vertex(b,{},col,sb,type); vertex(c,{},col,sc,type);
+        const Layer type=id==8 ? Lake : a.y==b.y && a.y==c.y ? DistantTop :
+                         a.x==b.x && a.x==c.x ? DistantX : DistantZ;
+        const Vector2 base=atlas.uv[id][type==DistantTop ? 1 : 0];
+        vertex(a,base,col,sa,type); vertex(b,base,col,sb,type); vertex(c,base,col,sc,type);
     }
     void quad(const Atlas& atlas,int id,int face,const Vector3 (&p)[4],const float (&light)[4],Layer type) {
         const auto base=atlas.uv[id][face];

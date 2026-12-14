@@ -34,8 +34,9 @@ void main() {
     sky+=vec3(1.,.79,.52)*(.22*pow(l,6.)+.53*pow(l,100.)+.75*smoothstep(.99978,.99992,l));
     if(h>.025) {
         vec2 plane=d.xz/(h+.025)*1.6+time*vec2(.007,-.001);
+        plane=(floor(plane*80.)+.5)/80.;
         float density=vapor(plane);
-        float blend=smoothstep(.45,.71,density)*smoothstep(.028,.155,h);
+        float blend=smoothstep(.495,.63,density)*smoothstep(.028,.155,h);
         vec3 cloud=mix(vec3(.71,.76,.80),vec3(1.,.99,.935),
                        smoothstep(-.09,.17,density-vapor(plane+.10*sun.xz)+.1));
         sky=mix(sky,cloud,blend*.91);

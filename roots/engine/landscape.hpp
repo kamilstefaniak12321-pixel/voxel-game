@@ -16,10 +16,11 @@ struct Landscape {
             bounds.max=Vector3Max(bounds.max,v);
         }
     };
+    const Atlas& atlas;
     int cx,cz;
     std::vector<Part> parts;
 
-    Landscape(const Content& data,int cx,int cz):cx(cx),cz(cz) {
+    Landscape(const Content& data,const Atlas& atlas,int cx,int cz):atlas(atlas),cx(cx),cz(cz) {
         parts.reserve(count);
         for(int i=0;i<count;++i) parts.emplace_back(data);
     }
@@ -31,7 +32,7 @@ struct Landscape {
         auto& p=parts[region(a.z-cz)*6+region(a.x-cx)];
         if(p.geometry.pos.empty()) p.bounds={a,a};
         p.include(a); p.include(b); p.include(c);
-        p.geometry.tri(id,a,b,c,sa,sb,sc);
+        p.geometry.tri(atlas,id,a,b,c,sa,sb,sc);
     }
 };
 

@@ -4,7 +4,7 @@ in vec2 vertexTexCoord;
 in vec4 vertexColor;
 uniform mat4 mvp;
 uniform float time;
-out vec2 uv;
+centroid out vec2 uv;
 out vec3 position, light;
 flat out int kind;
 void main() {

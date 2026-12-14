@@ -1,4 +1,4 @@
-# Various Roots · wersja natywna 0.1.1
+# Various Roots · wersja natywna 0.1.2
 
 Gra voxelowa napisana w C++17. Działa lokalnie
 na Windows x64 z OpenGL 3.3. Własny kod odpowiada za świat, geometrię,
@@ -54,7 +54,13 @@ w pobliżu gracza. Brakuje m.in. sieci, rozbudowanego przetrwania,
 stacji rzemieślniczych, sezonów, pełnego katalogu przedmiotów i wersji
 mobilnej.
 
-### Horyzont w wersji 0.1.1
+### Grafika w wersji 0.1.2
+
+Z bliska widać pojedyncze piksele tekstur 64 × 64 na blokach, liściach
+i roślinach. Ikony korzystają z tych samych obrazów. Z daleka silnik
+przechodzi między mniejszymi wersjami tekstur, żeby ograniczyć migotanie
+w ruchu. Skały i zbocza na horyzoncie pokazują wzór danego materiału.
+Odbicia na wodzie korzystają z pełnej rozdzielczości okna.
 
 Góry, brzegi, zbocza i drzewa zachowują kształt bloków również w oddali.
 Na granicy z terenem gracza każdy stopień odpowiada jednej kolumnie bloków.
@@ -132,7 +138,11 @@ w tym repozytorium. Do przenoszenia gry wystarczy kompletny katalog
 z plikiem wykonywalnym, zasobami i licencjami.
 
 Testy CTest sprawdzają teren, ruch i kolizje, wybór bloków, budowanie,
-wytwarzanie, styki chunków, horyzont i zapisy na dysku. Dodatkowo
+wytwarzanie, styki chunków, horyzont i zapisy na dysku. Dodaj
+`-DROOTS_TEST_GRAPHICS=ON` do konfiguracji CMake, żeby włączyć też
+test OpenGL. W ukrytym oknie sprawdza on zgodność kolorów po czterokrotnym
+powiększeniu każdej tekstury bloku i ikony z pikselami źródłowego PNG.
+
 `VariousRoots.exe --preview podglad` zapisuje obrazy z właściwego
 renderera i sprawdza kopanie, stawianie bloku oraz przelot nad
 granicą chunka. Wymaga kontekstu OpenGL. Nie korzysta z zapisów gracza.

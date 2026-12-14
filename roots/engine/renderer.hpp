@@ -65,7 +65,7 @@ struct Renderer {
             auto terrain=world.terrain;
             sea=terrain.sea+.87f;
             pending=std::async(std::launch::async,[this,here,terrain,key=world.key,radius]{
-                auto g=std::make_unique<Landscape>(data,here.first*Size+Size/2,here.second*Size+Size/2);
+                auto g=std::make_unique<Landscape>(data,atlas,here.first*Size+Size/2,here.second*Size+Size/2);
                 horizon(*g,terrain,key,g->cx,g->cz,radius*Size+Size/2,data.extent,data);
                 return g;
             });
@@ -137,7 +137,7 @@ struct Renderer {
         viewport(land,width,height);
         uniform(land,"eye",eye); uniform(land,"haze",vecColor(data.haze));
         uniform(land,"horizon",vecColor(data.horizonColor)); uniform(land,"sun",sun);
-        uniform(land,"waterTile",{atlas.uv[8][1].x,atlas.uv[8][1].y,atlas.step});
+        uniform(land,"atlas",{atlas.uv[8][1].x,atlas.uv[8][1].y,atlas.step});
         scalar(land,"time",time); scalar(land,"sea",sea); scalar(land,"extent",float(data.extent));
         scalar(land,"daylight",daylight); scalar(land,"sunset",sunset);
         SetShaderValue(land,GetShaderLocation(land,"mirror"),&mirror,SHADER_UNIFORM_INT);
@@ -168,19 +168,27 @@ struct Renderer {
         sun=Vector3Normalize({data.sun[0],std::max(.03f,std::abs(elevation))*data.sun[1]*1.26f,data.sun[2]});
         int w=GetRenderWidth(),h=GetRenderHeight();
         if(w<4 || h<4) return;
-        if(lake.texture.width!=w/2 || lake.texture.height!=h/2) {
+        if(lake.texture.width!=w || lake.texture.height!=h) {
             if(lake.id) UnloadRenderTexture(lake);
-            lake=LoadRenderTexture(w/2,h/2);
-            SetTextureFilter(lake.texture,TEXTURE_FILTER_BILINEAR);
+            lake=LoadRenderTexture(w,h);
+            SetTextureFilter(lake.texture,TEXTURE_FILTER_POINT);
         }
         const float pitch=title ? .065f : p.pitch;
         const float yaw=p.yaw+(title ? -.12f+.035f*std::sin(t*.084f) : 0);
         const float fov=title ? 55.f : data.fov;
         const Vector3 dir{std::sin(yaw)*std::cos(pitch),std::sin(pitch),-std::cos(yaw)*std::cos(pitch)};
         Vector3 eye{p.x,p.eye()+(title ? 1.25f : 0.f),p.z};
-        BeginTextureMode(lake);
-        pass({eye.x,2*sea-eye.y,eye.z},{dir.x,-dir.y,dir.z},fov,t,w/2,h/2,1,{});
-        EndTextureMode();
+        // Nad wodą tafla może zajmować tylko część obrazu poniżej linii
+        // horyzontu. W odbiciu jest to górny pas, z zapasem na fale (1,6%).
+        const float waterLine=.5f-.5f*std::tan(pitch)/std::tan(fov*DEG2RAD*.5f);
+        const int rows=eye.y<=sea ? h : int(std::ceil(h*std::clamp(waterLine+.02f,0.f,1.f)));
+        if(rows>0) {
+            BeginTextureMode(lake);
+            BeginScissorMode(0,0,w,rows);
+            pass({eye.x,2*sea-eye.y,eye.z},{dir.x,-dir.y,dir.z},fov,t,w,h,1,{});
+            EndScissorMode();
+            EndTextureMode();
+        }
         pass(eye,dir,fov,t,w,h,0,hit);
     }
 };

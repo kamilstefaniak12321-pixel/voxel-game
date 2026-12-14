@@ -1,0 +1,12 @@
+{
+  "sea": 64,
+  "continentScale": 3700,
+  "rangeScale": 2700,
+  "ridgeScale": 840,
+  "peakHeight": 365,
+  "valleyScale": 1360,
+  "riverWidth": 42,
+  "forestScale": 690,
+  "treeLine": 101,
+  "snowLine": 175
+}

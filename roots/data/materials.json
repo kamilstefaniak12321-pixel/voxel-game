@@ -1,0 +1,21 @@
+[
+  { "id": "air", "name": "Powietrze", "side": "air", "top": "air", "bottom": "air", "color": "#000000", "solid": false, "placeable": false },
+  { "id": "grass", "name": "Darń", "side": "grassSide", "top": "grass", "bottom": "dirt", "color": "#7c9148", "solid": true, "placeable": true },
+  { "id": "dirt", "name": "Ziemia", "side": "dirt", "top": "dirt", "bottom": "dirt", "color": "#75553f", "solid": true, "placeable": true },
+  { "id": "rock", "name": "Granit", "side": "rock", "top": "rock", "bottom": "rock", "color": "#888682", "solid": true, "placeable": true },
+  { "id": "sand", "name": "Piasek", "side": "sand", "top": "sand", "bottom": "sand", "color": "#d3bd93", "solid": true, "placeable": true },
+  { "id": "snow", "name": "Śnieg", "side": "snow", "top": "snow", "bottom": "snow", "color": "#e6edf5", "solid": true, "placeable": true },
+  { "id": "gravel", "name": "Żwir", "side": "gravel", "top": "gravel", "bottom": "gravel", "color": "#90887d", "solid": true, "placeable": true },
+  { "id": "moss", "name": "Mech", "side": "moss", "top": "moss", "bottom": "moss", "color": "#6a793d", "solid": true, "placeable": true },
+  { "id": "water", "name": "Woda", "side": "water", "top": "water", "bottom": "water", "color": "#3b9093", "solid": false, "placeable": false },
+  { "id": "spruceLog", "name": "Pień świerka", "side": "spruceLog", "top": "spruceEnd", "bottom": "spruceEnd", "color": "#5f4738", "solid": true, "placeable": true },
+  { "id": "spruceNeedles", "name": "Igliwie świerka", "side": "spruceNeedles", "top": "spruceNeedles", "bottom": "spruceNeedles", "color": "#325440", "solid": true, "placeable": true },
+  { "id": "birchLog", "name": "Pień brzozy", "side": "birchLog", "top": "birchEnd", "bottom": "birchEnd", "color": "#cec6b5", "solid": true, "placeable": true },
+  { "id": "birchLeaves", "name": "Liście brzozy", "side": "birchLeaves", "top": "birchLeaves", "bottom": "birchLeaves", "color": "#6d8a3f", "solid": true, "placeable": true },
+  { "id": "planks", "name": "Deski", "side": "planks", "top": "planks", "bottom": "planks", "color": "#be925f", "solid": true, "placeable": true },
+  { "id": "stoneBricks", "name": "Kamienny mur", "side": "stoneBricks", "top": "stoneBricks", "bottom": "stoneBricks", "color": "#87847f", "solid": true, "placeable": true },
+  { "id": "meadow", "name": "Kępa trawy", "side": "meadow", "top": "meadow", "bottom": "meadow", "color": "#75843b", "solid": false, "placeable": false },
+  { "id": "wildflowers", "name": "Polne kwiaty", "side": "wildflowers", "top": "wildflowers", "bottom": "wildflowers", "color": "#859454", "solid": false, "placeable": false },
+  { "id": "fern", "name": "Paproć", "side": "fern", "top": "fern", "bottom": "fern", "color": "#557f3e", "solid": false, "placeable": false },
+  { "id": "reeds", "name": "Pałka wodna", "side": "reeds", "top": "reeds", "bottom": "reeds", "color": "#717a37", "solid": false, "placeable": false }
+]

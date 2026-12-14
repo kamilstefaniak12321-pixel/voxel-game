@@ -1,0 +1,5 @@
+[
+  { "input": "spruceLog", "cost": 1, "output": "planks", "count": 4 },
+  { "input": "birchLog", "cost": 1, "output": "planks", "count": 4 },
+  { "input": "rock", "cost": 4, "output": "stoneBricks", "count": 4 }
+]

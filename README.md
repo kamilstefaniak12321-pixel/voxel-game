@@ -1,5 +1,9 @@
 # Various Roots
 
+**Osobna aplikacja na Windows w C++** jest w [katalogu roots](roots/README.md).
+Zawiera własny silnik świata, renderowanie OpenGL, dane w JSON i oddzielne zapisy.
+Instrukcje poniżej dotyczą dotychczasowej wersji gry.
+
 Gra voxelowa w przeglądarce, jako aplikacja na komputer (Windows) i na
 telefon (Android), napisana w JavaScripcie z użyciem three.js.
 

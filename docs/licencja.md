@@ -41,6 +41,8 @@ Te pliki nie są objęte PolyForm - zostają na licencjach swoich autorów
 
 | pliki | co to | licencja |
 |---|---|---|
+| zależność `roots/CMakeLists.txt` | raylib 5.5 z dołączonymi bibliotekami, okno, grafika i dźwięk wersji C++ | zlib/libpng ([licencja](https://github.com/raysan5/raylib/blob/5.5/LICENSE), w paczce `LICENSE-raylib.txt`) |
+| zależność `roots/CMakeLists.txt` | nlohmann/json 3.12.0, odczyt danych i zapis gry C++ | MIT ([licencja](https://github.com/nlohmann/json/blob/v3.12.0/LICENSE.MIT), w paczce `LICENSE-json.txt`) |
 | `lib/three/` | three.js - silnik grafiki 3D | MIT (`lib/three/LICENSE`) |
 | `lib/peerjs/` | PeerJS 1.5.5 - połączenie z innymi graczami (gra ze znajomymi, WebRTC) | MIT (`lib/peerjs/LICENSE`) |
 | `assets/fonts/pixelify-sans/` | czcionka Pixelify Sans | SIL Open Font License 1.1 (`OFL.txt`) |

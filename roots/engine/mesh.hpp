@@ -82,11 +82,6 @@ struct Geometry {
         Layer type=id==8 ? Lake : Distant;
         vertex(a,{},col,sa,type); vertex(b,{},col,sb,type); vertex(c,{},col,sc,type);
     }
-    void land(int ia,int ib,int ic,Vector3 a,Vector3 b,Vector3 c,float sa,float sb,float sc) {
-        vertex(a,{},colorOf(data.materials[ia].color),sa,Distant);
-        vertex(b,{},colorOf(data.materials[ib].color),sb,Distant);
-        vertex(c,{},colorOf(data.materials[ic].color),sc,Distant);
-    }
     void quad(const Atlas& atlas,int id,int face,const Vector3 (&p)[4],const float (&light)[4],Layer type) {
         const auto base=atlas.uv[id][face];
         for(int i:{0,1,2,0,2,3}) {

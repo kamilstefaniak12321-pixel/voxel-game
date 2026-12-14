@@ -22,6 +22,20 @@ inline uint32_t seedNumber(const std::string& seed) {
     return hash;
 }
 
+// Obie siatki losują ten sam pień w danym polu i ten sam gatunek.
+inline Key treeSite(int gx,int gz,int spacing,uint32_t key) {
+    return {gx*spacing+int(randomAt(gx,gz,key+1)*spacing),
+            gz*spacing+int(randomAt(gx,gz,key+2)*spacing)};
+}
+inline const TreeModel* treeModel(const Content& data,const Column& soil,int sea,
+                                  int x,int z,uint32_t key) {
+    if((soil.surface!=1 && soil.surface!=7) || soil.height<=sea+1 ||
+       randomAt(x,z,key+3)>0.035f+soil.forest*0.88f) return nullptr;
+    int roll=int(randomAt(x,z,key+4)*data.weights);
+    for(const auto& t:data.trees) if((roll-=t.weight)<0) return &t;
+    return nullptr;
+}
+
 struct Stack {
     uint8_t cells[Height]{};
     std::map<int,Key> overhang;
@@ -47,13 +61,10 @@ class World {
         // globalne, więc kolejność wczytywania sąsiednich chunków nie ma znaczenia.
         for(int gz=floorDiv(top-6,d);gz<=floorDiv(top+Size+5,d);++gz)
         for(int gx=floorDiv(left-6,d);gx<=floorDiv(left+Size+5,d);++gx) {
-            int x=gx*d+int(randomAt(gx,gz,key+1)*d),z=gz*d+int(randomAt(gx,gz,key+2)*d);
+            auto [x,z]=treeSite(gx,gz,d,key);
             const auto soil=terrain.sample(x,z);
-            if ((soil.surface!=1 && soil.surface!=7) || soil.height<=terrain.sea+1 ||
-                randomAt(x,z,key+3)>0.035f+soil.forest*0.88f) continue;
-            int roll=int(randomAt(x,z,key+4)*data.weights);
-            const TreeModel* model=&data.trees.back();
-            for(const auto& t:data.trees) if((roll-=t.weight)<0) { model=&t; break; }
+            const auto* model=treeModel(data,soil,terrain.sea,x,z,key);
+            if(!model) continue;
             const auto& t=*model;
             const int h=t.low+int(randomAt(x,z,key+5)*(t.high-t.low+1));
             const int base=soil.height+1;

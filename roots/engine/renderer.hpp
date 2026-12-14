@@ -1,5 +1,5 @@
 #pragma once
-#include "mesh.hpp"
+#include "landscape.hpp"
 #include "hedgehog.hpp"
 #include <rlgl.h>
 #include <future>
@@ -17,11 +17,12 @@ struct Renderer {
     Shader land{},sky{};
     ::Material material{};
     RenderTexture2D lake{};
-    GpuMesh mountains;
+    std::unique_ptr<LandscapeView> mountains,uploading;
+    std::unique_ptr<Landscape> staging;
     Hedgehog hedgehog;
     std::map<Key,GpuMesh> chunks;
     Key center{},target{};
-    std::future<Geometry> pending;
+    std::future<std::unique_ptr<Landscape>> pending;
     float sea=0;
     bool ready=false;
     Vector3 sun;
@@ -50,21 +51,22 @@ struct Renderer {
         hedgehog.reset();
         if(pending.valid()) (void)pending.get();
         chunks.clear();
-        mountains.clear();
+        mountains.reset();
+        staging.reset();
+        uploading.reset();
         ready=false;
     }
 
     void update(World& world,Key here) {
         using namespace std::chrono_literals;
         const int radius=data.radius;
-        if(!pending.valid() && (!ready || center!=here)) {
+        if(!pending.valid() && !staging && (!ready || center!=here)) {
             target=here;
             auto terrain=world.terrain;
             sea=terrain.sea+.87f;
             pending=std::async(std::launch::async,[this,here,terrain,key=world.key,radius]{
-                Geometry g(data,950000);
-                horizon(g,terrain,key,here.first*Size+16,here.second*Size+16,
-                        radius*Size+16,data.extent,data);
+                auto g=std::make_unique<Landscape>(data,here.first*Size+Size/2,here.second*Size+Size/2);
+                horizon(*g,terrain,key,g->cx,g->cz,radius*Size+Size/2,data.extent,data);
                 return g;
             });
         }
@@ -75,7 +77,7 @@ struct Renderer {
         };
         // Przy przekraczaniu granicy zbuduj po dwa nowe chunki na klatkę.
         // Zachowaj poprzedni komplet do chwili, gdy nowy horyzont jest gotowy.
-        if(pending.valid()) {
+        if(pending.valid() || staging) {
             int remain=ready ? 2 : 100;
             bool complete=true;
             for(int z=-radius;z<=radius;++z) for(int x=-radius;x<=radius;++x) {
@@ -84,9 +86,13 @@ struct Renderer {
                 if(!remain) { complete=false; break; }
                 build(k); --remain;
             }
-            if(complete && (!ready || pending.wait_for(0ms)==std::future_status::ready)) {
-                auto g=pending.get();
-                mountains.upload(g);
+            if(pending.valid() && (!ready || pending.wait_for(0ms)==std::future_status::ready)) {
+                staging=pending.get();
+                uploading=std::make_unique<LandscapeView>();
+            }
+            if(staging && uploading->upload(*staging,!ready) && complete) {
+                mountains=std::move(uploading);
+                staging.reset();
                 center=target;
                 ready=true;
                 for(auto it=chunks.begin();it!=chunks.end();) {
@@ -147,7 +153,7 @@ struct Renderer {
             if(std::abs(dir.y)<.22f && dx*dir.x+dz*dir.z<-37.f) continue;
             mesh.draw(material);
         }
-        mountains.draw(material);
+        mountains->draw(material,eye,dir,right,up,h*width/height,h);
         rlEnableBackfaceCulling();
         if(!mirror) hedgehog.draw();
         if(!mirror && hit.id) DrawCubeWires({hit.x+.5f,hit.y+.5f,hit.z+.5f},

@@ -62,6 +62,7 @@ struct Content {
     std::array<float,8> player;
     std::array<int,9> slots;
     int spacing, weights=0, radius, extent;
+    std::array<int,4> voxelDistances{128,224,432,864};
     std::string seed;
     int spawnX,spawnZ;
     float heading,pitch,fov,sensitivity,daySeconds,startHour;
@@ -158,6 +159,17 @@ struct Content {
         const auto& view=config.at("view");
         radius=std::clamp(view.at("radius").get<int>(),2,3);
         extent=std::clamp(view.at("horizon").get<int>(),512,2048);
+        if(view.contains("voxelDistances")) {
+            const auto& limits=view.at("voxelDistances");
+            check(limits.is_array() && limits.size()==4,"voxelDistances wymaga czterech progów");
+            int previous=112;
+            for(int i=0;i<4;++i) {
+                int n=limits.at(i);
+                check(limits.at(i).is_number_integer() && n>previous && n%16==0 && n<=(192<<i),
+                      "Progi voxelDistances muszą rosnąć i być wielokrotnościami 16 w dozwolonym zakresie");
+                voxelDistances[i]=previous=n;
+            }
+        }
         fov=std::clamp(view.at("fov").get<float>(),45.f,100.f);
         sensitivity=std::clamp(view.at("sensitivity").get<float>(),0.0002f,0.02f);
         const auto& sky=config.at("sky");

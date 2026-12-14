@@ -6,7 +6,8 @@
   "daySeconds": 1200,
   "startHour": 9.5,
   "sky": { "horizon": "#f2e3c9", "zenith": "#396da2", "haze": "#adc4d2", "sun": [0.72, 0.64, 0.28] },
-  "view": { "fov": 68, "radius": 3, "horizon": 1552, "sensitivity": 0.0022 },
+  "view": { "fov": 68, "radius": 3, "horizon": 1552, "sensitivity": 0.0022,
+            "voxelDistances": [128, 224, 432, 864] },
   "hotbar": ["grass", "dirt", "rock", "planks", "spruceLog", "stoneBricks", "birchLog", "moss", "sand"],
   "sounds": {
     "grass": "grass", "dirt": "dirt", "rock": "stone", "sand": "sand", "snow": "snow",

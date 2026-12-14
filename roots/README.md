@@ -1,6 +1,6 @@
-# Various Roots · wersja natywna 0.1.0
+# Various Roots · wersja natywna 0.1.1
 
-Pierwsza grywalna wersja aplikacji napisanej w C++17. Działa lokalnie
+Gra voxelowa napisana w C++17. Działa lokalnie
 na Windows x64 z OpenGL 3.3. Własny kod odpowiada za świat, geometrię,
 oświetlenie, fizykę, ekwipunek, animacje i zapis. Biblioteka raylib
 obsługuje okno, wejście, dźwięk i komunikację z GPU.
@@ -54,6 +54,13 @@ w pobliżu gracza. Brakuje m.in. sieci, rozbudowanego przetrwania,
 stacji rzemieślniczych, sezonów, pełnego katalogu przedmiotów i wersji
 mobilnej.
 
+### Horyzont w wersji 0.1.1
+
+Góry, brzegi, zbocza i drzewa zachowują kształt bloków również w oddali.
+Na granicy z terenem gracza każdy stopień odpowiada jednej kolumnie bloków.
+Im dalej, tym więcej kolumn korzysta ze wspólnej próbki wysokości.
+Zasięg widoku i format zapisów z wersji 0.1.0 pozostają bez zmian.
+
 ## Dodawanie zawartości
 
 Edytuj kopię plików w katalogu `data` obok aplikacji i ponownie ją
@@ -96,6 +103,14 @@ i wytwarzania definiuje C++, a wygląd powierzchni także shadery GLSL.
 W `world.json` pole `radius` przyjmuje 2 lub 3 chunki po każdej stronie,
 `horizon` od 512 do 2048 bloków. Ustaw `daySeconds` na 0, żeby zatrzymać
 czas o godzinie `startHour`.
+
+W sekcji `view` pole `voxelDistances` ma domyślną wartość
+`[128, 224, 432, 864]`. Są to odległości od środka bieżącego chunka,
+w których rozstaw próbek w poziomie rośnie kolejno z 1 do 2, 4, 8
+i 16 bloków. Wysokości pozostają całkowite. Większe progi pozwalają
+zachować więcej szczegółów kosztem czasu generowania i pamięci.
+Użyj czterech rosnących wielokrotności 16, zaczynając od co najmniej
+128. Kolejne progi nie mogą przekroczyć odpowiednio 192, 384, 768 i 1536.
 
 ## Budowanie ze źródeł
 

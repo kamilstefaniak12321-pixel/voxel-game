@@ -991,7 +991,10 @@ export class Biomes {
 
         info.snowLine = snowLine;
 
-        if (above >= snowLine) {
+        // Na stromych ścianach śnieg się osuwa. Im wyżej nad granicą
+        // śniegu, tym bardziej strome zbocza utrzymują pokrywę.
+        if (above >= snowLine && (!G.alpine || G.snowSlope(x, z) <=
+            B.snowSlope + B.snowSlopeGain * smoothstep(0, 20, above - snowLine))) {
             info.biome = 'snowy';
             return info.biome;
         }

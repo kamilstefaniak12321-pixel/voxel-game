@@ -15,6 +15,7 @@ import { CHUNK_SIZE, CHUNK_HEIGHT, PLAYER_REACH } from '../config.js';
 import { isChestType } from '../blocks/chest.js';
 import { chestState, isChestEmpty } from '../game/ChestState.js';
 import { Chunk } from '../world/Chunk.js';
+import { TERRAIN_TYPES } from '../world/terrain/generators.js';
 import { RaftBody } from '../game/RaftPhysics.js';
 import { NetSession, validBlockChange } from './NetSession.js';
 import { openHost, describeError } from './PeerTransport.js';
@@ -159,10 +160,13 @@ export class NetHost extends NetSession {
     }
 
     hello(guest, message) {
-        // Gość sam odtwarza niezmienione chunki. Starsza gra może nadal dołączyć
-        // do świata, w którym generator nie używa nowych kształtów drzew.
+        // Gość sam odtwarza niezmienione chunki. Nieznany typ terenu w starszej
+        // grze dałby teren klasyczny zamiast tego, który widzi gospodarz.
+        const game = this.game, info = game.worldInfo;
+        const needsTerrain = TERRAIN_TYPES[info.terrain]?.requiresSupport;
         if (message.protocol !== PROTOCOL_VERSION ||
-            (this.game.world.generator?.naturalTrees === true && message.supportsNaturalTrees !== true)) {
+            (needsTerrain && !(Array.isArray(message.terrains) && message.terrains.includes(info.terrain))) ||
+            (game.world.generator?.naturalTrees === true && message.supportsNaturalTrees !== true)) {
             this.reject(guest, 'Inna wersja gry - zaktualizujcie obaj grę do tej samej wersji.');
             return;
         }
@@ -179,7 +183,6 @@ export class NetHost extends NetSession {
             this.reject(guest, `Świat jest pełny (najwyżej ${MAX_GUESTS + 1} graczy).`);
             return;
         }
-        const game = this.game, info = game.worldInfo;
         guest.id = id;
         guest.name = cleanName(message.name);
         guest.skin = typeof message.skin === 'string' && message.skin.length < 200000 ? message.skin : null;

@@ -2,6 +2,7 @@ import { SEA_LEVEL, LEGACY_TERRAIN_HEIGHT } from '../../config.js';
 
 import * as LEGACY from './TerrainShape.js';
 import * as TALL from './TerrainShapeTall.js';
+import * as ALPINE from './TerrainShapeAlpine.js';
 
 // ------------------------------------------------------------
 // PROFILE TERENU REALISTYCZNEGO (od 1.45.0)
@@ -11,7 +12,8 @@ import * as TALL from './TerrainShapeTall.js';
 // obiektu - generator.shape:
 //   'legacy' - stary teren (TerrainShape.js): morze 48, góry do 128,
 //   'tall'   - teren 346 (TerrainShapeTall.js): morze 96, góry do ok. 320;
-//              liczby, których tam nie ma, są ze starego terenu.
+//              liczby, których tam nie ma, są ze starego terenu,
+//   'alpine' - rozległe pasma (TerrainShapeAlpine.js) na bazie 'tall'.
 // Oprócz liczb profil ma:
 //   SEA_LEVEL, TOP       - poziom morza i górną granicę terenu (y świata),
 //   toLegacy(above)      - wysokość nad morzem w skali starego terenu
@@ -79,7 +81,8 @@ export const TERRAIN_SHAPES = {
 
     legacy: build({ SEA_LEVEL, TOP: LEGACY_TERRAIN_HEIGHT }),
 
-    tall: build(TALL)
+    tall: build(TALL),
+    alpine: build(ALPINE)
 
 };
 

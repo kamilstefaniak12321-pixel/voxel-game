@@ -11,6 +11,19 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.56.0 - Rozległe pasma górskie
+
+Wersja robocza. Zmiany względem 1.55.0.
+
+- Nowe światy z terenem „Realistyczny” mają dłuższe pasma, boczne
+  grzbiety, szersze doliny i łagodniejsze przejścia od nizin do podgórza.
+  Najwyższe szczyty sięgają powyżej Y=330.
+- Strome ściany odsłaniają warstwy skał. Śnieg utrzymuje się na
+  łagodniejszych stokach i w zagłębieniach grani. Granica śniegu
+  jest też dokładniejsza przy oglądaniu gór z daleka.
+- Rzeki przy górzystym wybrzeżu docierają do linii morza.
+  Wcześniejsze światy zachowują swój teren również przy dalszej eksploracji.
+
 ## 1.55.0 - Różnorodne korony i kora drzew
 
 Wersja robocza. Zmiany względem 1.54.3.

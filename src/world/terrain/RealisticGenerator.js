@@ -385,7 +385,7 @@ function patchLevel(cover) {
 export class RealisticGenerator {
 
     // shape - profil terenu (shapes.js): 'legacy' - teren sprzed 1.45.0
-    // (morze 48, góry do 128), 'tall' - teren 346 (morze 96, góry do ok. 320).
+    // (morze 48, góry do 128), 'tall' - teren 346, 'alpine' - rozległe pasma.
 
     constructor(seed, { shape = 'legacy', naturalTrees = false } = {}) {
 
@@ -394,9 +394,9 @@ export class RealisticGenerator {
         this.type = 'realistic';
         this.naturalTrees = naturalTrees === true;
 
-        // Wszystkie liczby kształtu terenu (TerrainShape.js albo
-        // TerrainShapeTall.js) - czyta je też Geology, Biomes, Rivers, Forests.
+        // Profil rzeźby terenu czytają też Geology, Biomes, Rivers i Forests.
         this.shape = terrainShape(shape);
+        this.alpine = this.shape.ALPINE === true;
         this.shapeName = shape;
 
         this.seaLevel = this.shape.SEA_LEVEL;
@@ -445,6 +445,11 @@ export class RealisticGenerator {
             patches: noise(28),
             clay: noise(29)
         };
+        if (this.alpine) {
+            this.noise.spurs = noise(107);
+            this.snowSlopes = new Map();
+            this.snowSample = {};
+        }
 
         // Pod kamykiem zachowujemy rodzaj skały z już wyliczonej kolumny.
         this.looseStoneIds = new Map(Object.entries(LOOSE_ROCK_BLOCKS).map(([type, block]) =>
@@ -588,6 +593,30 @@ export class RealisticGenerator {
     }
 
 
+    // Śnieg na zboczu zależy od nachylenia całej ściany, a nie od
+    // pojedynczego schodka. Próba rzeźby co 8 bloków jest wspólna dla
+    // chunków, mapy i horyzontu. DETAIL_MACRO nie wchodzi w rzeki ani biomy.
+    snowSlopeNode(x, z) {
+        const key = x * (2 * WORLD_BORDER + 32) + z;
+        const cached = this.snowSlopes.get(key);
+        if (cached !== undefined) return cached;
+        const s = this.snowSample;
+        const dx = this.compute(x + 8, z, DETAIL_MACRO, s).macro - this.compute(x - 8, z, DETAIL_MACRO, s).macro;
+        const dz = this.compute(x, z + 8, DETAIL_MACRO, s).macro - this.compute(x, z - 8, DETAIL_MACRO, s).macro;
+        const slope = Math.hypot(dx, dz) / 16;
+        if (this.snowSlopes.size >= 4096) this.snowSlopes.clear();
+        this.snowSlopes.set(key, slope);
+        return slope;
+    }
+
+    snowSlope(x, z) {
+        const x0 = Math.floor(x / 8) * 8, z0 = Math.floor(z / 8) * 8;
+        const u = (x - x0) / 8, v = (z - z0) / 8;
+        const north = this.snowSlopeNode(x0, z0) * (1 - u) + this.snowSlopeNode(x0 + 8, z0) * u;
+        const south = this.snowSlopeNode(x0, z0 + 8) * (1 - u) + this.snowSlopeNode(x0 + 8, z0 + 8) * u;
+        return north * (1 - v) + south * v;
+    }
+
     // Pole "grzbietów": 1 na linii grzbietu, w dół po obu stronach.
 
     ridged(noise, x, z, scale, octaves) {
@@ -627,7 +656,7 @@ export class RealisticGenerator {
 
         // 1. Kontynent: morze ↔ ląd.
 
-        const continent = this.field(N.continent, warpX, warpZ, S.continent, detail === DETAIL_COARSE ? 3 : 4);
+        const continent = this.field(N.continent, warpX, warpZ, S.continent, !this.alpine && detail === DETAIL_COARSE ? 3 : 4);
 
         const base = profile(SH.CONTINENT_PROFILE, continent);
 
@@ -673,15 +702,17 @@ export class RealisticGenerator {
         // Góry: grzbiety (r = 1 na grani), wysokość szczytów się zmienia,
         // przy dużej erozji góry są niższe i łagodniejsze.
 
-        const ridge = this.ridged(N.ridges, warpX, warpZ, S.ridges, detail === DETAIL_COARSE ? 2 : 3);
-
-        const peaks = 0.7 + 0.3 * this.field(N.peaks, x, z, S.peaks, 1);
-
-        const ridgeShape = Math.pow(ridge, 1.2 + 0.8 * (1 - flatness));
-
-        const massif =
-            mountains *
-            (SH.MOUNTAIN_BASE + SH.MOUNTAIN_RIDGE * ridgeShape * peaks * (1 - 0.3 * flatness));
+        let ridge, massif;
+        if (this.alpine) {
+            ridge = this.ridged(N.ridges, warpX, warpZ, S.ridges, 3);
+            massif = SH.alpineMassif(this, warpX, warpZ, ridge, mountains, flatness);
+        } else {
+            ridge = this.ridged(N.ridges, warpX, warpZ, S.ridges, detail === DETAIL_COARSE ? 2 : 3);
+            const peaks = 0.7 + 0.3 * this.field(N.peaks, x, z, S.peaks, 1);
+            const ridgeShape = Math.pow(ridge, 1.2 + 0.8 * (1 - flatness));
+            massif = mountains *
+                (SH.MOUNTAIN_BASE + SH.MOUNTAIN_RIDGE * ridgeShape * peaks * (1 - 0.3 * flatness));
+        }
 
 
         // 4. Wzgórza i pagórki.
@@ -741,12 +772,15 @@ export class RealisticGenerator {
         // teren nie schodzi poniżej morza (poza depresjami) - inaczej przy
         // brzegu woda stałaby "ścianą" obok suchego dołka.
 
-        const ocean = base < 0;
+        // Przybrzeżne podgórze może wynieść dno ponad morze. Na takim
+        // brzegu rzeka nadal płynie do ujścia. Decyzja wspólna dla LOD i rzek.
+        const ocean = base < 0 && (!this.alpine || macro < 0);
 
         if (!ocean && depression < 0.05) {
             macro = Math.max(macro, 0);
         }
 
+        if (this.alpine) macro = SH.roundSummit(macro, this.top - 6 - SEA);
         if (macroOnly) {
 
             out.macro = SEA + macro;
@@ -826,6 +860,7 @@ export class RealisticGenerator {
 
 
         height += crag - gully;
+        if (this.alpine) height = SH.roundSummit(height, this.top - 6 - SEA);
 
 
         if (!ocean && depression < 0.05) {
@@ -1366,7 +1401,7 @@ export class RealisticGenerator {
         if (height + 1 < this.top && !(sample.water > height)) {
 
             let decoration = this.decorationAt(x, z, sample, kind, biome, ground);
-            if (!decoration && this.shapeName === 'tall' && out[height] !== ids.snow) {
+            if (!decoration && this.shape.ALTITUDE && out[height] !== ids.snow) {
                 const shore = key === 'beach' || sample.riverGap < 4 || sample.lakeGap < 4;
                 const chance = kind === 'rock' || out[height] === ids.gravel ? 0.035 : shore ? 0.025 : 0.002;
                 if (hash01(this.plantSeed, x, z, 6751) < chance) {
@@ -1881,7 +1916,7 @@ export class RealisticGenerator {
             highest = Math.max(highest, sample.height);
             mountainStrength = Math.max(mountainStrength, sample.mountains);
         }
-        const rough = mountainStrength > 0.5 && highest - lowest > this.shape.MOUNTAIN_RIDGE / 4;
+        const rough = mountainStrength > 0.5 && highest - lowest > this.shape.MOUNTAIN_RIDGE / (this.alpine ? 6 : 4);
         if (this.farRidgeTiles.size >= 512) this.farRidgeTiles.delete(this.farRidgeTiles.keys().next().value);
         this.farRidgeTiles.set(key, rough);
         return rough;
@@ -1923,6 +1958,8 @@ export class RealisticGenerator {
         }
 
         const top = (refineRidges ? this.farRidgeHeight(x, z, spacing, sample) : sample.height) + 1;
+        // Po doprecyzowaniu grani wyznacz śnieg i skały na tej samej wysokości co siatka.
+        if (this.alpine && refineRidges) sample.height = top - 1;
         const kind = this.surfaceKind(x, z, sample, 0);
 
         const biome = this.biomes.classify(x, z, sample, 0, 0, spacing >= 8);

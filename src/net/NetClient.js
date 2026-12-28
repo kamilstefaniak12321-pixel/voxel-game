@@ -10,6 +10,7 @@
 
 import * as THREE from 'three';
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../config.js';
+import { TERRAIN_TYPES } from '../world/terrain/generators.js';
 import { RaftBody } from '../game/RaftPhysics.js';
 import { isForagedId } from '../game/Drops.js';
 import { chestState } from '../game/ChestState.js';
@@ -75,7 +76,7 @@ export class NetClient extends NetSession {
             connection.onClose = () => { clearTimeout(timer); reject(new Error('Gospodarz zakończył połączenie.')); };
             connection.send({
                 t: MSG.HELLO, protocol: PROTOCOL_VERSION, name: client.name, id, skin,
-                registry: registryFingerprint(), supportsNaturalTrees: true
+                registry: registryFingerprint(), supportsNaturalTrees: true, terrains: Object.keys(TERRAIN_TYPES)
             });
         }).catch((error) => { connection.close(); throw error; });
         client.welcome = welcome;

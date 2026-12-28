@@ -54,13 +54,14 @@ export const WORLD_SEED = 'lepidolit';
 
 // Typ terenu nowego świata (wybiera się go przy tworzeniu świata;
 // lista: src/world/terrain/generators.js):
-//   'realistic-346' - realistyczny, świat 0-346 (od 1.47.0 domyślny;
+//   'realistic-alpine' - rozległe pasma górskie, domyślny dla nowych światów,
+//   'realistic-346' - wcześniejszy profil 346 (od 1.47.0;
 //                     docs/teren-346.md, docs/generator-terenu.md),
 //   'realistic'     - dawny realistyczny (morze 48, góry do 128) - światy
 //                     sprzed 1.47.0; nowe tylko w trybie programisty,
 //   'classic'       - pierwszy generator gry (wartości niżej).
 // Światy zapisane przed wprowadzeniem typów są klasyczne.
-export const DEFAULT_TERRAIN = 'realistic-346';
+export const DEFAULT_TERRAIN = 'realistic-alpine';
 
 // Tryb gry nowego świata (do wyboru przy tworzeniu, /tryb w grze):
 //   'adventure' - przygoda: zniszczone bloki trafiają do ekwipunku,

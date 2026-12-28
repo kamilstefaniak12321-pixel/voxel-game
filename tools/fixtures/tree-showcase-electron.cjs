@@ -13,5 +13,6 @@ app.whenReady().then(async () => {
             backgroundThrottling: false } });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     await window.loadURL('about:blank');
+    console.log('VOXEL_QA_WINDOW_READY');
 });
 app.on('window-all-closed', () => app.quit());

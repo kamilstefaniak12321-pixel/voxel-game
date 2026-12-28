@@ -31,7 +31,7 @@ export const NAME_MAX = 16;
 
 // Typy wiadomości.
 export const MSG = {
-    HELLO: 'hello',          // gość -> gospodarz: { protocol, name, id, skin, registry }
+    HELLO: 'hello',          // gość -> gospodarz: { protocol, name, id, skin, registry, supportsNaturalTrees, terrains }
     WELCOME: 'welcome',      // gospodarz -> gość: świat, stan, gracze
     REJECT: 'reject',        // gospodarz -> gość: { reason }
     CHUNK_REQUEST: 'cq',     // gość -> gospodarz: { keys: ["cx,cz", ...] }

@@ -7,8 +7,8 @@
 //   rośliny i progi biomów bez zmian; stary teren bez zmian,
 // - pola naprawdę zmieniają się wolniej, a lasy są rozleglejsze niż
 //   w dawnym terenie (liczone na prawdziwym generatorze),
-// - teren 346 jest domyślny dla nowych światów i jest w każdym trybie
-//   gry; dawny realistyczny tylko w trybie programisty,
+// - nowe światy mają profil górski, poprzednie profile pozostają
+//   dostępne przy tworzeniu świata w trybie programisty,
 // - start nowego świata w umiarkowanym klimacie,
 // - /biom znajdz szuka trzy razy dalej (krok rośnie z odległością),
 //   /biom rozmiar, /teren profil, mapa w skali 128,
@@ -180,15 +180,17 @@ function forestRuns(terrain, min) {
 
 // --- Typ terenu nowych światów ---------------------------------------
 
-equal(DEFAULT_TERRAIN, 'realistic-346', 'Nowy świat: teren 346');
-equal(createWorldInfo('Nowy', 1).terrain, 'realistic-346', 'Dane nowego świata: teren 346');
-check(!TERRAIN_TYPES['realistic-346'].developer && !TERRAIN_TYPES['realistic-346'].hidden, 'Teren 346 w każdym trybie gry');
+equal(DEFAULT_TERRAIN, 'realistic-alpine', 'Nowy świat: teren górski');
+equal(createWorldInfo('Nowy', 1).terrain, DEFAULT_TERRAIN, 'Dane nowego świata: teren górski');
+check(TERRAIN_TYPES['realistic-346'].developer === true && !TERRAIN_TYPES['realistic-346'].hidden, 'Teren 346 w trybie programisty');
 check(TERRAIN_TYPES.realistic.developer === true && !TERRAIN_TYPES.realistic.hidden, 'Dawny realistyczny: nowy świat tylko w trybie programisty');
-equal(Object.keys(TERRAIN_TYPES).filter((type) => !TERRAIN_TYPES[type].hidden && !TERRAIN_TYPES[type].developer), ['realistic-346', 'classic'],
+equal(Object.keys(TERRAIN_TYPES).filter((type) => !TERRAIN_TYPES[type].hidden && !TERRAIN_TYPES[type].developer), ['realistic-alpine', 'classic'],
     'Tereny przy tworzeniu świata (przygoda, kreatywny)');
-equal([terrainName('realistic-346'), terrainName('realistic')], ['Realistyczny', 'Realistyczny (dawny)'], 'Nazwy terenów');
+equal([terrainName(DEFAULT_TERRAIN), terrainName('realistic-346'), terrainName('realistic')],
+    ['Realistyczny', 'Realistyczny (346)', 'Realistyczny (dawny)'], 'Nazwy terenów');
 check(createGenerator('realistic', SEED).shapeName === 'legacy' && createGenerator('realistic-346', SEED).shapeName === 'tall', 'Numery terenów znaczą to samo co dotąd');
-check(TEXTS.terrainNotes['realistic-346'].includes('346') && !/prób/i.test(TEXTS.terrainNotes['realistic-346']) && TEXTS.terrainNotes.realistic.includes('Dawny'),
+check(TEXTS.terrainNotes[DEFAULT_TERRAIN]?.includes('górskie') && TEXTS.terrainNotes['realistic-346'].includes('346') &&
+    !/prób/i.test(TEXTS.terrainNotes['realistic-346']) && TEXTS.terrainNotes.realistic.includes('Dawny'),
     'Opisy terenów w menu');
 check(read('src/ui/Menu.js').includes('terrainTypes().includes(DEFAULT_TERRAIN) ? DEFAULT_TERRAIN : terrainTypes()[0]'), 'Menu zaczyna od domyślnego terenu');
 check(read('src/menu/menuScene.js').includes("terrain: 'realistic'"), 'Tło menu zostaje na dawnym terenie (ustawione widoki)');
@@ -291,7 +293,7 @@ check(read('src/menu/menuScene.js').includes("terrain: 'realistic'"), 'Tło menu
 
     // Profil terenu mówi, jak duże są biomy.
     const profile = teren.run(['profil'], context(generator, 'realistic-346'));
-    check(profile.includes('Teren: Realistyczny |') && profile.includes('plamach ok. 600 bloków') && profile.includes('co ok. 10 km') && profile.includes('3 razy większe'),
+    check(profile.includes('Teren: Realistyczny (346) |') && profile.includes('plamach ok. 600 bloków') && profile.includes('co ok. 10 km') && profile.includes('3 razy większe'),
         `/teren profil w terenie 346: ${profile.split('\n').at(-1)}`);
     const oldProfile = teren.run(['profil'], context(old, 'realistic'));
     check(oldProfile.includes('Teren: Realistyczny (dawny) |') && oldProfile.includes('plamach ok. 200 bloków') && oldProfile.includes('co ok. 3 km') && !oldProfile.includes('razy większe'),

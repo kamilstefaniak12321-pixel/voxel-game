@@ -29,19 +29,28 @@ import { TestSiteGenerator } from './TestSiteGenerator.js';
 //
 // Pola wpisu: name - nazwa w menu, developer - tylko w trybie
 // programisty, hidden - nie ma go przy tworzeniu świata (stare światy),
-// worker - chunki generuje osobny wątek (ChunkGeneration.js).
+// worker - chunki generuje osobny wątek (ChunkGeneration.js),
+// requiresSupport - gość musi potwierdzić obsługę terenu w HELLO.
 //
 // Nowy typ terenu = nowa klasa z tymi metodami + wpis niżej.
 // ------------------------------------------------------------
 
 export const TERRAIN_TYPES = {
 
-    // Teren realistyczny nowych światów (od 1.47.0; docs/teren-346.md):
+    'realistic-alpine': {
+        name: 'Realistyczny',
+        worker: true,
+        requiresSupport: true,
+        create: (seed, naturalTrees) => new RealisticGenerator(seed, { shape: 'alpine', naturalTrees })
+    },
+
+    // Poprzedni teren realistyczny (od 1.47.0; docs/teren-346.md):
     // świat 0-346, morze 96, góry do ok. 320, biomy trzy razy większe.
     // W 1.45.0 i 1.46.0 był próbny (tryb programisty) i miał mniejsze
     // biomy - numer terenu został ten sam.
     'realistic-346': {
-        name: 'Realistyczny',
+        name: 'Realistyczny (346)',
+        developer: true,
         worker: true,
         create: (seed, naturalTrees) => new RealisticGenerator(seed, { shape: 'tall', naturalTrees })
     },

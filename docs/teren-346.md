@@ -6,6 +6,30 @@
 > (PR #200, wydana). Etap 3 - wersja 1.47.0 (PR #201): biomy 3 razy
 > większe, teren 346 jest terenem nowych światów.
 
+## Pasma górskie od 1.56.0
+
+Nowy świat „Realistyczny” zapisuje identyfikator `realistic-alpine`.
+Wcześniejszy `realistic-346` nadal korzysta z profilu `tall`, również
+w nieodkrytych miejscach. Oba profile mają morze na Y=96 i pułap budowy
+Y=345. Gość w nowym świecie potwierdza w HELLO obsługę jego generatora,
+bo samodzielnie odtwarza teren z ziarna.
+
+[TerrainShapeAlpine.js](../src/world/terrain/TerrainShapeAlpine.js)
+dziedziczy klimat i poziomy wysokościowe z profilu 346. Większe skale
+kontynentów i wypiętrzeń wydłużają przejścia między nizinami a górami.
+Drugie pole grzbietów przebiega pod kątem do pierwszego i tworzy boczne
+żebra. Ostatnie 34 bloki pod pułapem terenu łagodnie ograniczają przyrost
+wysokości. Rzeki, mapa i daleki teren korzystają z tej samej rzeźby.
+Nachylenie decydujące o zaleganiu śniegu jest interpolowane z siatki co
+8 bloków, niezależnej od odległości od gracza.
+
+Porównanie można powtórzyć poleceniem `node tools/sprawdz_rozleglosc_pasm.mjs`.
+Test mierzy długość ciągłych odcinków od Y=168 na przekrojach wzdłuż
+obu osi co 112 bloków dla ziaren 42, 13291 i 749. Pomija małe formy
+terenu i wcięcia rzek. Testy `sprawdz_gory_spojnosc.mjs` i
+`sprawdz_profil_gorski.mjs` sprawdzają rzeczywiste bloki, granice
+chunków, daleki widok, zapis i tryb wieloosobowy.
+
 ## Co ustaliliśmy
 
 | Pytanie | Decyzja Kamila |

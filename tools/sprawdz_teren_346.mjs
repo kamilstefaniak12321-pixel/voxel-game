@@ -4,7 +4,7 @@
 // - profile terenu (world/terrain/shapes.js): stary teren bez zmian,
 //   teren 346 - morze 96, góry do ok. 320, przeliczenie wysokości na
 //   skalę starego terenu (granice biomów, lasu, skał, śniegu),
-// - typ terenu 'realistic-346' (od 1.47.0 domyślny dla nowych światów;
+// - typ terenu 'realistic-346' (domyślny w 1.47.0;
 //   biomy 3 razy większe - tools/sprawdz_biomy_x3.mjs), chunki w osobnym
 //   wątku jak w dawnym realistycznym,
 // - kształt: głębokie oceany, góry ponad 280 bez ścinania granicą,
@@ -108,8 +108,8 @@ checks++;
 // --- Typ terenu ---------------------------------------------------
 
 const type = TERRAIN_TYPES['realistic-346'];
-check(type && !type.developer && !type.hidden, 'Teren 346: typ terenu w każdym trybie gry (od 1.47.0)');
-equal([terrainName('realistic-346'), terrainName('realistic')], ['Realistyczny', 'Realistyczny (dawny)'], 'Nazwy w menu');
+check(type?.developer === true && !type.hidden, 'Teren 346: nowy świat w trybie programisty');
+equal([terrainName('realistic-346'), terrainName('realistic')], ['Realistyczny (346)', 'Realistyczny (dawny)'], 'Nazwy w menu');
 check(generatesInWorker('realistic-346') && generatesInWorker('realistic') && !generatesInWorker('classic') && !generatesInWorker('flat'),
     'Chunki terenu 346 w osobnym wątku (jak realistyczny)');
 check(read('src/ui/texts.js').includes("'realistic-346':"), 'Opis typu terenu w menu');

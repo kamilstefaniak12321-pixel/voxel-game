@@ -10,6 +10,9 @@ import { plantWindUniforms, PLANT_WIND_GLSL, TREE_SWAY_GLSL } from './PlantWind.
 import { swayScale } from '../blocks/treeSway.js';
 import { treeShakeUniforms, TREE_SHAKE_GLSL } from './TreeShake.js';
 import { WATER_WAVE_GLSL, SEA_FOAM_GLSL } from './WaterWave.js';
+import { WATER_SHALLOW_RGB } from './WaterOptics.js';
+import { waterReflectionUniforms } from './WaterReflections.js';
+import { WATER_SURFACE_GLSL, WATER_TRANSMISSION_GLSL, WATER_OPACITY_GLSL, WATER_LIGHT_GLSL } from './WaterSurface.js';
 import { getSurfaceFaceTexture } from './SurfaceMaterials.js';
 import { blockSurfaceProfile } from './SurfaceProfiles.js';
 import { installSurfaceProfiles } from './LeafLighting.js';
@@ -192,10 +195,12 @@ blockMaterial.onBeforeCompile = (shader, renderer, nested = false) => {
     shader.fragmentShader =
         shader.fragmentShader.replace(
             '#include <color_fragment>',
-            `if (uFarEnabled > 0.5 && uFarTextureBlend > 0.0) {
+            `#ifndef WATER_SURFACE_RENDER
+            if (uFarEnabled > 0.5 && uFarTextureBlend > 0.0) {
                 float farBlur = smoothstep(uFarInner * 0.65, uFarInner, length(vSkyDirection.xz)) * uFarTextureBlend;
                 diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uAtlasAverage, vMapUv).rgb, farBlur);
             }
+            #endif
             // Kolor trawy z klimatu (ChunkMesher - atrybut tint): tylko
             // zielone piksele (źdźbła), ziemia i kwiaty bez zmian.
 
@@ -874,14 +879,8 @@ export const WATER_FALL_MARK = 2;
 // tam, gdzie pod nią nie ma już narysowanego dna (waterMaterial).
 export const FAR_WATER_TINT_RGB = [2.2, 1.13, 0.75];
 
-// Nieprzezroczysta bliska woda (bez dna pod spodem) jest oświetlona
-// jak powierzchnia, a nie jak dno widziane przez wodę - trochę ciemniej,
-// żeby wyglądała jak daleka woda za nią.
-const WATER_EDGE_SHADE = 0.82;
-
-const glslVec3 = (v) => `vec3(${v.map((x) => x.toFixed(3)).join(', ')})`;
-
 export const waterUniforms = {
+    ...waterReflectionUniforms,
 
     // Jak wysoko faluje powierzchnia (bloki; 0 = płaska) - /woda fale.
     uWaveHeight: plantWindUniforms.uWaveHeight,
@@ -957,7 +956,8 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
     Object.assign(shader.uniforms, waterUniforms, chunkMaskUniforms);
 
     // Woda nie moknie.
-    shader.fragmentShader = `#define NO_WET_GROUND\n${shader.fragmentShader}`;
+    // UV wody koduje nurt. Średnia z atlasu usunęłaby kolor głębi przy granicy chunków.
+    shader.fragmentShader = `#define WATER_SURFACE_RENDER\n#define NO_WET_GROUND\n${shader.fragmentShader}`;
 
 
     shader.vertexShader = shader.vertexShader
@@ -967,6 +967,10 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
             uniform float uTime;
             uniform float uWaveHeight;
             attribute vec2 plantMotion;
+            #ifdef POTATO
+                attribute vec2 surfaceProfile;
+                varying vec2 vSurfaceProfile;
+            #endif
             varying vec3 vWaterWorld;
             varying vec3 vWaterNormal;
             varying float vWaterFace;
@@ -994,6 +998,9 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
             }
 
             vWaterWorld = waterWorld;
+            #ifdef POTATO
+                vSurfaceProfile = surfaceProfile;
+            #endif
             vWaterNormal = normalize(mat3(modelMatrix) * objectNormal);
             vWaterFace = plantMotion.y * 2.0 - 1.0;`
         );
@@ -1011,6 +1018,9 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
             uniform float uWaterOpacityGrazing;
             uniform vec3 uWaterAverage;
             uniform float uSeaFoam;
+            #ifdef POTATO
+                varying vec2 vSurfaceProfile;
+            #endif
             varying vec3 vWaterWorld;
             varying vec3 vWaterNormal;
             varying float vWaterFace;
@@ -1035,6 +1045,7 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
             ${SEA_FOAM_GLSL}
 
             ${WATERFALL_PIXEL_GLSL}
+            ${WATER_SURFACE_GLSL}
             ${WATERFALL_AVERAGE_GLSL}`
         )
         .replace(
@@ -1091,12 +1102,13 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
 
                 float depth = fall - fract(vWaterWorld.y);
 
-                vec4 fallPixel = waterfallPixel(waterPlane, depth, uTime, uWaterAverage);
+                vec3 fallColor = mix(vec3(${WATER_SHALLOW_RGB.join(', ')}), uWaterAverage, 0.18);
+                vec4 fallPixel = waterfallPixel(waterPlane, depth, uTime, fallColor);
 
                 // Z daleka (piksel mniejszy niż piksel ekranu) - średni kolor.
                 float fallFar = smoothstep(0.6, 1.8, max(waterLod, log2(max(waterTexels.x, waterTexels.y) * 16.0 / uAtlasTile)));
 
-                waterColor = vec4(mix(fallPixel.rgb, waterfallAverage(depth, uWaterAverage), fallFar), 1.0);
+                waterColor = vec4(mix(fallPixel.rgb, waterfallAverage(depth, fallColor), fallFar), 1.0);
 
                 // Spadająca woda jest gęsta, piana prawie całkiem kryje.
                 waterFoam = 0.62 + 0.1 * fallPixel.a;
@@ -1105,6 +1117,7 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
 
             // Sztorm: piana pojawia się w krótkich odcinkach na grzbietach.
 
+            ${WATER_TRANSMISSION_GLSL}
             float seaWhite = 0.0;
 
             if (uSeaFoam > 0.01 && vWaterFace > 0.5 && abs(vWaterWorld.y - uSeaSurface) < 1.0) {
@@ -1132,6 +1145,7 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
             float waterFacing = abs(dot(normalize(cameraPosition - vWaterWorld), waterNormal));
 
             diffuseColor.a = mix(uWaterOpacityGrazing, uWaterOpacity, pow(waterFacing, 0.6));
+            ${WATER_OPACITY_GLSL}
 
             // Spieniona spadająca woda prawie nie prześwituje.
 
@@ -1175,7 +1189,6 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
                     }
 
                     diffuseColor.a = mix(diffuseColor.a, 1.0, waterEdge);
-                    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * ${glslVec3(FAR_WATER_TINT_RGB.map((v) => v * WATER_EDGE_SHADE))}, waterEdge);
 
                 }
 
@@ -1184,6 +1197,11 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
             // Piana sztormu ma własną biel - nie barwi jej kolor wody ani
             // zabarwienie przy granicy dalekiego terenu.
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.94, 0.97), seaWhite * 0.9);`
+        )
+        .replace(
+            '#include <opaque_fragment>',
+            `${WATER_LIGHT_GLSL}
+            #include <opaque_fragment>`
         );
 
 };

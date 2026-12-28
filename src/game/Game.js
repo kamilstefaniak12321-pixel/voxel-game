@@ -50,6 +50,7 @@ import { SunShadows } from '../rendering/Shadows.js';
 import { LightShafts } from '../rendering/LightShafts.js';
 import { WorldOutput } from '../rendering/WorldOutput.js';
 import { lightingUniforms, resetLightingDiagnostics } from '../rendering/LightingDiagnostics.js';
+import { WaterReflections } from '../rendering/WaterReflections.js';
 import { prewarmWaterMaterial, waterShaderVariantKey } from '../rendering/WaterMaterialWarmup.js';
 import { prewarmScenes, warmupObject, markShadersReady, COLORED_MODEL_ATTRIBUTES, MODEL_ATTRIBUTES } from '../rendering/ShaderWarmup.js';
 import { createTorchModel, disposeTorchModel } from '../rendering/TorchMaterial.js';
@@ -615,6 +616,7 @@ export class Game extends GameInteraction {
 
         this.lightShafts = new LightShafts(renderer);
         this.worldOutput = new WorldOutput(renderer);
+        this.waterReflections = new WaterReflections();
 
         this.shaftColor = new THREE.Color();
 
@@ -1921,6 +1923,9 @@ export class Game extends GameInteraction {
         // Kamera w niskiej chmurze - mgła chmury na bliskim terenie.
 
         if (this.weather) this.updateCloudFog(camera);
+        this.waterReflections?.update(renderer, this.scene, camera, this.world, waterMaterial,
+            !this.water.underwater && !('POTATO' in waterMaterial.defines) && !lightingUniforms.uLightingDebug.value,
+            this.farTerrain);
 
 
         // Pod wodą zamiast nieba i dalekiego terenu - tło w kolorze wody
@@ -3300,6 +3305,7 @@ export class Game extends GameInteraction {
 
         this.lightShafts.dispose();
         this.worldOutput.dispose();
+        this.waterReflections?.dispose();
         resetLightingDiagnostics();
 
         this.bounce.dispose();

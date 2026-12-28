@@ -107,6 +107,12 @@ function expand(source) {
     const broad=new Set(),fine=new Set();
     for(let p=0;p<64*64;p++){broad.add(foam.image.data[p*4]);fine.add(foam.image.data[p*4+1]);}
     ok(broad.size>100&&fine.size>100,'foam has irregular patterns at two different scales');
+    let walls=0,holes=0,overlap=0;
+    for(let i=2;i<foam.image.data.length;i+=4) {
+        const wall=foam.image.data[i]>127,hole=foam.image.data[i+1]>127;
+        if(wall)walls++;if(hole)holes++;if(wall&&hole)overlap++;
+    }
+    ok(walls>400&&holes>400&&overlap<.05*holes,'bubble walls and clear centres occupy different regions of the same texture');
     eq([mist.image.width,mist.image.height,mist.image.data.byteLength],[32,32,4096],'mist texture remains 4 KiB');
     for(let i=0;i<32;i++)for(const p of [i,31*32+i,i*32,i*32+31])eq(mist.image.data[p*4+3],0,'all billboard edges are fully transparent');
     ok(mist.image.data[(16*32+16)*4+3]>150,'soft mist has visible density inside');
@@ -322,6 +328,23 @@ function expand(source) {
     const landing=effects.landings[0];landing.splash=0;effects.emitFrom(landing,1);
     eq(emissions.length,Math.floor(waterfallStrength(10).splash),'emission rate now counts only retained cube droplets');
     ok(emissions.every(p=>p.gravity===15&&p.spin===4),'no legacy cube foam or cube mist is emitted');
+    // A dam or a detached pool can stop the receiving current without
+    // removing the falls. The legacy column current must not leak through.
+    f.world.getWaterFlow=()=>null;
+    effects.findLandings(.5,.5);finish(effects.ripples,effects.foam);
+    const still=effects.landings[0],flow=effects.foam.geometry.attributes.foamFlow;
+    const slot=effects.foam.slots.get(effects.ripples.surface.entries[0].id);
+    const first=slot.index*RIPPLE_PATCHES_PER_EMITTER*4;
+    eq([flow.getX(first),flow.getY(first)],[0,0],'a blocked current stops drifting foam on the existing mask');
+    const random=Math.random;
+    try {
+        Math.random=()=>.5;
+        effects.drop(landing,waterfallStrength(10));
+        const velocity=emissions.at(-1).velocity.clone();
+        effects.drop(still,waterfallStrength(10));
+        const change=velocity.sub(emissions.at(-1).velocity);
+        ok(change.x>0&&change.z<0&&change.y===0,'current carries spray downstream without changing launch height');
+    } finally { Math.random=random; }
     const camera=new THREE.PerspectiveCamera();camera.rotation.y=.4;camera.updateMatrixWorld();
     effects.update(0,null,camera);
     near(effects.mist.material.uniforms.uMistRight.value.x,Math.cos(.4),'optional camera reaches the billboard renderer');

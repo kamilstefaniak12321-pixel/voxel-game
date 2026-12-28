@@ -5,7 +5,7 @@
 // tekstura tafli. U góry (przy krawędzi) woda jest ciemna, w pionowych
 // smugach z jasnymi kreskami, niżej coraz więcej białej piany z turkusowymi
 // kreskami, a po kilku blokach spadku - prawie sama piana. Na tafli pod
-// wodospadem (WaterfallRipples.js) leży biała plama piany z kropkami.
+// wodospadem (WaterfallFoam.js) odrywają się od niej smugi niesione nurtem.
 //
 // Wszystko liczy shader - bez nowych tekstur w atlasie:
 // - minipiksele 16 na blok w świecie (jak tekstury bloków), krok ruchu
@@ -110,33 +110,26 @@ export const WATERFALL_AVERAGE_GLSL = /* glsl */ `
     }
 `;
 
-// Plama piany na tafli pod wodospadem (WaterfallRipples.js): biel z małymi
-// turkusowymi kropkami 2 x 2 px, które odpływają od środka. Zwraca kolor
-// (rgb) i krycie (a; 0 - poza pianą). center - środek uderzenia,
-// radius - promień plamy w blokach.
+// Przy uderzeniu woda stale się pieni. Dalej nurt rozciąga pianę w pasma,
+// w których pozostają cienkie ścianki pęcherzyków i prześwity na wodę.
 export const WATERFALL_POOL_FOAM_GLSL = /* glsl */ `
-    vec4 waterfallPoolFoam(vec2 world, vec2 center, float radius, float time, vec3 base) {
+    vec4 waterfallPoolFoam(float radial, float downstream, float strength,
+                           vec4 wake, vec4 surge, vec3 base) {
+        float front = radial + 0.22 * (0.5 - surge.r) + 0.15 * (0.5 - wake.g) - 0.14 * downstream;
+        float impact = 1.0 - smoothstep(0.31, 0.57, front);
+        float spread = 1.0 - smoothstep(0.38, 0.83, front);
 
-        vec2 pixel = floor(world * 16.0);
-        vec2 offset = (pixel + 0.5) / 16.0 - center;
-        float dist = length(offset);
+        float wall = mix(wake.b, surge.b, impact);
+        float hole = mix(wake.a, surge.a, impact);
+        float density = 0.52 * wake.r + 0.28 * wake.g + 0.2 * surge.g;
+        float ribbons = smoothstep(0.43, 0.69, density + 0.24 * wall);
+        float trail = spread * ribbons * (0.32 + strength);
+        float crest = min(0.98, 0.64 + 0.68 * strength) * (0.85 + 0.15 * surge.g);
+        float alpha = mix(trail, crest, impact) * (1.0 - 0.65 * hole);
+        alpha *= 1.0 - smoothstep(0.88, 1.0, radial);
 
-        // Postrzępiony brzeg: każdy piksel ma trochę inną granicę.
-        float edge = radius * (0.82 + 0.3 * waterfallHash(pixel * 0.5 + 3.0));
-        if (dist > edge) return vec4(0.0);
-
-        // Kropki odpływają od środka po pół piksela na klatkę.
-        vec2 drift = sign(offset) * floor(time * 6.0);
-        vec2 cell = floor((pixel - drift) / 2.0);
-        float pick = waterfallHash(cell + 17.0);
-        float rim = smoothstep(0.45, 1.0, dist / max(radius, 0.001));
-
-        vec3 color = pick < 0.16 + 0.22 * rim ? ${shade(WATERFALL_SHADES.mid)}
-            : pick < 0.26 + 0.24 * rim ? ${shade(WATERFALL_SHADES.light)}
-            : pick < 0.4 ? ${shade(WATERFALL_SHADES.pale)}
-            : ${shade(WATERFALL_SHADES.white)};
-
-        return vec4(color, 0.96 - 0.3 * rim);
-
+        float white = smoothstep(0.18, 0.58, density + 0.27 * wall - 0.43 * hole);
+        vec3 color = mix(${shade(WATERFALL_SHADES.bright)}, ${shade(WATERFALL_SHADES.white)}, white);
+        return vec4(color, alpha);
     }
 `;

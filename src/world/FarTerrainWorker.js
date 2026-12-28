@@ -22,7 +22,7 @@ import { createFarVegetationJob } from './farVegetation.js';
 //   { type: 'ready' }                    - wątek wczytany (wiadomości
 //                                          wysłane wcześniej mogłyby
 //                                          przepaść - gra czeka na to)
-//   { type: 'tile', id, heights, kinds, materialIds, mesh }
+//   { type: 'tile', id, heights, kinds, materialIds, waterDepths, mesh }
 //                                        - wysokości, rodzaje, materiały
 //                                          kratek i gotowa siatka (bez
 //                                          kolorów - null); tablice
@@ -89,25 +89,27 @@ self.onmessage = (event) => {
         const kinds = new Uint8Array(W * W);
         const materialIds = new Uint16Array(W * W);
 
-        sampleFarTile(generator, x0, z0, spacing, cells, heights, kinds, 0, W, materialIds, withVegetation, message.refineRidges);
+        const waterDepths = sampleFarTile(generator, x0, z0, spacing, cells, heights, kinds,
+            0, W, materialIds, withVegetation, message.refineRidges);
 
         const vegetation = withVegetation
             ? createFarVegetationJob(generator, x0, z0, cells * spacing, spacing, heights, kinds, cells).step().data
             : null;
 
         const transfer = [heights.buffer, kinds.buffer, materialIds.buffer];
+        if (waterDepths) transfer.push(waterDepths.buffer);
         if (vegetation) transfer.push(vegetation.buffer);
 
         let mesh = null;
 
         if (palette) {
 
-            mesh = assemble({ heights, kinds, materialIds, vegetation }, message);
+            mesh = assemble({ heights, kinds, materialIds, waterDepths, vegetation }, message);
             transfer.push(...meshBuffers(mesh));
 
         }
 
-        self.postMessage({ type: 'tile', id, heights, kinds, materialIds, vegetation, mesh }, transfer);
+        self.postMessage({ type: 'tile', id, heights, kinds, materialIds, waterDepths, vegetation, mesh }, transfer);
 
     }
 

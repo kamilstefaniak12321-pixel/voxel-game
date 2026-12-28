@@ -3,6 +3,7 @@ import { emitFarLayerFaces, layerEdgeIndex } from './farLayerFaces.js';
 
 import { BASE_TREE_NAMES, TREE_NAMES, TREE_SPECIES } from '../blocks/trees.js';
 import { surfaceMaterialId } from '../rendering/SurfaceMaterials.js';
+import { WATER_ABSORPTION, WATER_DEEP_RGB, WATER_MAX_DEPTH, WATER_SHALLOW_RGB } from '../rendering/WaterOptics.js';
 
 // ------------------------------------------------------------
 // PRÓBKI I SIATKA DALEKIEGO TERENU
@@ -40,6 +41,18 @@ export const GRASS_KINDS = ['grass_warm', 'grass_cool', 'grass_high', 'grass_ari
 export const KINDS = ['grass', 'rock', 'sand', 'water', ...ROCK_KINDS, ...LEAF_KINDS, 'snow', ...GRASS_KINDS];
 
 const WATER_KIND = KINDS.indexOf('water');
+
+// Tafla LOD nie ma osobnego dna, więc jego prześwitywanie uwzględniamy
+// w kolorze rogu. Kodowanie jak w FarTerrain.prepareColors. Cztery próbki
+// na blok pokrywają średnie z czterech sąsiednich kratek.
+const WATER_COLORS = new Uint8Array((4 * WATER_MAX_DEPTH + 1) * 3);
+for (let d = 0; d <= 4 * WATER_MAX_DEPTH; d++) {
+    const clear = Math.exp(-WATER_ABSORPTION * d / 4);
+    for (let c = 0; c < 3; c++) {
+        const value = WATER_DEEP_RGB[c] + (WATER_SHALLOW_RGB[c] - WATER_DEEP_RGB[c]) * clear;
+        WATER_COLORS[d * 3 + c] = Math.round(Math.sqrt(value) * 255);
+    }
+}
 
 const FIRST_LEAF_KIND = KINDS.indexOf(LEAF_KINDS[0]);
 
@@ -137,8 +150,9 @@ export function samplePosition(origin, index, spacing) {
 // rzędzie (z, potem x). heights - y nad wierzchem, kinds - klasyczny rodzaj,
 // materialIds (Uint16) - rzeczywisty materiał lub odcień trawy do atmosfery.
 // fromRow / toRow - tylko część rzędów (liczenie po kawałku w grze).
+// Zwraca głębokości do następnej porcji. Suchy kafel nie wymaga tablicy.
 
-export function sampleFarTile(generator, x0, z0, spacing, cells, heights, kinds, fromRow = 0, toRow = cells + 2, materialIds = null, groundOnly = false, refineRidges = false) {
+export function sampleFarTile(generator, x0, z0, spacing, cells, heights, kinds, fromRow = 0, toRow = cells + 2, materialIds = null, groundOnly = false, refineRidges = false, waterDepths = null) {
 
     const W = cells + 2;
 
@@ -152,14 +166,21 @@ export function sampleFarTile(generator, x0, z0, spacing, cells, heights, kinds,
 
             const surface = generator.farSurface(x, z, spacing, groundOnly, refineRidges);
 
-            heights[row * W + column] = surface.top;
-            kinds[row * W + column] = kindIndex(surface.kind);
-            if (materialIds) materialIds[row * W + column] = surfaceMaterialId(surface.material ?? surface.kind);
+            const i = row * W + column;
+            heights[i] = surface.top;
+            kinds[i] = kindIndex(surface.kind);
+            if (materialIds) materialIds[i] = surfaceMaterialId(surface.material ?? surface.kind);
+            if (kinds[i] === WATER_KIND) {
+                waterDepths ??= new Uint8Array(W * W);
+                const depth = surface.floor == null ? 1 : surface.top - surface.floor;
+                waterDepths[i] = Math.min(WATER_MAX_DEPTH, Math.max(1, depth));
+            }
 
         }
 
     }
 
+    return waterDepths;
 }
 
 
@@ -187,7 +208,8 @@ export function sampleFarTile(generator, x0, z0, spacing, cells, heights, kinds,
 //     0 - na wierzchu wody (wierzch kratki wody, dół ścianki nad wodą) -
 //         shader obniża go do wysokości powierzchni bliskiej wody
 //         (WATER_SURFACE), żeby na granicy z nią nie było szczeliny,
-//   100 - róg kurtyny, 50 - róg kurtyny na wierzchu wody.
+//   100 - róg kurtyny, 50 - róg kurtyny na wierzchu wody,
+//    10 / 230 - wodospad przy tafli / nad lądem (R: spadek w blokach).
 //
 // KURTYNY: na granicach chunków wewnątrz kafelka (kratki do
 // CURTAIN_MAX_SPACING bloków) koron drzew i wody - ścianki od wierzchu
@@ -223,7 +245,7 @@ export function createMeshScratch(cells) {
 }
 
 
-export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, materialIds = null, albedoPalette = null, layers = null) {
+export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, materialIds = null, albedoPalette = null, layers = null, waterDepths = null) {
 
     const N = cells;
 
@@ -237,6 +259,28 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
     const H = (i, j) => heights[(j + 1) * W + i + 1];
     const K = (i, j) => kinds[(j + 1) * W + i + 1];
     const M = (i, j) => materialIds?.[(j + 1) * W + i + 1] ?? surfaceMaterialId(KINDS[K(i, j)]);
+
+    // Nie scalaj płycizny ze środkiem jeziora. W głębi zmiany koloru są
+    // coraz mniejsze, więc duże odcinki morza dalej są jednym prostokątem.
+    const waterBand = (i, j) => {
+        const depth = waterDepths[(j + 1) * W + i + 1];
+        return depth < 3 ? depth : depth < 6 ? 3 : depth < 10 ? 4 : 5;
+    };
+
+    // Współdzielony róg ma ten sam kolor po obu stronach granicy kafli.
+    // Nie uśredniaj tafli na różnych poziomach (np. progów rzecznych).
+    const waterColor = (x, z, y) => {
+        let depth = 0, count = 0;
+        for (let row = z; row <= z + 1; row++) {
+            for (let col = x; col <= x + 1; col++) {
+                const i = row * W + col;
+                if (heights[i] !== y || kinds[i] !== WATER_KIND) continue;
+                depth += waterDepths[i];
+                count++;
+            }
+        }
+        return 3 * Math.round(4 * (count ? depth / count : 1));
+    };
 
 
     let { positions, normals, colors, surfaceAlbedo, shadowQuads } = scratch;
@@ -292,6 +336,10 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
         for (let channel = 0; channel < 3; channel++) {
             surfaceAlbedo[p + channel] = albedoPalette ? albedoPalette[albedo + channel] : palette[color + channel];
         }
+        if (water && faceIndex === 2 && waterDepths) {
+            const offset = waterColor(x / s, z / s, y);
+            for (let c = 0; c < 3; c++) colors[p + c] = surfaceAlbedo[p + c] = WATER_COLORS[offset + c];
+        }
         // Deski, cegły itp. mają historycznie kategorię powierzchni „grass”.
         // W klasycznym oświetleniu zachowaj właściwy kolor ich tekstury ściany.
         if (layers && albedoPalette && color < 9 && material !== grassMaterial) {
@@ -334,9 +382,18 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
     };
 
 
+    // Odróżnij realny spadek od fartucha zasłaniającego szew kafli.
+    // Znacznik zachowuje dotychczasowe obniżenie rogów przy tafli.
+    const markFall = (upper) => {
+        const start = quads * 16;
+        for (let p = start; p < start + 16; p += 4) {
+            colors[p] = Math.min(255, upper - positions[p + 1]);
+            colors[p + 3] = colors[p + 3] === 0 ? 10 : 230;
+        }
+    };
+
     // Ścianka w płaszczyźnie x = const (od a do b wzdłuż z),
     // zwrócona w stronę dir (+1 / -1). lowWater - pod nią woda.
-
     const sideX = (x, a, b, bottom, upper, kind, dir, lowWater, material, shadowBase = bottom, curtain = false, highWater = kind === WATER_KIND) => {
 
         const c = kind * 9;
@@ -357,6 +414,7 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
             corner(3, x, bottom, a, n, -1, -1, c + 6, material, faceIndex, lowWater, curtain, shadowBase);
         }
 
+        if (waterDepths && highWater && !curtain && upper > shadowBase) markFall(upper);
         shadowQuads[quads] = kind !== WATER_KIND && !curtain && upper > shadowBase ? 1 : 0;
         quads++;
 
@@ -385,6 +443,7 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
             corner(3, b, upper, z, 1, 0, n, c + 3, material, faceIndex, highWater, curtain, shadowBase);
         }
 
+        if (waterDepths && highWater && !curtain && upper > shadowBase) markFall(upper);
         shadowQuads[quads] = kind !== WATER_KIND && !curtain && upper > shadowBase ? 1 : 0;
         quads++;
 
@@ -413,10 +472,12 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
             const h = H(i, j);
             const k = K(i, j);
             const m = M(i, j);
+            const band = k === WATER_KIND && waterDepths ? waterBand(i, j) : 0;
 
             let w = 1;
 
-            while (i + w < N && !used[j * N + i + w] && H(i + w, j) === h && K(i + w, j) === k && M(i + w, j) === m) {
+            while (i + w < N && !used[j * N + i + w] && H(i + w, j) === h && K(i + w, j) === k && M(i + w, j) === m
+                && (!band || waterBand(i + w, j) === band)) {
                 w++;
             }
 
@@ -426,7 +487,8 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
 
                 for (let q = 0; q < w; q++) {
 
-                    if (used[(j + d) * N + i + q] || H(i + q, j + d) !== h || K(i + q, j + d) !== k || M(i + q, j + d) !== m) {
+                    if (used[(j + d) * N + i + q] || H(i + q, j + d) !== h || K(i + q, j + d) !== k || M(i + q, j + d) !== m
+                        || (band && waterBand(i + q, j + d) !== band)) {
                         break rows;
                     }
 

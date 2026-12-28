@@ -11,6 +11,19 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.58.0 - Żywa woda
+
+Wersja robocza. Zmiany względem 1.57.0.
+
+- W tafli odbijają się niebo, słońce, drzewa i zbocza. Na najniższym
+  ustawieniu grafiki zostaje tańsze odbicie nieba.
+- Przy brzegu widać dno. Im głębsza woda i niższy kąt patrzenia,
+  tym mniej przez nią widać. Głębia ma ciemniejszy, niebieskozielony kolor.
+- Smugi na rzekach płyną z nurtem. U podnóża wodospadów powstają
+  nieregularne pasma piany, które prąd odrywa od miejsca uderzenia.
+- Zmiany widać też we wcześniej zapisanych światach. Zasady pływania
+  i symulacja wody pozostają bez zmian.
+
 ## 1.57.0 - Rzeki od źródeł do morza
 
 Wersja robocza. Zmiany względem 1.56.0.

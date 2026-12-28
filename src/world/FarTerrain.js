@@ -49,6 +49,10 @@ import {
 } from '../rendering/Shadows.js';
 import { cloudUniforms, CLOUD_SHADOW_GLSL } from '../weather/cloudShader.js';
 import { SEA_CREST_GLSL, SEA_FOAM_GLSL } from '../rendering/WaterWave.js';
+import { WATER_FRESNEL_GLSL, WATER_SHALLOW_RGB } from '../rendering/WaterOptics.js';
+import { WATER_REFLECTION_GLSL } from '../rendering/WaterSurface.js';
+import { waterReflectionUniforms } from '../rendering/WaterReflections.js';
+import { WATERFALL_AVERAGE_GLSL } from '../rendering/WaterfallPixels.js';
 
 import { grassTint } from './terrain/Biomes.js';
 import { SURFACE_FACE_NAMES, SURFACE_MATERIAL_COUNT, getSurfaceFaceTexture, surfaceMaterialId, surfaceMaterialType } from '../rendering/SurfaceMaterials.js';
@@ -284,7 +288,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
 
     material.onBeforeCompile = (shader) => {
 
-        Object.assign(shader.uniforms, skyUniforms, viewUniforms, meteorLightUniforms, shadowUniforms, chunkMaskUniforms, cloudUniforms, {
+        Object.assign(shader.uniforms, skyUniforms, viewUniforms, meteorLightUniforms, shadowUniforms, chunkMaskUniforms, cloudUniforms, waterReflectionUniforms, {
             uLodTint: { value: lodColor },
             uLodDebug: lodDebug,
             uCellSize: { value: cellSize },
@@ -372,8 +376,13 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                 // z wodą daleka woda nie wystaje nad bliską); kurtyna.
 
                 float farFlag = color.a * 255.0;
-                vFarSeaSurface = farFlag < 1.0 && farAxis.y > 0.5 &&
-                    abs(farFlatWorld.y - (uSeaLevel + 1.0)) < 0.6 ? 1.0 : 0.0;
+                // 1: morze z pianą na grzbietach, -1: jezioro lub rzeka.
+                // Boki i kurtyny nie odbijają nieba nawet na linii wody.
+                vFarSeaSurface = farFlag < 1.0 && farAxis.y > 0.5
+                    ? (abs(farFlatWorld.y - (uSeaLevel + 1.0)) < 0.6 ? 1.0 : -1.0) : 0.0;
+                // Wodospad koduje odległość od progu w wolnym zakresie.
+                if (abs(farFlag - 10.0) < 0.5 || abs(farFlag - 230.0) < 0.5)
+                    vFarSeaSurface = -2.0 - color.r * 255.0;
 
                 float farWaterDrop = farFlag < 75.0 ? ${(1 - WATER_SURFACE + WATER_WAVE_HEIGHT + 0.02).toFixed(4)} : 0.0;
 
@@ -488,12 +497,15 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                 varying float vFarSunHeight;
                 uniform float uFogBrightness;
                 uniform float uTime;
+                uniform float uPixelAngle;
                 uniform float uNightDesaturation;
                 uniform vec3 uNightTint;
                 uniform vec3 uLodTint;
                 uniform float uLodDebug;
                 uniform vec2 uFarTileFade;
                 ${CHUNK_MASK_GLSL}
+                ${WATER_REFLECTION_GLSL}
+                ${WATERFALL_AVERAGE_GLSL}
                 ${SKY_COLOR_GLSL}
                 ${AERIAL_SKY_GLSL}
                 ${VIEW_GLSL}
@@ -572,7 +584,8 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                 // Mokra ziemia (weather/cloudShader.js): tam, gdzie pada
                 // albo niedawno padało, teren ciemnieje - z daleka widać,
                 // którędy przeszedł deszcz.
-                diffuseColor.rgb *= 1.0 - 0.3 * groundWetness(vFarWorld);
+                float farSurfaceWater = vFarSeaSurface < -1.5 ? 0.0 : abs(vFarSeaSurface);
+                diffuseColor.rgb *= 1.0 - 0.3 * groundWetness(vFarWorld) * (1.0 - farSurfaceWater);
 
                 // Śnieg (1.14.0): ta sama pokrywa co na bliskich blokach -
                 // z daleka widać białe góry nad zielonymi dolinami i to,
@@ -597,12 +610,27 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
 
                 }
 
+                // Te same progi pienienia co na bliskich wodospadach.
+                if (vFarSeaSurface < -1.5) {
+                    float fall = -vFarSeaSurface - 2.0;
+                    vec3 cascade = waterfallAverage(fall, vec3(${WATER_SHALLOW_RGB.join(', ')}));
+                    #ifndef POTATO
+                        float along = dot(vFarMaskXZ, abs(vFarSide.yx));
+                        vec2 stream = vec2(along, vFarWorld.y + uTime * 2.3) / vec2(14.0, 68.0);
+                        float lod = log2(max(1.0, 12.0 * uPixelAngle * distance(vFarWorld, cameraPosition)));
+                        float streak = textureLod(uCloudNoise, stream, lod).a;
+                        cascade *= 0.74 + 0.52 * streak;
+                    #endif
+                    diffuseColor.rgb = cascade;
+                }
+
                 // To samo pole piany w płaskich współrzędnych oceanu,
                 // także tam, gdzie daleki teren zakrzywia się w kulę.
+                float farFoam = 0.0;
                 if (uSea.x > 0.01 && vFarSeaSurface > 0.5) {
                     float range = distance(vFarMaskXZ, cameraPosition.xz);
                     float crest = range < 220.0 ? seaCrest(vFarMaskXZ, uTime, uSea.yz) : 0.0;
-                    float farFoam = seaFoamAt(uCloudNoise, vFarMaskXZ, uSea.yz, uTime, uSea.x, crest, range);
+                    farFoam = seaFoamAt(uCloudNoise, vFarMaskXZ, uSea.yz, uTime, uSea.x, crest, range);
                     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.94, 0.97), farFoam * 0.9);
                 }
 
@@ -615,7 +643,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
 
                 float farVariation = ${(1 - CELL_VARIATION).toFixed(3)} + ${(2 * CELL_VARIATION).toFixed(3)} * farCellNoise;
 
-                diffuseColor.rgb *= mix(farVariation, 1.0, uAtmosphericLight);
+                diffuseColor.rgb *= mix(farVariation, 1.0, max(uAtmosphericLight, farSurfaceWater));
 
                 diffuseColor.rgb *= mix(vec3(1.0), uLodTint, uLodDebug);`
             )
@@ -679,8 +707,8 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
 
                 }
 
-                // Siatka wysokości nie zawiera jeszcze lokalnych źródeł,
-                // odbić ani emisji. Jawne zera, bez zastępowania ich albedo.
+                // Siatka wysokości nie przenosi lokalnych źródeł,
+                // światła rozproszonego od sąsiadów ani emisji.
                 outgoingLight = surfaceRadiance(diffuseColor.rgb, outgoingLight,
                     vec3(0.0), vec3(0.0), vec3(0.0),
                     nightDesaturation, uNightTint, uAtmosphericLight);
@@ -690,6 +718,42 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                 outgoingLight += surfaceLocalRadiance(diffuseColor.rgb, meteorLight(vFarWorld, inverseTransformDirection(normal, viewMatrix)));
 
                 outgoingLight = applyBrightness(outgoingLight, diffuseColor.rgb);
+
+                if (farSurfaceWater > 0.5 && uUnderwater < 0.5 && uLodDebug < 0.5) {
+                    vec3 offset = vFarWorld - cameraPosition;
+                    float range = max(length(offset), 0.001);
+                    vec3 ray = offset / range;
+                    vec3 waterNormal = inverseTransformDirection(normal, viewMatrix);
+                    #ifndef POTATO
+                        // Zmarszczki przesuwają się po tafli. Wielkość
+                        // piksela na wodzie rośnie przy horyzoncie.
+                        float footprint = uPixelAngle * range / max(dot(-ray, waterNormal), 0.01);
+                        float lod = log2(max(1.0, footprint * 4.0));
+                        vec2 uv = (vFarMaskXZ - vec2(0.17, 0.12) * uTime) / vec2(91.0, 39.0);
+                        vec2 ripple = textureLod(uCloudNoise, uv, lod).ar - 0.5;
+                        ripple *= 0.36 * (1.0 - smoothstep(1.0, 3.5, footprint));
+                        waterNormal = normalize(waterNormal + vec3(ripple.x * 0.11, 0.0, ripple.y * 0.13));
+                    #endif
+                    float facing = clamp(dot(-ray, waterNormal), 0.0, 1.0);
+                    vec3 reflected = reflect(ray, waterNormal);
+                    #ifdef POTATO
+                        vec3 waterSky = mix(uSkyHorizon, uSkyZenith, sqrt(max(reflected.y, 0.0)));
+                    #else
+                        vec3 waterSky = skyColor(reflected);
+                        float sun = max(dot(reflected, uSunDirection), 0.0);
+                        waterSky += uSunHalo * (2.5 * pow(sun, 620.0)) * smoothstep(0.0, 0.1, uSunDirection.y) * farSun;
+                    #endif
+                    if (uCurvature > 0.0) waterSky *= hazeScale(vFarSunHeight);
+                    #ifndef POTATO
+                        waterSky = waterReflection(waterSky, vFarWorld.xz, vFarWorld.y, ripple);
+                    #endif
+                    // Składową odbitą dokłada installLightingDiagnostics
+                    // także w widoku izolującym odblaski materiału.
+                    float fresnel = ${WATER_FRESNEL_GLSL};
+                    fresnel *= (1.0 - farFoam) * uLightingMaterial.y;
+                    outgoingLight *= 1.0 - fresnel;
+                    diagnosticSpecular += waterSky * fresnel;
+                }
 
                 #include <opaque_fragment>`
             )
@@ -1097,7 +1161,8 @@ export class FarTerrain {
 
         tile.pending = 0;
 
-        tile.raw = { heights: message.heights, kinds: message.kinds, materialIds: message.materialIds, vegetation: message.vegetation };
+        tile.raw = { heights: message.heights, kinds: message.kinds, materialIds: message.materialIds,
+            waterDepths: message.waterDepths, vegetation: message.vegetation };
 
         tile.workerMesh = request.version === (tile.sourceVersion ?? 0) ? message.mesh : null;
         tile.workerVersion = request.version;
@@ -1569,7 +1634,8 @@ export class FarTerrain {
 
         while (job.row < W && performance.now() < deadline) {
 
-            sampleFarTile(this.generator, tile.x0, tile.z0, tile.spacing, tile.cells, job.heights, job.kinds, job.row, job.row + 1, job.materialIds, tile.vegetation, tile.refineRidges);
+            job.waterDepths = sampleFarTile(this.generator, tile.x0, tile.z0, tile.spacing, tile.cells,
+                job.heights, job.kinds, job.row, job.row + 1, job.materialIds, tile.vegetation, tile.refineRidges, job.waterDepths);
 
             job.row++;
 
@@ -1584,7 +1650,8 @@ export class FarTerrain {
                 if (!result.done) return;
                 job.vegetation = result.data;
             }
-            tile.raw = { heights: job.heights, kinds: job.kinds, materialIds: job.materialIds, vegetation: job.vegetation };
+            tile.raw = { heights: job.heights, kinds: job.kinds, materialIds: job.materialIds,
+                waterDepths: job.waterDepths, vegetation: job.vegetation };
 
             tile.job = null;
 

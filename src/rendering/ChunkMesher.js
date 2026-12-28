@@ -11,6 +11,7 @@ import {
 } from '../config.js';
 
 import { WATER_FLOW_UV, WATER_FALL_MARK } from './BlockRenderData.js';
+import { WATER_MAX_DEPTH as WATER_PROFILE_DEPTH } from './WaterOptics.js';
 import { getWaterCornerHeight } from '../world/WaterSurface.js';
 import { atmosphericLightToBrightness } from './LightPolicy.js';
 import { getRiverPlantFaces, plantRandom, plantTransform, riverPlantTransform } from './RiverPlantGeometry.js';
@@ -168,7 +169,7 @@ function* fillPaddingSteps(chunk, world, height, first) {
 
     // Warstwy do skopiowania: od `first` do `last` (jedna nad
     // najwyższym blokiem chunka, jeśli mieści się w świecie).
-    // Niższych mesher nie ogląda (patrz hiddenBelow).
+    // Niżej sięga tylko pomiar głębokości w narożnikach (patrz hiddenBelow).
 
     const last = Math.min(height, H - 1);
 
@@ -193,6 +194,10 @@ function* fillPaddingSteps(chunk, world, height, first) {
             const xTo = dx === -1 ? -1 : dx === 0 ? S - 1 : S;
             const zFrom = dz === -1 ? -1 : dz === 0 ? 0 : S;
             const zTo = dz === -1 ? -1 : dz === 0 ? S - 1 : S;
+            // hiddenBelow only checks the four face neighbors. At a shared
+            // water corner the single diagonal column can have a deeper bed.
+            const firstY = dx && dz && source && source.solidBelow <= first
+                ? Math.max(0, first - WATER_PROFILE_DEPTH) : first;
 
 
             for (let z = zFrom; z <= zTo; z++) {
@@ -202,7 +207,7 @@ function* fillPaddingSteps(chunk, world, height, first) {
                     const column = (z - dz * S) * S + (x - dx * S);
 
 
-                    for (let y = first; y <= last; y++) {
+                    for (let y = firstY; y <= last; y++) {
 
                         const p = padIndex(x, y, z);
 
@@ -1499,6 +1504,25 @@ function paddedWaterHeight(cell) {
         ? 1 : height / 128;
 }
 
+// Measure only the continuous water below this surface, including flowing
+// levels and waterlogged plants. All faces sharing the vertex average the
+// same four wet columns, in the same order, even across a chunk boundary.
+function waterCornerDepthByte(corner, height) {
+    let total = 0, count = 0;
+    for (let i = 0; i < 4; i++) {
+        let cell = corner - (i & 1) - (i >> 1) * P;
+        if (padLiquid[cell] !== WATER_SOURCE_ID) continue;
+        let depth = height;
+        while (depth < WATER_PROFILE_DEPTH && padLiquid[cell - P_LAYER] === WATER_SOURCE_ID) {
+            depth++;
+            cell -= P_LAYER;
+        }
+        total += Math.min(WATER_PROFILE_DEPTH, depth);
+        count++;
+    }
+    return count ? Math.round(total * 255 / (count * WATER_PROFILE_DEPTH)) : 0;
+}
+
 function prepareWaterSurface(block) {
     const center = paddedWaterHeight(block);
     if (center === 1) {
@@ -1559,7 +1583,7 @@ function fallingWaterUv(uv, fall) {
 
 }
 
-function waterUv(uv, lx, lz, sloped) {
+function waterUv(uv, lx, y, lz, sloped) {
 
     const uMin = Math.min(uv[0], uv[2], uv[4], uv[6]);
     const uMax = Math.max(uv[0], uv[2], uv[4], uv[6]);
@@ -1569,9 +1593,11 @@ function waterUv(uv, lx, lz, sloped) {
     let fx = 0;
     let fz = 0;
 
-    if (meshFlow) {
-        fx = meshFlow[(lz * S + lx) * 2] / 127;
-        fz = meshFlow[(lz * S + lx) * 2 + 1] / 127;
+    // Basen zbudowany nad rzeką albo jaskinia pod nią nie dziedziczy nurtu.
+    const column = lz * S + lx, bounds = meshFlow?.bounds;
+    if (meshFlow && (!bounds || (bounds[column] && y >= bounds[column] - 1 && y < bounds[S * S + column]))) {
+        fx = meshFlow.flow[column * 2] / 127;
+        fz = meshFlow.flow[column * 2 + 1] / 127;
     }
 
     // Generated river currents keep their direction and speed. New streams
@@ -1982,7 +2008,7 @@ function addCubeFaces(id, renderData, lx, y, lz, faceCount, baseX, baseZ, textur
         const uv = liquid
             ? (water && fall > 0 && face.normal[1] === 0
                 ? fallingWaterUv(surfaceUV[faceIndex][rotation], fall)
-                : waterUv(surfaceUV[faceIndex][rotation], lx, lz, water))
+                : waterUv(surfaceUV[faceIndex][rotation], lx, y, lz, water))
             : bark !== null && (renderData.barkFaces[faceIndex] || (limb && face.normal[1] < 0))
                 ? bark.uv[barkTile(bark.lookup, baseX + lx, y, baseZ + lz, faceIndex)][rotation]
                 : patterns
@@ -2074,7 +2100,11 @@ function addCubeFaces(id, renderData, lx, y, lz, faceCount, baseX, baseZ, textur
             surfaceOcclusionBuffer[faceCount * 4 + i] = occlusion * 255 + 0.5;
             surfaceEmissionBuffer[faceCount * 4 + i] = emission + 0.5;
             surfaceProfileBuffer[t + i * 2] = renderData.surfaceProfiles[faceIndex][0];
-            surfaceProfileBuffer[t + i * 2 + 1] = renderData.surfaceProfiles[faceIndex][1];
+            // Water has no leaf thinness. Reuse its unnormalized byte for
+            // depth on the surface only, leaving flow and waterfall UVs intact.
+            surfaceProfileBuffer[t + i * 2 + 1] = water && faceIndex === TOP_FACE
+                ? waterCornerDepthByte(block + corner[0] + P * corner[2], height)
+                : renderData.surfaceProfiles[faceIndex][1];
 
             if (renderData.leafCode) {
                 writeLeafTint(c + i * 4, lx, lz, renderData.leafCode);
@@ -2354,7 +2384,7 @@ function* buildChunkGeometrySteps(chunk, world, { terrain, plants: includePlants
     let height = Math.min(chunk.maxY, H);
     if (overrides) for (const event of overrides.values()) height = Math.max(height, event.y + 1);
 
-    meshFlow = chunk.flow;
+    meshFlow = chunk.flow ? { flow: chunk.flow, bounds: chunk.flowBounds } : null;
 
     swayChunk = chunk;
     swayStamp = (swayStamp + 1) >>> 0 || 1;

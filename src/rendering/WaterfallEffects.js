@@ -138,8 +138,10 @@ export class WaterfallEffects {
             const surface = getWaterLevel(below) === 0 ? ly - 0.12 : ly + 0.2;
 
             const receivingY = getWaterLevel(below) >= 0 ? ly - 1 : ly;
-            const flow = this.world.getWaterFlow?.(lx, receivingY, lz)
-                ?? this.world.getFlow?.(lx, lz) ?? this.world.getFlow?.(lx, lz + 1) ?? null;
+            // Stojąca woda nad korytem rzeki lub za tamą ma własny, zerowy nurt.
+            const flow = this.world.getWaterFlow
+                ? this.world.getWaterFlow(lx, receivingY, lz)
+                : this.world.getFlow?.(lx, lz);
 
             found.push({
                 key, x: lx, y: ly, z: lz, fall, surface,
@@ -218,21 +220,25 @@ export class WaterfallEffects {
         const angle = Math.random() * Math.PI * 2;
 
         const out = random(0.6, 1.6) + landing.fall * 0.06;
+        const rise = strength.rise * random(0.6, 1.1);
+        const gravity = 15;
 
         this.position.set(landing.x + random(0.1, 0.9), landing.surface + 0.05, landing.z + random(0.1, 0.9));
 
-        this.velocity.set(Math.cos(angle) * out, strength.rise * random(0.6, 1.1), Math.sin(angle) * out);
+        // Krople przejmują część pędu nurtu i zanikają po powrocie na taflę.
+        this.velocity.set(Math.cos(angle) * out + landing.flowX * 0.45, rise,
+            Math.sin(angle) * out + landing.flowZ * 0.45);
 
         this.particles.emit({
             position: this.position,
             velocity: this.velocity,
-            life: random(0.45, 0.8),
-            size: random(0.07, 0.13),
-            sizeEnd: 0.05,
+            life: 0.9 * (2 * rise / gravity),
+            size: random(0.045, 0.105),
+            sizeEnd: 0.035,
             fade: 0.3,
             colors: DROP_COLORS,
             lighting: landing.lighting,
-            gravity: 15,
+            gravity,
             drag: 0.6,
             spin: 4
         });

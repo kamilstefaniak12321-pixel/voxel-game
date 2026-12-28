@@ -3,6 +3,7 @@
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../config.js';
 import { getBlockTypeById, getLiquidKindId, isLiquidId, isSolidId } from '../blocks/BlockRegistry.js';
 import { surfaceMaterialId } from '../rendering/SurfaceMaterials.js';
+import { WATER_MAX_DEPTH } from '../rendering/WaterOptics.js';
 import { readFarLayerColumn } from './SavedChunkSurface.js';
 import { BLOCK_KINDS, GRASS_KINDS, KINDS, kindIndex, meshFarTile, samplePosition } from './farSamples.js';
 import { appendFarVegetation } from './farVegetation.js';
@@ -36,6 +37,7 @@ export function modifiedSurfaceAt(x, z, modified) {
 function overlaySamples(raw, tile, sources, vegetation) {
     const leafBuckets = indexFarLeaves(vegetation, sources.modified, sources.layers);
     const heights = raw.heights.slice(), kinds = raw.kinds.slice(), materialIds = raw.materialIds.slice();
+    let waterDepths = raw.waterDepths?.slice();
     const width = tile.cells + 2;
     const columns = sources.layers.size ? new Array(width * width) : null;
     for (let row = 0; row < width; row++) {
@@ -59,8 +61,15 @@ function overlaySamples(raw, tile, sources, vegetation) {
             heights[i] = top.top;
             kinds[i] = kindIndex(top.material === 'grass' ? tint : top.kind);
             materialIds[i] = surfaceMaterialId(material);
+            const runs = detailed && readFarLayerColumn(detailed, local);
+            if (top.kind === 'water') {
+                waterDepths ??= new Uint8Array(width * width);
+                // Pełna warstwa zna dno po edycji. Dawny skrót zapisu ma
+                // tylko wierzch, więc zachowujemy dno z generatora.
+                const floor = runs ? runs[runs.length - 3] : raw.heights[i] - waterDepths[i];
+                waterDepths[i] = Math.min(WATER_MAX_DEPTH, Math.max(1, top.top - floor));
+            }
             if (!detailed) continue;
-            const runs = readFarLayerColumn(detailed, local);
             const segments = [];
             for (let at = 0; at < runs.length; at += 3) {
                 const id = runs[at + 2], type = getBlockTypeById(id);
@@ -70,7 +79,7 @@ function overlaySamples(raw, tile, sources, vegetation) {
             columns[i] = segments;
         }
     }
-    return { heights, kinds, materialIds, columns };
+    return { heights, kinds, materialIds, waterDepths, columns };
 }
 
 export function meshFarSources(raw, tile, colors, albedo, scratch, sources) {
@@ -78,6 +87,6 @@ export function meshFarSources(raw, tile, colors, albedo, scratch, sources) {
         ? clipFarVegetation(raw.vegetation, sources.modified, sources.layers) : raw.vegetation;
     const samples = sources ? overlaySamples(raw, tile, sources, vegetation) : raw;
     const base = meshFarTile(samples.heights, samples.kinds, tile.cells, tile.spacing,
-        colors, scratch, samples.materialIds, albedo, samples.columns);
+        colors, scratch, samples.materialIds, albedo, samples.columns, samples.waterDepths);
     return appendFarVegetation(base, vegetation, tile.x0, tile.z0, colors, albedo, null, null, tile.spacing * tile.cells);
 }

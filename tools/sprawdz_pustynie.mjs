@@ -813,7 +813,8 @@ const desert = (seed = 'lepidolit') => new WeatherField(seed, DESERT);
     check(block.includes('if (uSeaFoam > 0.01 && vWaterFace > 0.5 && abs(vWaterWorld.y -') && block.includes('float seaLift = seaCrest(vWaterWorld.xz, uTime, uSeaWave.yz);'), 'Piana na grzbietach fal morza (tylko wierzch wody na poziomie morza)');
     check(block.includes('waterColor.rgb *= 1.0 + 0.16 * uSeaFoam * seaLift;'), 'Grzbiety fal jaśniejsze, doliny ciemniejsze');
     check(block.includes('diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.94, 0.97), seaWhite * 0.9);') && block.indexOf('diffuseColor *= waterColor;') < block.indexOf('seaWhite * 0.9') &&
-        block.indexOf('WATER_EDGE_SHADE))}, waterEdge);') < block.indexOf('seaWhite * 0.9'), 'Piana ma własną biel (po kolorze wody i po zabarwieniu przy granicy dalekiego terenu)');
+        block.includes('diffuseColor.a = mix(diffuseColor.a, 1.0, waterEdge);') &&
+        block.indexOf('diffuseColor.a = mix(diffuseColor.a, 1.0, waterEdge);') < block.indexOf('seaWhite * 0.9'), 'Piana ma własną biel po obliczeniu koloru i krycia wody przy granicy dalekiego terenu');
     check(block.includes('seaFoamAt(uCloudNoise, vWaterWorld.xz, uSeaWave.yz, uTime') &&
         WAVE.SEA_FOAM_GLSL.includes('crestTip * flecks'), 'Piana na bliskim grzbiecie używa tego samego pola nieregularnych płatów co daleki ocean');
     check(source('src/rendering/WaterfallFoam.js').includes('seaSwell(foamWorld, uTime)') && source('src/rendering/WaterfallRipples.js').includes('seaSwell(rippleWorld, uTime)'), 'Piana wodospadów i kręgi na wodzie unoszą się z falą');

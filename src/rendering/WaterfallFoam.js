@@ -1,36 +1,52 @@
 import * as THREE from 'three';
+import { WATER_SHALLOW_RGB } from './WaterOptics.js';
 import { WATER_WAVE_GLSL } from './WaterWave.js';
 import { RIPPLE_MAX_EMITTERS, RIPPLE_PATCHES_PER_EMITTER, RIPPLE_MAX_TILES } from './WaterfallRipples.js';
 import { createWaterfallEffectMaterial, effectAmount, advanceEffectTime, setEffectTime } from './WaterfallEffectMaterial.js';
-import { WATERFALL_PIXEL_GLSL, WATERFALL_POOL_FOAM_GLSL, waterfallColorUniforms } from './WaterfallPixels.js';
+import { WATERFALL_POOL_FOAM_GLSL, waterfallColorUniforms } from './WaterfallPixels.js';
 
 const CORNERS = [[0, 0], [1, 0], [0, 1], [1, 1]];
 const INDICES = [0, 2, 1, 1, 2, 3];
 const EMPTY_LIGHT = { sky: 0, local: [0, 0, 0], classicShade: 0 };
 
-function noise(x, y, period) {
-    const ix = Math.floor(x), iy = Math.floor(y);
-    const hash = (a, b) => {
-        a = (a % period + period) % period;
-        b = (b % period + period) % period;
-        let h = Math.imul(a + 31, 374761393) ^ Math.imul(b + 17, 668265263);
-        h = Math.imul(h ^ h >>> 13, 1274126177);
-        return ((h ^ h >>> 16) >>> 0) / 4294967295;
-    };
-    const fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-    return (hash(ix, iy) * (1 - u) + hash(ix + 1, iy) * u) * (1 - v)
-        + (hash(ix, iy + 1) * (1 - u) + hash(ix + 1, iy + 1) * u) * v;
+function hash(a, b, period) {
+    a = (a % period + period) % period;
+    b = (b % period + period) % period;
+    let h = Math.imul(a + 31, 374761393) ^ Math.imul(b + 17, 668265263);
+    h = Math.imul(h ^ h >>> 13, 1274126177);
+    return ((h ^ h >>> 16) >>> 0) / 4294967295;
 }
 
-// Two seamless noise scales in one small, deterministic texture. Its islands
-// provide uneven foam rather than round particles or another set of rings.
+function noise(x, y, period) {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    const fx = x - ix, fy = y - iy, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    return (hash(ix, iy, period) * (1 - u) + hash(ix + 1, iy, period) * u) * (1 - v)
+        + (hash(ix, iy + 1, period) * (1 - u) + hash(ix + 1, iy + 1, period) * u) * v;
+}
+
+// The two unused channels hold a periodic Voronoi pattern. Bake bubble
+// walls (B) and clear centres (A) once, outside the fragment shader.
+function writeBubbles(pixels, at, x, y) {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    let first = Infinity, second = Infinity;
+    for (let j = iy - 1; j <= iy + 1; j++) for (let i = ix - 1; i <= ix + 1; i++) {
+        const dx = i + .18 + .64 * hash(i, j, 8) - x;
+        const dy = j + .18 + .64 * hash(i + 3, j + 5, 8) - y;
+        const d = dx * dx + dy * dy;
+        if (d < first) { second = first; first = d; }
+        else if (d < second) second = d;
+    }
+    pixels[at + 2] = Math.round(255 * Math.max(0, 1 - (Math.sqrt(second) - Math.sqrt(first)) * 4));
+    pixels[at + 3] = Math.round(255 * Math.max(0, 1 - first * 9));
+}
+
 export function createFoamPattern() {
     const size = 64, pixels = new Uint8Array(size * size * 4);
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
         const at = (y * size + x) * 4;
         pixels[at] = Math.round(noise((x + .5) / 16, (y + .5) / 16, 4) * 255);
         pixels[at + 1] = Math.round(noise((x + .5) / 4, (y + .5) / 4, 16) * 255);
-        pixels[at + 3] = 255;
+        writeBubbles(pixels, at, (x + .5) / 8, (y + .5) / 8);
     }
     const texture = new THREE.DataTexture(pixels, size, size, THREE.RGBAFormat);
     texture.name = 'Waterfall foam islands';
@@ -42,7 +58,7 @@ export function createFoamPattern() {
 }
 
 function createMaterial(texture) {
-    return createWaterfallEffectMaterial({ name: 'Waterfall flat foam', key: 'waterfall-foam-v2',
+    return createWaterfallEffectMaterial({ name: 'Waterfall flat foam', key: 'waterfall-foam-v3',
         color: 0xe4f2ee, surface: true,
         uniforms: { uFoamTime: { value: 0 }, uFoamPattern: { value: texture }, ...waterfallColorUniforms },
         vertexDeclarations: `
@@ -69,30 +85,30 @@ function createMaterial(texture) {
             varying vec4 vFoamParams;
             varying vec2 vFoamFlow;
             varying float vFoamPhase;
-            ${WATERFALL_PIXEL_GLSL}
             ${WATERFALL_POOL_FOAM_GLSL}`,
         fragmentColor: `
             vec2 pixel = (floor(vEffectWorld.xz * 16.0) + 0.5) / 16.0;
-            float radial = length(pixel - vFoamParams.xy) / vFoamParams.z;
+            vec2 offset = pixel - vFoamParams.xy;
+            float dist = length(offset);
+            float radial = dist / vFoamParams.z;
             if (radial >= 1.0) discard;
-            vec2 drift = vFoamFlow * uFoamTime * 0.12;
-            vec2 uv = pixel * 0.42 - drift + vec2(vFoamPhase, vFoamPhase * 0.73);
-            float broad = texture2D(uFoamPattern, uv).r;
-            float detail = texture2D(uFoamPattern, uv * 1.7 + vec2(0.17, 0.31)).g;
-            float islands = smoothstep(0.42, 0.70, broad * 0.78 + detail * 0.22
-                + sin(uFoamTime * 0.65 + vFoamPhase * 6.283 + broad * 5.0) * 0.045);
-            float spread = 1.0 - smoothstep(0.12, 1.0, radial);
-            // 0.87.0: tuż pod wodospadem gęsta, pikselowa plama piany
-            // (WaterfallPixels.js), dalej - wyspy piany niesione nurtem.
-            vec4 poolFoam = waterfallPoolFoam(vEffectWorld.xz, vFoamParams.xy,
-                clamp(0.9 + vFoamParams.z * 0.3, 1.6, 2.6), uFoamTime, uWaterAverage);
-            if (poolFoam.a > 0.0) {
-                diffuseColor.rgb = poolFoam.rgb;
-                diffuseColor.a = poolFoam.a;
-            } else {
-                diffuseColor.a *= islands * spread * vFoamParams.w;
-                diffuseColor.rgb *= 0.84 + 0.16 * detail;
-            }`
+
+            // Stretch the drifting texture only parallel to the local current.
+            float speed = length(vFoamFlow);
+            vec2 direction = vFoamFlow / max(speed, 0.001);
+            float current = smoothstep(0.0, 1.2, speed);
+            float downstream = current * dot(offset, direction) / max(dist, 0.25);
+            vec2 drift = offset - vFoamFlow * (uFoamTime * 0.68);
+            drift -= direction * dot(drift, direction) * (0.55 * current);
+            vec2 phase = vec2(vFoamPhase, vFoamPhase * 0.73);
+            vec4 wake = texture2D(uFoamPattern, drift * 0.38 + phase);
+
+            // A second, outward-moving front keeps even a still pool churning.
+            vec2 surgeUV = vec2(dist * 0.4 - uFoamTime * 0.32, dot(offset, vec2(0.31, -0.27)));
+            vec4 surge = texture2D(uFoamPattern, surgeUV + phase + 0.16 * wake.rg);
+            vec3 fallColor = mix(vec3(${WATER_SHALLOW_RGB.join(', ')}), uWaterAverage, 0.18);
+            diffuseColor = waterfallPoolFoam(radial, downstream, vFoamParams.w, wake, surge, fallColor);
+            diffuseColor.a *= 1.0 - smoothstep(32.0, 40.0, length(cameraPosition.xz - vFoamParams.xy));`
     });
 }
 
@@ -211,7 +227,7 @@ export class WaterfallFoam {
                 a.normal.setXYZ(at, nx / norm, 1 / norm, nz / norm);
                 a.effectLight.setXYZW(at, light.local[0], light.local[1], light.local[2], light.sky);
                 a.effectShade.setX(at, light.classicShade);
-                a.foamParams.setXYZW(at, entry.x, entry.z, entry.radius * .78, Math.min(.68, entry.opacity * 1.4));
+                a.foamParams.setXYZW(at, entry.x, entry.z, entry.radius * .96, Math.min(.68, entry.opacity * 1.4));
                 a.foamFlow.setXY(at, flow[0], flow[1]);
                 a.foamPhase.setX(at, phase); a.foamWave.setX(at, patch.waves[c] / 255);
             }

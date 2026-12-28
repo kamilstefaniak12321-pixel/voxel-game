@@ -104,9 +104,17 @@ function expand(source) {
     eq(foam.image.data,foamAgain.image.data,'foam pattern is reproducible, independent of global random state');
     eq([foam.image.width,foam.image.height,foam.image.data.byteLength],[64,64,16384],'foam texture remains 16 KiB');
     eq([foam.wrapS,foam.wrapT],[THREE.RepeatWrapping,THREE.RepeatWrapping],'foam can drift without clamped edges');
-    const broad=new Set(),fine=new Set();
-    for(let p=0;p<64*64;p++){broad.add(foam.image.data[p*4]);fine.add(foam.image.data[p*4+1]);}
-    ok(broad.size>100&&fine.size>100,'foam has irregular patterns at two different scales');
+    const swirlX=new Set(),swirlZ=new Set();
+    for(let p=0;p<64*64;p++){swirlX.add(foam.image.data[p*4]);swirlZ.add(foam.image.data[p*4+1]);}
+    ok(swirlX.size>100&&swirlZ.size>100,'eddy displacement has a range on both axes');
+    const component=(x,z,c)=>foam.image.data[4*((z&63)*64+(x&63))+c];
+    let clockwise=0,counter=0;
+    for(let z=0;z<64;z++)for(let x=0;x<64;x++) {
+        const curl=component(x+1,z,1)-component(x-1,z,1)-component(x,z+1,0)+component(x,z-1,0);
+        if(curl>40)clockwise++;
+        if(curl< -40)counter++;
+    }
+    ok(clockwise>100&&counter>100,'foam has opposing eddies, including across tile boundaries');
     let walls=0,holes=0,overlap=0;
     for(let i=2;i<foam.image.data.length;i+=4) {
         const wall=foam.image.data[i]>127,hole=foam.image.data[i+1]>127;
@@ -168,6 +176,30 @@ function expand(source) {
     foam.dispose();foam.dispose();eq(disposed,3,'each owned foam GPU resource is released exactly once');
     ok(ripples.surface.world===f.world,'disposing foam never disposes its borrowed surface');
     ripples.dispose();eq(scene.children.length,0,'foam and ripples leave no scene objects');
+}
+
+// One ripple emitter represents several adjacent impacts. Foam keeps the
+// impact line intact, even if a player diverts just one column of water.
+{
+    const f=fixture(),landing=f.pool(-1,-1),scene=new THREE.Scene();
+    const ripples=new WaterfallRipples(scene,f.world),foam=new WaterfallFoam(scene,ripples.surface);
+    ripples.setLandings([landing]);finish(ripples,foam);
+    const entry=ripples.surface.entries[0],slot=foam.slots.get(entry.id).index;
+    const a=foam.geometry.attributes.foamSpan;
+    const span=()=>Array.from(a.array.subarray(slot*RIPPLE_PATCHES_PER_EMITTER*16,slot*RIPPLE_PATCHES_PER_EMITTER*16+4));
+    const other=(dx,dz,dy=0)=>({...landing,x:landing.x+dx,z:landing.z+dz,y:landing.y+dy});
+    const adjacent=[landing,other(-2,0),other(-1,0),other(1,0),other(0,-1),other(0,1,1)];
+    const before=f.world.reads;
+    foam.setLandings(adjacent);foam.update(0);
+    eq(span(),[-2,-1,1,0],'impact line follows the curtain across the origin, ignoring another level');
+    eq(a.array.BYTES_PER_ELEMENT*a.itemSize,4,'span replaces one float without increasing buffer size');
+    const buffers=versions(foam.geometry);
+    foam.setLandings([...adjacent].reverse());foam.update(0);
+    eq(versions(foam.geometry),buffers,'reordering a wide fall does not rewrite geometry');
+    foam.setLandings(adjacent.filter(p=>p.x!==-2));foam.update(0);
+    eq(span(),[0,-1,1,0],'a gap breaks the line even if water is still falling two blocks away');
+    eq(f.world.reads,before,'changing the contact line uses only existing landings');
+    foam.dispose();ripples.dispose();
 }
 
 // Adversarial input cannot exceed the allocation or index capacity. Independent

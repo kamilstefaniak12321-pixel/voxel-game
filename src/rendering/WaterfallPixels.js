@@ -1,35 +1,18 @@
-// ------------------------------------------------------------
-// PIKSELOWE WODOSPADY (0.87.0)
-//
-// Koncept Kamila: bok spadającej wody to pikselowe smugi, nie przewijana
-// tekstura tafli. U góry (przy krawędzi) woda jest ciemna, w pionowych
-// smugach z jasnymi kreskami, niżej coraz więcej białej piany z turkusowymi
-// kreskami, a po kilku blokach spadku - prawie sama piana. Na tafli pod
-// wodospadem (WaterfallFoam.js) odrywają się od niej smugi niesione nurtem.
-//
-// Wszystko liczy shader - bez nowych tekstur w atlasie:
-// - minipiksele 16 na blok w świecie (jak tekstury bloków), krok ruchu
-//   o cały piksel (ostre piksele, jak w animacji poklatkowej),
-// - kolory z średniej tekstury wody (z paczką tekstur - jej odcień),
-//   ciemniejsze i jaśniejsze stopnie + biel piany,
-// - piana rośnie ze spadkiem (licznik spadku 1-16 z water.js, liczony
-//   w sposób ciągły przez bloki, więc między blokami nie ma szwu).
-// ------------------------------------------------------------
+// Struga zawija się na progu. Ostatni fragment tafli i pionowy bok
+// korzystają ze wspólnej współrzędnej odległości wzdłuż wody i zegara.
+// Rozmiar szczegółów odpowiada teksturom 16×16 na blok. Z daleka
+// drobne smugi zanikają na rzecz wspólnej barwy z FarTerrain.
 
 import * as THREE from 'three';
 
-// Średni kolor tekstury wody (liniowy) - z niego kolory wodospadu i piany
-// na tafli. Ustawia go BlockRenderData.js, gdy atlas policzy średnie.
 export const waterfallColorUniforms = {
     uWaterAverage: { value: new THREE.Color(0.06, 0.2, 0.62) }
 };
 
-// Ile pikseli na sekundę płyną smugi (16 = blok na sekundę).
-export const WATERFALL_PIXEL_SPEED = 24;
-
-// Od ilu bloków spadku zaczyna się piana i kiedy jest jej już pełno.
-export const WATERFALL_FOAM_START = 1.7;
-export const WATERFALL_FOAM_FULL = 3.3;
+// Prędkość po rozpędzeniu w pikselach tekstury na sekundę.
+export const WATERFALL_PIXEL_SPEED = 76;
+export const WATERFALL_FOAM_START = 0.35;
+export const WATERFALL_FOAM_FULL = 4.8;
 
 // Stopnie koloru: mnożniki średniego koloru wody i domieszka bieli.
 export const WATERFALL_SHADES = Object.freeze({
@@ -44,59 +27,46 @@ export const WATERFALL_SHADES = Object.freeze({
 
 const shade = ([scale, white]) => `mix(base * ${scale.toFixed(3)}, vec3(1.0), ${white.toFixed(3)})`;
 
-// Funkcje GLSL (fragment shader). waterfallPixel zwraca kolor (rgb)
-// i ilość piany (a) w punkcie boku spadającej wody.
 export const WATERFALL_PIXEL_GLSL = /* glsl */ `
-    float waterfallHash(vec2 p) {
-        vec3 p3 = fract(vec3(mod(p.xyx, 4096.0)) * 0.1031);
-        p3 += dot(p3, p3.yzx + 33.33);
-        return fract((p3.x + p3.y) * p3.z);
+    // x = położenie w poprzek strugi, y = ile zostało do krawędzi.
+    // Gdy odsłoniętych jest kilka ścian, wybieramy najbliższą.
+    vec2 waterfallApproach(vec2 p, int edges) {
+        vec2 cell = fract(p);
+        float dx = min((edges & 1) != 0 ? cell.x : 2.0, (edges & 2) != 0 ? 1.0 - cell.x : 2.0);
+        float dz = min((edges & 4) != 0 ? cell.y : 2.0, (edges & 8) != 0 ? 1.0 - cell.y : 2.0);
+        return dx < dz ? vec2(p.y, dx) : vec2(p.x, dz);
     }
 
-    // plane - współrzędne boku w blokach (poziomo, pionowo), depth - ile
-    // bloków woda już spada w tym miejscu (ciągle), base - kolor wody.
-    vec4 waterfallPixel(vec2 plane, float depth, float time, vec3 base) {
+    vec4 waterfallPixel(sampler2D noiseMap, vec2 plane, float depth, float time, vec3 base) {
+        // Całka odwrotności prędkości. Smugi płyną wolniej przy krawędzi,
+        // wydłużają się w locie i osiągają prędkość końcową po 4 blokach.
+        // Dalej faza zależy wyłącznie od wysokości w świecie, więc nie
+        // resetuje się nawet tam, gdzie licznik spadku kończy się na 16.
+        float remaining = max(4.0 - depth, 0.0);
+        float track = plane.y + 0.135 * remaining * remaining;
+        float offset = time * ${(WATERFALL_PIXEL_SPEED / 16).toFixed(2)};
+        float across = (floor(plane.x * 16.0) + 0.5) / 16.0;
+        float run = floor((track + offset) * 16.0) / 16.0;
 
-        vec2 pixel = floor(plane * 16.0);
-        float column = pixel.x;
-        float row = pixel.y + floor(time * ${WATERFALL_PIXEL_SPEED.toFixed(1)});
+        // Współbieżne pasma różnej szerokości. Cienkie włókna i pęcherzyki
+        // odrywają się od szerszego języka wody zamiast pulsować w miejscu.
+        vec2 ribbon = textureLod(noiseMap, vec2(across / 20.0, run / 62.0), 0.0).ar;
+        float bend = (ribbon.x - 0.5) * 0.13;
+        float jet = textureLod(noiseMap, vec2((across + bend) / 5.2, (run + offset * 0.045) / 24.0), 0.0).a;
+        float fleck = textureLod(noiseMap, vec2((across - bend) / 2.4, (run - offset * 0.07) / 8.5), 0.0).a;
+        float intensity = 0.48 * ribbon.x + 0.34 * jet + 0.18 * fleck;
+        float gloss = smoothstep(0.62, 0.88, 0.45 * jet + 0.55 * fleck);
+        vec3 stream = mix(${shade(WATERFALL_SHADES.deep)}, ${shade(WATERFALL_SHADES.bright)}, intensity);
+        stream = mix(stream, ${shade(WATERFALL_SHADES.pale)}, gloss * (0.32 + 0.45 * ribbon.x));
 
-        // Każda kolumna pikseli ma swoje smugi (3-8 px) i przesunięcie.
-        float seed = waterfallHash(vec2(column, 7.0));
-        float streak = 4.0 + floor(seed * 8.0);
-        float run = row + seed * 97.0;
-        float segment = floor(run / streak);
-        float inSegment = run - segment * streak;
-        float pick = waterfallHash(vec2(column, segment));
-
-        vec3 water = pick < 0.18 ? ${shade(WATERFALL_SHADES.deep)}
-            : pick < 0.5 ? ${shade(WATERFALL_SHADES.dark)}
-            : pick < 0.82 ? ${shade(WATERFALL_SHADES.mid)}
-            : ${shade(WATERFALL_SHADES.bright)};
-
-        // Krótkie jasne kreski na ciemnej wodzie (początek smugi).
-        if (inSegment < 2.0 && waterfallHash(vec2(column + 0.5, segment)) > 0.86) {
-            water = ${shade(WATERFALL_SHADES.light)};
-        }
-
-        // Piana: biel i blady turkus, a w niej turkusowe kreski 2-5 px.
-        float foamSeed = waterfallHash(vec2(column, 19.0));
-        float foamLength = 2.0 + floor(foamSeed * 4.0);
-        float foamSegment = floor((row + foamSeed * 61.0) / foamLength);
-        float foamPick = waterfallHash(vec2(column * 1.31 + 5.0, foamSegment));
-
-        vec3 foam = foamPick < 0.22 ? ${shade(WATERFALL_SHADES.mid)}
-            : foamPick < 0.4 ? ${shade(WATERFALL_SHADES.bright)}
-            : foamPick < 0.55 ? ${shade(WATERFALL_SHADES.pale)}
-            : ${shade(WATERFALL_SHADES.white)};
-
-        // Przejście: kawałki smug po kolei zamieniają się w pianę.
-        float amount = smoothstep(${WATERFALL_FOAM_START.toFixed(2)}, ${WATERFALL_FOAM_FULL.toFixed(2)}, depth);
-        float turn = waterfallHash(vec2(column * 0.73 + 11.0, foamSegment));
-        float isFoam = step(turn, amount * 1.08 - 0.04);
-
-        return vec4(mix(water, foam, isFoam), amount);
-
+        // Języki spieniają się na różnych wysokościach. Nawet przy dużym
+        // spadku między białymi warkoczami zostają prześwity na głębszą wodę.
+        float air = smoothstep(${WATERFALL_FOAM_START.toFixed(2)}, ${WATERFALL_FOAM_FULL.toFixed(2)},
+            depth + 1.8 * (ribbon.x - 0.5) + 1.1 * (jet - 0.5));
+        float lace = smoothstep(0.25, 0.58, intensity + 0.11 * (ribbon.y - 0.5));
+        float foam = air * (0.15 + 0.85 * lace);
+        vec3 white = mix(${shade(WATERFALL_SHADES.pale)}, ${shade(WATERFALL_SHADES.white)}, smoothstep(0.1, 0.85, fleck));
+        return vec4(mix(stream, white, foam), foam);
     }
 `;
 
@@ -110,26 +80,43 @@ export const WATERFALL_AVERAGE_GLSL = /* glsl */ `
     }
 `;
 
-// Przy uderzeniu woda stale się pieni. Dalej nurt rozciąga pianę w pasma,
-// w których pozostają cienkie ścianki pęcherzyków i prześwity na wodę.
+// Piana zaczyna się przy linii uderzenia. Wiry zawijają kolejne
+// grzbiety, a między nimi widać wodę i pojedyncze pęcherzyki.
 export const WATERFALL_POOL_FOAM_GLSL = /* glsl */ `
-    vec4 waterfallPoolFoam(float radial, float downstream, float strength,
-                           vec4 wake, vec4 surge, vec3 base) {
-        float front = radial + 0.22 * (0.5 - surge.r) + 0.15 * (0.5 - wake.g) - 0.14 * downstream;
-        float impact = 1.0 - smoothstep(0.31, 0.57, front);
-        float spread = 1.0 - smoothstep(0.38, 0.83, front);
+    vec4 waterfallPoolFoam(vec2 pixel, vec2 spill, vec2 flow, vec2 size, vec3 base) {
+        float distanceFromFall = length(spill);
+        vec2 outward = spill / max(distanceFromFall, 0.25);
+        float speed = length(flow);
+        float downstream = dot(outward, flow) / max(speed, 1.0);
+        float strength = size.y;
+        float reach = max(0.0, distanceFromFall - 0.44) / max(0.5, size.x - 0.44);
 
-        float wall = mix(wake.b, surge.b, impact);
-        float hole = mix(wake.a, surge.a, impact);
-        float density = 0.52 * wake.r + 0.28 * wake.g + 0.2 * surge.g;
-        float ribbons = smoothstep(0.43, 0.69, density + 0.24 * wall);
-        float trail = spread * ribbons * (0.32 + strength);
-        float crest = min(0.98, 0.64 + 0.68 * strength) * (0.85 + 0.15 * surge.g);
-        float alpha = mix(trail, crest, impact) * (1.0 - 0.65 * hole);
-        alpha *= 1.0 - smoothstep(0.88, 1.0, radial);
+        // Ten sam ruch na całej szerokości wodospadu. Fazy świata są
+        // okresowe, dzięki czemu nie zależą od wyboru aktywnych źródeł.
+        vec2 uv = mod(pixel, 64.0) * 0.25;
+        vec2 velocity = flow * 0.18 + vec2(0.037, -0.052);
+        vec2 eddy = texture2D(uFoamPattern, uv - fract(velocity * uFoamTime)).rg - 0.5;
+        float along = dot(eddy, outward);
+        vec2 curl = vec2(eddy.y, -eddy.x);
+        float turn = distanceFromFall + 0.85 * along + 0.35 * dot(curl, outward);
+        float pulse = sin(6.7 * turn - uFoamTime * (4.8 + min(3.0, speed) * 2.4));
+        float comb = smoothstep(-0.2, 0.95, pulse);
+        vec2 relief = 0.34 * eddy + 0.16 * curl * pulse;
+        vec4 lace = texture2D(uFoamPattern, uv + relief - fract(flow * (0.24 * uFoamTime)));
+        vec4 bubbles = texture2D(uFoamPattern, uv * 2.0 + relief * 0.66
+            - fract((flow * 0.42 + vec2(0.09, 0.13)) * uFoamTime));
 
-        float white = smoothstep(0.18, 0.58, density + 0.27 * wall - 0.43 * hole);
-        vec3 color = mix(${shade(WATERFALL_SHADES.bright)}, ${shade(WATERFALL_SHADES.white)}, white);
-        return vec4(color, alpha);
+        // Pod strugą jest gruba, ciągle wzburzona warstwa. Im dalej,
+        // tym wyraźniej pęka, pozostawiając tylko cienkie nitki i oczka.
+        float edge = reach + 0.31 * along + 0.16 * (lace.r - 0.5) - 0.09 * downstream;
+        float core = 1.0 - smoothstep(0.04, 0.26 + 0.26 * strength, edge);
+        float spread = 1.0 - smoothstep(0.28, 0.75 + 0.16 * downstream, edge);
+        float wall = max(lace.b, 0.82 * bubbles.b);
+        float holes = max(lace.a, 0.77 * bubbles.a);
+        float spray = smoothstep(0.45, 0.88, 0.52 * comb + 0.35 * bubbles.g + 0.68 * wall);
+        float opacity = mix(spread * spray, 0.98, core);
+        opacity *= (0.68 + 0.5 * strength) * (1.0 - holes * mix(0.91, 0.22, core));
+        float air = clamp(0.28 + 0.38 * core + 0.31 * comb + 0.45 * wall - 0.4 * holes, 0.0, 1.0);
+        return vec4(mix(mix(base, vec3(0.55, 0.89, 0.91), 0.57), vec3(1.0), air), opacity);
     }
 `;

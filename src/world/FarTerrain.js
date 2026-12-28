@@ -194,6 +194,8 @@ const FALLBACK_COLORS = {
     snow: new THREE.Color(0.78, 0.84, 0.92),
     stone: new THREE.Color(0.22, 0.22, 0.22),
     sand: new THREE.Color(0.62, 0.55, 0.33),
+    gravel: new THREE.Color(0.27, 0.24, 0.21),
+    mud: new THREE.Color(0.12, 0.074, 0.044),
     water: new THREE.Color(0.03, 0.11, 0.42)
 };
 
@@ -1216,6 +1218,10 @@ export class FarTerrain {
 
         top.set('sand', colors.sand);
         side.set('sand', colors.sand);
+        for (const name of ['gravel', 'mud']) {
+            top.set(name, colors[name]);
+            side.set(name, colors[name]);
+        }
 
         top.set('water', colors.water);
         side.set('water', colors.water);

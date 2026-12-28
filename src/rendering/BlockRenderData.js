@@ -1090,34 +1090,40 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
                 0.5
             );
 
-            // Bok spadającej wody (0.87.0): pikselowe smugi - u góry ciemne,
-            // niżej coraz więcej piany (WaterfallPixels.js). Spadek liczony
-            // ciągle: góra bloku = spadek bloku nad nim, więc bez szwów.
-
             float waterFoam = 0.0;
+            ${WATER_TRANSMISSION_GLSL}
 
-            if (abs(vWaterFace) <= 0.5 && riverFlow.y > ${(WATER_FALL_MARK * 127 / 32 * 0.6).toFixed(3)}) {
-
-                float fall = floor(riverFlow.x * ${(32 / 127 * 16).toFixed(4)} + 0.5);
-
-                float depth = fall - fract(vWaterWorld.y);
+            // Ostatni fragment tafli rozwijamy na tę samą płaszczyznę
+            // co pionowy bok. Przy krawędzi obie strony mają identyczne
+            // położenie, spadek i czas, także gdy fala podnosi próg.
+            bool fallSide = abs(vWaterFace) <= 0.5 && riverFlow.y > ${(WATER_FALL_MARK * 127 / 32 * 0.6).toFixed(3)};
+            bool fallTop = vWaterFace > 0.5 && vSurfaceProfile.x >= 15.5;
+            if (fallSide || fallTop) {
+                vec2 sheet = waterPlane;
+                float lead = 0.0;
+                float fall = 0.0;
+                if (fallTop) {
+                    vec2 approach = waterfallApproach(waterPlane, int(vSurfaceProfile.x / 16.0 + 0.5));
+                    lead = approach.y;
+                    sheet = vec2(approach.x, vWaterWorld.y + lead);
+                } else {
+                    fall = floor(riverFlow.x * ${(32 / 127 * 16).toFixed(4)} + 0.5);
+                }
+                float depth = fall - fract(vWaterWorld.y) - lead;
 
                 vec3 fallColor = mix(vec3(${WATER_SHALLOW_RGB.join(', ')}), uWaterAverage, 0.18);
-                vec4 fallPixel = waterfallPixel(waterPlane, depth, uTime, fallColor);
+                vec4 fallPixel = waterfallPixel(uCloudNoise, sheet, depth, uTime, fallColor);
 
-                // Z daleka (piksel mniejszy niż piksel ekranu) - średni kolor.
                 float fallFar = smoothstep(0.6, 1.8, max(waterLod, log2(max(waterTexels.x, waterTexels.y) * 16.0 / uAtlasTile)));
-
-                waterColor = vec4(mix(fallPixel.rgb, waterfallAverage(depth, fallColor), fallFar), 1.0);
-
-                // Spadająca woda jest gęsta, piana prawie całkiem kryje.
-                waterFoam = 0.62 + 0.1 * fallPixel.a;
-
+                vec3 striations = mix(fallPixel.rgb, waterfallAverage(depth, fallColor), fallFar);
+                float cover = 1.0 - smoothstep(0.02, 0.94, lead);
+                waterColor.rgb = mix(waterColor.rgb, striations, cover);
+                // Gęsta kurtyna zasłania spód górnej tafli widziany od dołu.
+                waterFoam = (0.69 + 0.02 * fallPixel.a) * cover;
             }
 
             // Sztorm: piana pojawia się w krótkich odcinkach na grzbietach.
 
-            ${WATER_TRANSMISSION_GLSL}
             float seaWhite = 0.0;
 
             if (uSeaFoam > 0.01 && vWaterFace > 0.5 && abs(vWaterWorld.y - uSeaSurface) < 1.0) {

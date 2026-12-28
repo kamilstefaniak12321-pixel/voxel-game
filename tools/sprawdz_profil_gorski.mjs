@@ -56,7 +56,10 @@ async function reload(world, expected, wideRivers) {
     return { saved, generator, storage };
 }
 const alpine = await reload(createWorldInfo('Tatry', seed, 'realistic-alpine'), 'realistic-alpine', false);
-const rivers = await reload(createWorldInfo('Dolina', seed), 'realistic-rivers', true);
+const rivers = await reload(createWorldInfo('Dolina', seed, 'realistic-rivers'), 'realistic-rivers', true);
+const banks = await reload(createWorldInfo('Szuwary', seed), 'realistic-shores', true);
+assert.equal(rivers.generator.shoreline, null);
+assert.ok(banks.generator.shoreline);
 const previous = createGenerator('realistic-346', seed, true);
 assert.equal(previous.shapeName, 'tall');
 assert.equal(createGenerator('realistic', seed).shapeName, 'legacy');
@@ -87,6 +90,13 @@ await assert.rejects(join(), /Inna wersja gry/);
 connection.send = forward;
 const remote = (await join()).worldInfo();
 assert.deepEqual([remote.terrain, remote.naturalTrees, remote.seed], [rivers.saved.terrain, true, seed]);
+host.game.world.generator = banks.generator;
+host.game.worldInfo = banks.saved;
+connection.send = hello => forward({ ...hello, terrains: hello.terrains.filter(type => type !== 'realistic-shores') });
+await assert.rejects(join(), /Inna wersja gry/);
+connection.send = forward;
+const shoreRemote = (await join()).worldInfo();
+assert.deepEqual([shoreRemote.terrain, shoreRemote.naturalTrees, shoreRemote.seed], [banks.saved.terrain, true, seed]);
 
 async function generate({ terrain, seed, naturalTrees }, module, request) {
     const worker = new Worker(new URL('./fixtures/chunk-generation-worker.mjs', import.meta.url), { workerData: { module } });
@@ -138,10 +148,12 @@ assert.deepEqual(section, [[199, 101, 102], [200, 100, 102], [201, 100, 102], [2
 const original = await checkWorkers(alpine.generator, legacyRemote, 12, -5, 2);
 const changed = await checkWorkers(rivers.generator, remote, 12, -5, 2);
 assert.notDeepEqual(original.blocks, changed.blocks);
+const shore = await checkWorkers(banks.generator, shoreRemote, 12, -5, 2);
+assert.deepEqual(shore.flow, changed.flow);
 
 // Zapis utrwala bloki, a po odczycie generator sam odtwarza m.in. nurt.
 // Marker nad korytem sprawdza, że gra nie zastąpiła zapisu świeżym terenem.
-for (const [{ saved, storage }, river] of [[alpine, original], [rivers, changed]]) {
+for (const [{ saved, storage }, river] of [[alpine, original], [rivers, changed], [banks, shore]]) {
     const { cx, cz } = river;
     assert.ok(river.flow?.some(value => value !== 0), 'Wybrany chunk musi zawierać nurt');
     river.setId(9, 140, 9, getBlockId('terracotta'));

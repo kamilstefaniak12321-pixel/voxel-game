@@ -1552,6 +1552,7 @@ export class Rivers {
         out.flowX = 0;
         out.flowZ = 0;
         out.riverGap = Infinity;
+        if (this.generator.shoreline) out.bankTurn = 0;
         out.lakeGap = Infinity;
         out.waterfallPool = 0;
         if (this.channels) out.riverCell = null;
@@ -1798,6 +1799,7 @@ export class Rivers {
                 const dx = segments[best + 2] - segments[best], dz = segments[best + 3] - segments[best + 1];
                 const side = dx * (pz - segments[best + 1]) - dz * (px - segments[best]);
                 inside = Math.sign(side) * zone.turns[best / SEGMENT];
+                if (this.generator.shoreline) out.bankTurn = inside;
             }
             const steep = (RIVERS.bankSlope[0] + (RIVERS.bankSlope[1] - RIVERS.bankSlope[0]) * (out.mountains ?? 0))
                 * (1 - 0.42 * inside);

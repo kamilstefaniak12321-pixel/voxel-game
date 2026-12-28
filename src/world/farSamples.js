@@ -38,7 +38,7 @@ export const GRASS_KINDS = ['grass_warm', 'grass_cool', 'grass_high', 'grass_ari
 // Rodzaj powierzchni -> numer w kafelku. (Nowe rodzaje tylko na końcu -
 // numery zapisują się w kafelkach liczonych w wątku.)
 
-export const KINDS = ['grass', 'rock', 'sand', 'water', ...ROCK_KINDS, ...LEAF_KINDS, 'snow', ...GRASS_KINDS];
+export const KINDS = ['grass', 'rock', 'sand', 'water', ...ROCK_KINDS, ...LEAF_KINDS, 'snow', ...GRASS_KINDS, 'gravel', 'mud'];
 
 const WATER_KIND = KINDS.indexOf('water');
 
@@ -94,6 +94,8 @@ export function kindIndex(kind) {
 // (inne bloki - jak trawa).
 
 export const BLOCK_KINDS = {
+    gravel: 'gravel',
+    mud: 'mud',
     stone: 'rock',
     sand: 'sand',
     water: 'water',

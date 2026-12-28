@@ -6,7 +6,7 @@ import {
     WORLD_BORDER
 } from '../../config.js';
 
-import { getBlockId, getBlockTypeById, FRUIT_BUSHES, bushStages, BLOCK_TYPES, blockExists } from '../../blocks/BlockRegistry.js';
+import { getBlockId, getBlockTypeById, canGrowOn, FRUIT_BUSHES, bushStages, BLOCK_TYPES, blockExists } from '../../blocks/BlockRegistry.js';
 import { LOW_PLANTS, LOW_PLANT_NAMES, LOW_COVER_HABITAT, lowPlantType } from '../../blocks/lowPlants.js';
 import { VINES, VINE_NAMES, vineId } from '../../blocks/vines.js';
 import { isSoilId } from '../../blocks/soil.js';
@@ -29,6 +29,7 @@ import { TREE_SPECIES } from '../../blocks/trees.js';
 import { Rivers } from './Rivers.js';
 
 import { RiverVegetation } from './RiverVegetation.js';
+import { Shoreline } from './Shoreline.js';
 
 import { Biomes, BIOMES, BIOME_KEYS, BIOME_INDEX, grassTint, biomeDryness, biomeWetness } from './Biomes.js';
 import { plantHabitat } from '../../blocks/plantHabitats.js';
@@ -387,7 +388,7 @@ export class RealisticGenerator {
     // shape - profil terenu (shapes.js): 'legacy' - teren sprzed 1.45.0
     // (morze 48, góry do 128), 'tall' - teren 346, 'alpine' - rozległe pasma.
 
-    constructor(seed, { shape = 'legacy', naturalTrees = false, wideRivers = false } = {}) {
+    constructor(seed, { shape = 'legacy', naturalTrees = false, wideRivers = false, naturalBanks = false } = {}) {
 
         // Wspólne pola wszystkich generatorów (patrz generators.js).
 
@@ -458,6 +459,7 @@ export class RealisticGenerator {
         this.plantSeed = Math.imul(base, 0x2545f491) >>> 0;
 
         this.riverVegetation = new RiverVegetation(this.plantSeed, this);
+        this.shoreline = naturalBanks ? new Shoreline(this) : null;
 
         // Tryb przesady: rzadkie miejsca opanowane przez jedną roślinę.
         this.excess = new PlantExcess(this.plantSeed, (x, z) => this.biomeAt(x, z),
@@ -1001,6 +1003,7 @@ export class RealisticGenerator {
                 const inside = i > 0 && j > 0 && i <= size && j <= size;
 
                 const sample = this.compute(baseX + i - 1, baseZ + j - 1, DETAIL_FULL, inside ? {} : this.sample);
+                this.shoreline?.remember(baseX + i - 1, baseZ + j - 1, sample);
 
                 heights[j * W + i] = sample.height;
 
@@ -1320,6 +1323,10 @@ export class RealisticGenerator {
     }
 
 
+    bankMaterial(edge) {
+        return edge?.gravel ? this.ids.gravel : edge?.sand ? this.ids.sand : edge?.mud ? this.ids.mud : 0;
+    }
+
     // Bloki jednej kolumny do `out` (od y = 0). Zwraca y najwyższego
     // bloku (terenu albo wody). lx, lz - pozycja w chunku (szum żył
     // z prepareChunk) albo -1 dla pojedynczej kolumny. biome - numer
@@ -1337,7 +1344,9 @@ export class RealisticGenerator {
 
         // Wierzch ziemi (trawa, ściółka, mech, błoto, śnieg...).
 
-        const ground = kind === 'grass' ? this.groundAt(x, z, sample, biome) : ids.grass;
+        const edge = this.shoreline?.at(x, z, sample);
+        const sediment = key === 'snowy' ? 0 : this.bankMaterial(edge);
+        const ground = sediment || (kind === 'grass' ? this.groundAt(x, z, sample, biome) : ids.grass);
 
 
         for (let y = 0; y <= height; y++) {
@@ -1346,7 +1355,10 @@ export class RealisticGenerator {
 
             let id;
 
-            if (kind === 'grass' && depth <= TERRAIN_DIRT_DEPTH) {
+            if (sediment && depth === 0) {
+                id = sediment;
+            }
+            else if (kind === 'grass' && depth <= TERRAIN_DIRT_DEPTH) {
                 // (Błoto i glina mają dwa bloki grubości.)
                 id = depth === 0 ? ground
                     : depth === 1 && (ground === ids.mud || ground === ids.clay || ground === ids.redClay || ground === ids.whiteClay) ? ground
@@ -1401,11 +1413,13 @@ export class RealisticGenerator {
 
         if (height + 1 < this.top && !(sample.water > height)) {
 
-            let decoration = this.decorationAt(x, z, sample, kind, biome, ground);
+            const loose = edge?.stone && out[height] !== ids.snow;
+            let decoration = loose || (edge && out[height] === ids.gravel) ? 0
+                : this.decorationAt(x, z, sample, kind, biome, edge ? out[height] : ground, edge);
             if (!decoration && this.shape.ALTITUDE && out[height] !== ids.snow) {
                 const shore = key === 'beach' || sample.riverGap < 4 || sample.lakeGap < 4;
                 const chance = kind === 'rock' || out[height] === ids.gravel ? 0.035 : shore ? 0.025 : 0.002;
-                if (hash01(this.plantSeed, x, z, 6751) < chance) {
+                if (loose || hash01(this.plantSeed, x, z, 6751) < chance) {
                     // Podłoże i warstwy geologiczne są już w buforze. Nie
                     // powtarzamy kosztownych obliczeń biomu, żył ani brzegów.
                     for (let depth = 0; depth <= TERRAIN_DIRT_DEPTH + 2 && depth <= height; depth++) {
@@ -1435,7 +1449,7 @@ export class RealisticGenerator {
 
             // Rośliny wodne zachowują wodę w swojej komórce. Nie
             // zmieniają poziomu tafli, dna ani wyliczonego nurtu.
-            this.riverVegetation.fillWater(x, z, sample, key, out);
+            this.riverVegetation.fillWater(x, z, sample, key, out, edge);
 
             top = Math.max(top, sample.water);
 
@@ -1529,7 +1543,7 @@ export class RealisticGenerator {
     // granicą śniegu, roślina na ziemi (plantAt), piaskownica na
     // wydmach.
 
-    decorationAt(x, z, sample, kind, biome, ground) {
+    decorationAt(x, z, sample, kind, biome, ground, edge) {
 
         const key = BIOME_KEYS[biome];
 
@@ -1548,8 +1562,11 @@ export class RealisticGenerator {
 
         }
 
-        const riverPlant = this.riverVegetation.shoreAt(x, z, sample, key, kind);
-        if (riverPlant && ground !== this.ids.snow) return riverPlant;
+        const riverPlant = this.shoreline
+            ? this.riverVegetation.bankPlant(x, z, sample, key, edge)
+            : this.riverVegetation.shoreAt(x, z, sample, key, kind);
+        if (riverPlant && ground !== this.ids.snow && (!edge || canGrowOn(riverPlant, ground))) return riverPlant;
+        if (edge && (ground === this.ids.sand || kind === 'rock')) return 0;
 
         if (kind === 'grass') {
             return ground === this.ids.snow ? 0 : this.plantAt(x, z, sample, biome);
@@ -1851,6 +1868,10 @@ export class RealisticGenerator {
 
         const biome = this.biomeIndexAt(x, z, sample);
 
+        if (this.shoreline && BIOME_KEYS[biome] !== 'snowy') {
+            const material = this.bankMaterial(this.shoreline.at(x, z, sample));
+            if (material) return getBlockTypeById(material);
+        }
         if (kind === 'grass') {
             return getBlockTypeById(this.groundAt(x, z, sample, biome));
         }
@@ -1964,6 +1985,10 @@ export class RealisticGenerator {
         const kind = this.surfaceKind(x, z, sample, 0);
 
         const biome = this.biomes.classify(x, z, sample, 0, 0, spacing >= 8);
+        if (this.shoreline && spacing <= 2 && biome !== 'snowy') {
+            const material = this.bankMaterial(this.shoreline.at(x, z, sample));
+            if (material) return { top, kind: getBlockTypeById(material) };
+        }
 
         // Ośnieżone szczyty - biało.
 

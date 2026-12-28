@@ -11,14 +11,14 @@
             },
             "polrealistyczny": {
                 "liscie": {
-                    "ile": 4,
+                    "uklad": "parami",
+                    "ile": 6,
                     "dlugosc": 6,
-                    "wysokosc": 4,
-                    "nachylenie": 40
+                    "nachylenie": 60
                 },
                 "lodygi": {
                     "ile": 2,
-                    "wysokosc": 16,
+                    "wysokosc": 17,
                     "promien": 3
                 },
                 "kwiat": {

@@ -70,6 +70,7 @@ export async function start({ terrain, seed, cameras }) {
     renderer.setSize(width, height);
     document.body.append(renderer.domElement);
     const settings = new Settings();
+    (await import('/src/rendering/PlantModelLevels.js')).applyPlantModelLevel(settings.get('plantModels'));
     const options = {
         ...CALM_WEATHER, viewDistance: 64, farTerrain: 2048, farDetail: 2, loadBudget: 12,
         cloudCover: 0, lightingLook: 'natural', atmosphereLook: 'natural', shadows: 3,

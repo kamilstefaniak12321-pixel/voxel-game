@@ -17,21 +17,21 @@
             "prosty": null,
             "polrealistyczny": {
                 "liscie": {
-                    "uklad": "pion",
-                    "ile": 7,
-                    "dlugosc": 18,
+                    "uklad": "szuwar",
+                    "ile": 8,
+                    "dlugosc": 19,
                     "promien": 3,
-                    "nachylenie": 10
+                    "nachylenie": 17
                 },
                 "lodygi": {
-                    "ile": 2,
-                    "wysokosc": 18,
-                    "promien": 2,
+                    "ile": 3,
+                    "wysokosc": 22,
+                    "promien": 3,
                     "pochylenie": 5
                 },
                 "kwiat": {
-                    "rodzaj": "klos",
-                    "rozmiar": 5
+                    "rodzaj": "wiecha",
+                    "rozmiar": 6
                 }
             },
             "szczegolowy": {
@@ -54,10 +54,15 @@
                         3
                     ],
                     "wysokosc": [
-                        14,
-                        16
+                        16,
+                        22
                     ],
-                    "promien": 2
+                    "promien": 2,
+                    "rozchylone": true,
+                    "liscie": {
+                        "co": 5,
+                        "dlugosc": [2, 4]
+                    }
                 },
                 "kwiaty": {
                     "rodzaj": "klos",

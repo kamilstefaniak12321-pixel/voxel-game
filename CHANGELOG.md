@@ -11,6 +11,21 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.59.0 - Naturalne brzegi i wodospady
+
+Wersja robocza. Zmiany względem 1.58.0.
+
+- W nowych światach „Realistycznych” nad rzekami i jeziorami powstają
+  żwirowe łachy, piaszczyste przejścia i wilgotne zatoczki. Luźne kamienie
+  mają różne kształty i można je zbierać. W górach i na bystrzach jest ich więcej.
+- W płytkiej, spokojnej wodzie rosną pałki, grzybienie i rzęsa. Nad brzegiem
+  trzcina przeplata się z turzycami, krwawnicą, paprociami i kwiatami.
+- Woda na progu wodospadu płynnie zawija się w dół od pierwszego bloku.
+  Strugi przyspieszają, a u ich podnóża piana rozchodzi się w wirach
+  i rozpada na mniejsze pęcherzyki.
+- Starsze światy zachowują swój generator. Odświeżone modele roślin
+  i kamieni oraz animacje wodospadów są w nich widoczne od razu.
+
 ## 1.58.0 - Żywa woda
 
 Wersja robocza. Zmiany względem 1.57.0.

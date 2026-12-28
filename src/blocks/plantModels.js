@@ -102,6 +102,10 @@ function parseSemi(spec, what) {
         fail(`"${what}.liscie.uklad": ${PLANE_LEAF_LAYOUTS.join(', ')}`);
     }
 
+    if (leaves?.uklad === 'parami' && !stems) {
+        fail(`"${what}.liscie.uklad": liście parami wymagają łodygi`);
+    }
+
     return {
         lodygi: stems && {
             ile: pixels(stems.ile ?? 1, `${what}.lodygi.ile`, 1, 12),

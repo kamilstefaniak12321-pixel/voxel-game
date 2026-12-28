@@ -37,8 +37,19 @@ import { TestSiteGenerator } from './TestSiteGenerator.js';
 
 export const TERRAIN_TYPES = {
 
-    'realistic-rivers': {
+    'realistic-shores': {
         name: 'Realistyczny',
+        worker: true,
+        requiresSupport: true,
+        create: (seed, naturalTrees) => new RealisticGenerator(seed, {
+            shape: 'alpine', naturalTrees, wideRivers: true, naturalBanks: true
+        })
+    },
+
+    // Odtwarzaj te same materiały i rośliny w zapisach z 1.57 i 1.58.
+    'realistic-rivers': {
+        name: 'Realistyczny (1.57)',
+        developer: true,
         worker: true,
         requiresSupport: true,
         create: (seed, naturalTrees) => new RealisticGenerator(seed, { shape: 'alpine', naturalTrees, wideRivers: true })

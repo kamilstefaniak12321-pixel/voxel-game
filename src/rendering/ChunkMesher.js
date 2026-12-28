@@ -30,7 +30,7 @@ import { PINE_UPPER_ID, pineBarkTransitionStage, mossCarpetVariant, GRASS_ID, gr
 import { surfacePattern } from './SurfacePatterns.js';
 import { createCanopySampler } from './CanopyLighting.js';
 import { shapeInfo } from '../blocks/woodShapes.js';
-import { shapeBoxes, SIDE_BITS } from '../world/ShapeBoxes.js';
+import { shapeBoxes, SIDE_BITS, pebbleVariant } from '../world/ShapeBoxes.js';
 const plantFaceUvCache = new Map();
 const plantFaceUV = texture => {
     if (!plantFaceUvCache.has(texture)) plantFaceUvCache.set(texture, getAtlasUV(texture));
@@ -1562,8 +1562,21 @@ function prepareWaterSurface(block) {
     }
 }
 
+// Tylko spadająca woda ma surową wysokość 128/128. Sąsiedztwo
+// odczytujemy z tej samej kopii co przy łączeniu ścian między chunkami.
+// Maska otwartych boków pozwala zawinąć smugi na właściwą krawędź
+// tafli także w strumieniu postawionym przez gracza (bez mapy nurtu).
+function waterfallRim(block) {
+    let mask = 0;
+    if (!padOpaque[block - 1] && !padLiquid[block - 1]) mask |= 1;
+    if (!padOpaque[block + 1] && !padLiquid[block + 1]) mask |= 2;
+    if (!padOpaque[block - P] && !padLiquid[block - P]) mask |= 4;
+    if (!padOpaque[block + P] && !padLiquid[block + P]) mask |= 8;
+    return mask;
+}
+
 // Bok spadającej wody: w UV zamiast nurtu - spadek (u: 1/16 na blok)
-// i znacznik (v poza kafelkiem). Shader wody liczy z tego prędkość.
+// i znacznik (v poza kafelkiem). Spadek 0 to blok na samym progu.
 function fallingWaterUv(uv, fall) {
 
     const uMin = Math.min(uv[0], uv[2], uv[4], uv[6]);
@@ -1791,7 +1804,9 @@ function addShape(id, renderData, lx, y, lz, faceCount, baseX, baseZ) {
 
     const block = padIndex(lx, y, lz);
     const info = renderData.shape;
-    const boxes = shapeBoxes(id, 'render', info.kind === 'fence' ? fenceMask(block) : 0);
+    const mask = info.kind === 'pebble' ? pebbleVariant(baseX + lx, baseZ + lz)
+        : info.kind === 'fence' ? fenceMask(block) : 0;
+    const boxes = shapeBoxes(id, 'render', mask);
 
     if (!boxes) return faceCount;
 
@@ -1961,9 +1976,11 @@ function addCubeFaces(id, renderData, lx, y, lz, faceCount, baseX, baseZ, textur
 
     if (water) prepareWaterSurface(block);
 
-    // Spadająca woda: ile bloków już spada (1-16) - boki płyną tym
-    // szybciej (waterMaterial).
+    // Pierwszy blok pod progiem ma spadek 1. Bez tego dodatkowego
+    // sprawdzenia źródło lub poziomy strumień nad nim wygląda jak basen.
     const fall = water ? waterFallDistance(id) : 0;
+    const rim = water && !fall && padWaterHeight[block - P_LAYER] === 128
+        ? waterfallRim(block) : 0;
 
 
     for (
@@ -2006,7 +2023,7 @@ function addCubeFaces(id, renderData, lx, y, lz, faceCount, baseX, baseZ, textur
         const patterns = renderData.patterns && !(textureVariant && faceIndex === TOP_FACE)
             ? renderData.patterns[faceIndex] : null;
         const uv = liquid
-            ? (water && fall > 0 && face.normal[1] === 0
+            ? ((fall || rim) && face.normal[1] === 0
                 ? fallingWaterUv(surfaceUV[faceIndex][rotation], fall)
                 : waterUv(surfaceUV[faceIndex][rotation], lx, y, lz, water))
             : bark !== null && (renderData.barkFaces[faceIndex] || (limb && face.normal[1] < 0))
@@ -2099,9 +2116,11 @@ function addCubeFaces(id, renderData, lx, y, lz, faceCount, baseX, baseZ, textur
             atmosphereLightBuffer[c + i * 4 + 3] = atmosphereA + 0.5;
             surfaceOcclusionBuffer[faceCount * 4 + i] = occlusion * 255 + 0.5;
             surfaceEmissionBuffer[faceCount * 4 + i] = emission + 0.5;
-            surfaceProfileBuffer[t + i * 2] = renderData.surfaceProfiles[faceIndex][0];
-            // Water has no leaf thinness. Reuse its unnormalized byte for
-            // depth on the surface only, leaving flow and waterfall UVs intact.
+            // Wierzch progu przekazuje maskę w starszych czterech bitach.
+            // Dolne numery profili liści i owoców pozostają zarezerwowane.
+            surfaceProfileBuffer[t + i * 2] = rim && faceIndex === TOP_FACE
+                ? rim << 4 : renderData.surfaceProfiles[faceIndex][0];
+            // Drugi bajt nadal niesie głębokość. UV wierzchu zachowuje nurt.
             surfaceProfileBuffer[t + i * 2 + 1] = water && faceIndex === TOP_FACE
                 ? waterCornerDepthByte(block + corner[0] + P * corner[2], height)
                 : renderData.surfaceProfiles[faceIndex][1];

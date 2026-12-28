@@ -70,9 +70,10 @@ export class WaterfallRippleSurface {
             const candidate = this.candidate(landings[i]);
             if (candidate) candidates.push(candidate);
         }
-        // Strongest impact represents its immediate neighbors. Stable tie
-        // breaking prevents flickering identities when a caller reorders input.
-        candidates.sort((a, b) => b.fall - a.fall || a.distance - b.distance || a.x - b.x || a.z - b.z || a.y - b.y);
+        // Pick a fixed representative along each curtain. Breaking ties by
+        // camera distance would invalidate every mask as the player walks
+        // sideways. Distance still prioritizes whole groups below.
+        candidates.sort((a, b) => b.fall - a.fall || a.x - b.x || a.z - b.z || a.y - b.y);
         const selected = [];
         for (const candidate of candidates) {
             if (this.transient || !selected.some(other => other.y === candidate.y &&

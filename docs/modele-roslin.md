@@ -136,12 +136,15 @@ malować same pliki PNG).
   odchodzą od łodygi, nachylenie od pionu (0-85°); `uklad`: `wokol`
   (domyślny - od podstawy dookoła), `kopula` (kopułka: `kopula` - wysokość
   w pikselach, `promien`, `pien: true` - pień w środku; krzaki, wrzos,
-  sadzonki), `pion` (źdźbła w `promien`: trawy, trzcina, turzyca),
+  sadzonki), `pion` (źdźbła traw), `szuwar` (wygięte, wąskie liście
+  trzciny, turzycy i pałki w promieniu `promien`) lub `parami`
+  (liście naprzeciwległe, `ile` liści na każdej łodydze krwawnicy),
 - `kwiat.rodzaj` - `kielich` (cztery płatki z obszaru „płatek”, dno
   z góry - mak), `gwiazda` (dwie skrzyżowane karty z boku i karta z góry
   - chaber), `pompon` (trzy karty z boku i z góry - mniszek), `koszyczek`
   (karta z góry lekko przechylona i środek z boku - rumianek), `klos`
-  (dwie wąskie karty z obszaru „płatek” - lawenda), `dzwonek` (zwisa
+  (dwie wąskie karty z obszaru „płatek” - lawenda), `wiecha`
+  (trzy odgałęzienia z tego samego obszaru - trzcina), `dzwonek` (zwisa
   z końca łodygi), `owoce` (karty z obszaru „płatek” między liśćmi
   kopułki, `ile`); `rozmiar` 2-12 pikseli.
 

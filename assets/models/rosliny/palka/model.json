@@ -12,15 +12,15 @@
             },
             "polrealistyczny": {
                 "liscie": {
-                    "uklad": "pion",
-                    "ile": 6,
-                    "dlugosc": 18,
+                    "uklad": "szuwar",
+                    "ile": 8,
+                    "dlugosc": 19,
                     "promien": 3,
-                    "nachylenie": 10
+                    "nachylenie": 14
                 },
                 "lodygi": {
                     "ile": 2,
-                    "wysokosc": 24,
+                    "wysokosc": 22,
                     "promien": 3,
                     "pochylenie": 3
                 },
@@ -38,11 +38,11 @@
             },
             "polrealistyczny": {
                 "liscie": {
-                    "uklad": "pion",
-                    "ile": 6,
-                    "dlugosc": 18,
+                    "uklad": "szuwar",
+                    "ile": 9,
+                    "dlugosc": 24,
                     "promien": 3,
-                    "nachylenie": 10
+                    "nachylenie": 12
                 },
                 "lodygi": {
                     "ile": 2,

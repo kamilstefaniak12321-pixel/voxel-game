@@ -138,7 +138,7 @@ check(canGrowOn(getBlockId('dune_grass'), getBlockId('grass')) && canGrowOn(getB
 
 // Daleki teren: własne odcienie.
 equal(GRASS_KINDS.slice(-2), ['grass_arid', 'grass_lush'], 'Daleka trawa: sucha i mokra (dopisane na końcu)');
-equal(KINDS.slice(-2), ['grass_arid', 'grass_lush'], 'Rodzaje dalekiej powierzchni tylko dopisane');
+equal(KINDS.slice(20, 24), ['grass_arid', 'grass_lush', 'gravel', 'mud'], 'Żwir i błoto dopisane po odcieniach trawy bez zmiany ich numerów');
 equal(SURFACE_TINT_TYPES.slice(-2), ['grass_arid', 'grass_lush'], 'Materiały dalekiej trawy');
 check(surfaceMaterialType(surfaceMaterialId('grass_arid')) === 'grass_arid' && surfaceMaterialId('grass_lush') <= 65535, 'Numery materiałów dalekiej trawy');
 for (const [biome, kind] of [['savanna', 'grass_arid'], ['desert', 'grass_arid'], ['wetland', 'grass_lush'], ['mangrove', 'grass_lush']]) {

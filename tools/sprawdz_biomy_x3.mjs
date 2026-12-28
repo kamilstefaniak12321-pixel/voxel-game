@@ -180,12 +180,13 @@ function forestRuns(terrain, min) {
 
 // --- Typ terenu nowych światów ---------------------------------------
 
-equal(DEFAULT_TERRAIN, 'realistic-rivers', 'Nowy świat: szerokie rzeki');
+equal(DEFAULT_TERRAIN, 'realistic-shores', 'Nowy świat: szerokie rzeki i naturalne brzegi');
+check(TERRAIN_TYPES['realistic-rivers'].developer === true && !TERRAIN_TYPES['realistic-rivers'].hidden, 'Teren 1.57 w trybie programisty');
 equal(createWorldInfo('Nowy', 1).terrain, DEFAULT_TERRAIN, 'Dane nowego świata: szerokie rzeki');
 check(TERRAIN_TYPES['realistic-alpine'].developer === true && !TERRAIN_TYPES['realistic-alpine'].hidden, 'Teren 1.56 w trybie programisty');
 check(TERRAIN_TYPES['realistic-346'].developer === true && !TERRAIN_TYPES['realistic-346'].hidden, 'Teren 346 w trybie programisty');
 check(TERRAIN_TYPES.realistic.developer === true && !TERRAIN_TYPES.realistic.hidden, 'Dawny realistyczny: nowy świat tylko w trybie programisty');
-equal(Object.keys(TERRAIN_TYPES).filter((type) => !TERRAIN_TYPES[type].hidden && !TERRAIN_TYPES[type].developer), ['realistic-rivers', 'classic'],
+equal(Object.keys(TERRAIN_TYPES).filter((type) => !TERRAIN_TYPES[type].hidden && !TERRAIN_TYPES[type].developer), ['realistic-shores', 'classic'],
     'Tereny przy tworzeniu świata (przygoda, kreatywny)');
 equal([terrainName(DEFAULT_TERRAIN), terrainName('realistic-alpine'), terrainName('realistic-346'), terrainName('realistic')],
     ['Realistyczny', 'Realistyczny (1.56)', 'Realistyczny (346)', 'Realistyczny (dawny)'], 'Nazwy terenów');

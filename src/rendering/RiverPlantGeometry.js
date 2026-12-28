@@ -69,27 +69,34 @@ function makeTemplate(kind, variant, waterlogged) {
     const { sheet, box } = model;
 
     if (kind === 'sedge') {
+        const crown = 9 + pick(6);
         for (const axis of [2, 0]) {
-            sheet(axis, 0, ({ leaf }) => {
-                leaf(-1, 0, -5, 7 + pick(3), 'leaf');
-                leaf(-1, 0, -2, 11 + pick(3), 'light');
-                leaf(0, 0, 0, 12 + pick(3), 'leaf');
-                leaf(0, 0, 3, 10 + pick(3), 'reed');
-                leaf(0, 0, 5, 6 + pick(3), 'leaf');
+            sheet(axis, pick(3) - 1, ({ leaf }) => {
+                leaf(-1, 0, -3 - pick(3), crown - 4 + pick(3), 'dark');
+                leaf(-1, 0, -2, crown - 2 + pick(3), 'light');
+                leaf(0, 0, 0, crown + pick(2), 'leaf');
+                leaf(0, 0, 2, crown - 3 + pick(3), 'reed');
+                leaf(0, 0, 4 + pick(2), crown - 4 + pick(3), 'leaf');
             });
         }
     } else if (kind === 'cattail') {
-        for (let i=0; i<2; i++) {
-            const x = i ? 2 : -3, z = i ? 1 : -2;
-            const top = (waterlogged ? 27 : 24) + pick(3) - i * 2;
+        const stems = variant % 3 === 1 ? 1 : 2;
+        for (let i=0; i<stems; i++) {
+            const x = stems === 1 ? -1 : i ? 1 + pick(2) : -3 + pick(2);
+            const z = i ? 1 + pick(2) : -2 + pick(2);
+            const top = (waterlogged ? 25 : 21) + pick(5) - i * 2;
+            const spike = 4 + pick(3);
             // One-pixel square stems, two-pixel thick brown heads.
             box(x, 0, z, 1, top+1, 1, 'stem');
-            box(x, top-5, z, 2, 5, 2, 'brown', 'brownTop');
+            box(x, top-spike, z, 2, spike, 2, 'brown', 'brownTop');
             sheet(2, z, ({ leaf }) => {
-                leaf(x + (i ? 1 : -2), 0, i ? 3 : -3, 12 + pick(4), 'leaf');
-                leaf(x + (i ? -2 : 1), 0, i ? -2 : 2, 17 + pick(3), 'reed');
+                leaf(x + (i ? 1 : -1), 0, i ? 3 : -3, top - 8 + pick(3), 'leaf');
+                leaf(x + (i ? -2 : 1), 0, i ? -2 : 2, top - 6 + pick(3), 'reed');
             });
-            sheet(0, x, ({ leaf }) => leaf(z + (i ? -2 : 1), 0, i ? -3 : 3, 12 + pick(4), 'leaf'));
+            sheet(0, x, ({ leaf }) => {
+                leaf(z + (i ? -2 : 1), 0, i ? -3 : 3, top - 9 + pick(4), 'light');
+                if (stems === 1) leaf(z - 1, 0, -3, top - 6, 'dark');
+            });
         }
     } else if (kind === 'propagule') {
         // Siewka namorzynu w wodzie (1.10.0): cienki pęd od dna ponad
@@ -105,12 +112,16 @@ function makeTemplate(kind, variant, waterlogged) {
         });
     } else if (kind === 'loosestrife') {
         for (let i=0; i<2; i++) {
-            const x = i ? 2 : -3, z = i ? 1 : -1, top = 18 + pick(3) - i*2;
+            const x = i ? 1 + pick(2) : -3 + pick(2);
+            const z = i ? 1 + pick(2) : -2 + pick(2);
+            const top = i ? 14 + pick(5) : 18 + pick(3);
             box(x, 0, z, 1, top, 1, 'stemDark');
             for (const axis of [2, 0]) sheet(axis, axis === 2 ? z : x, ({ rect }) => {
                 const root = axis === 2 ? x : z;
-                for (let y=4; y<top-5; y+=4) {
-                    rect(root-2, y, 2, 1, 'leaf'); rect(root+1, y+1, 2, 1, 'light');
+                for (let y=axis === 2 ? 3 : 5; y<top-5; y+=4) {
+                    const reach = y < 7 ? 3 : 2;
+                    rect(root-reach, y, reach, 1, 'leaf');
+                    rect(root+1, y, reach, 1, 'light');
                 }
             });
             // Alternating pixel clusters around the stem; exposed faces only.

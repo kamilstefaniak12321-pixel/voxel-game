@@ -8,11 +8,11 @@
             "prosty": "prosty-1.png",
             "polrealistyczny": {
                 "liscie": {
-                    "uklad": "pion",
-                    "ile": 8,
-                    "dlugosc": 14,
+                    "uklad": "szuwar",
+                    "ile": 9,
+                    "dlugosc": 13,
                     "promien": 3,
-                    "nachylenie": 18
+                    "nachylenie": 28
                 }
             },
             "szczegolowy": null

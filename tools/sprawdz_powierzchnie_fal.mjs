@@ -236,6 +236,24 @@ manySurface.setLandings(impacts, 0);
 equal(manySurface.stats().emitters, 0, 'Disabled effect has no emitters');
 equal(manySurface.stats().queued, 0, 'Disabled effect releases pending jobs');
 
+// A broad curtain crossing a chunk boundary, as in seed 42. A lateral
+// step must not make all active foam patches disappear during rediscovery.
+{
+    const fall = fixture();
+    fall.pool(2192, 120, -1192, 10);
+    const sheet = Array.from({ length: 10 }, (_, i) => fall.landing(2192, 121, -1197 + i, 10));
+    const at = (x, z) => sheet.map(p => ({ ...p, distance: Math.hypot(p.x + .5 - x, p.z + .5 - z) }));
+    const s = new WaterfallRippleSurface(fall.world, { now: () => 0 });
+    s.setLandings(at(2197, -1188)); settle(s);
+    const cells = s.stats().cells, revision = s.revision;
+    check(cells > 0, 'Wide waterfall initially has receiving patches');
+    s.setLandings(at(2201, -1189.5).reverse());
+    equal(s.stats().queued, 0, 'Nearby camera movement preserves a settled impact line');
+    equal(s.stats().cells, cells, 'All patches remain visible while walking along the fall');
+    equal(s.revision, revision, 'No new geometry upload for unchanged impacts');
+    s.dispose();
+}
+
 // A deadline can stop before the first cell; progress resumes on later frames.
 let time = 0, stride = .4;
 const timed = new WaterfallRippleSurface(pool.world, { now: () => time += stride });

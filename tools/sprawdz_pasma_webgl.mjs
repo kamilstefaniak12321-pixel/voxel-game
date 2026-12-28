@@ -1,5 +1,5 @@
 // VOXEL_QA_ELECTRON — ten sam ukryty host co w sprawdz_atlasy_webgl.mjs.
-// VOXEL_TERRAIN_TYPE — realistic-rivers, realistic-alpine lub realistic-346. Do porównania
+// VOXEL_TERRAIN_TYPE — realistic-shores, realistic-rivers, realistic-alpine lub realistic-346. Do porównania
 // zmieniamy tylko ten parametr, zachowując ziarno i bezwzględne pozycje.
 // VOXEL_TERRAIN_CAMERAS — np. [{"name":"szczyt","eye":[1280,199,-960],"target":[1392,202,-1296],"fov":56}]
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const terrain = process.env.VOXEL_TERRAIN_TYPE ?? 'realistic-alpine';
-assert(['realistic-346', 'realistic-alpine', 'realistic-rivers'].includes(terrain), 'Nieznany VOXEL_TERRAIN_TYPE');
+assert(['realistic-346', 'realistic-alpine', 'realistic-rivers', 'realistic-shores'].includes(terrain), 'Nieznany VOXEL_TERRAIN_TYPE');
 const seed = Number(process.env.VOXEL_TERRAIN_SEED ?? 42);
 assert(Number.isSafeInteger(seed), 'Ziarno musi być liczbą całkowitą');
 const views = process.env.VOXEL_TERRAIN_CAMERAS ? JSON.parse(process.env.VOXEL_TERRAIN_CAMERAS) : [

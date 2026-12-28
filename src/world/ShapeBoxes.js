@@ -80,7 +80,20 @@ const TABLE_PART = {
     b: [px(1, 0, 1, 3, 13, 3), px(1, 0, 13, 3, 13, 15)]
 };
 // Niski otoczak ze ściętymi krawędziami.
-const PEBBLE = [px(4, 0, 5, 12, 2, 11), px(3, 1, 6, 13, 3, 10), px(5, 2, 5, 11, 4, 10)];
+// Cztery bryły w czterech kierunkach. Wariant 0 jest też sylwetką przedmiotu.
+const PEBBLES = [
+    [px(4, 0, 5, 12, 2, 11), px(3, 1, 6, 13, 3, 10), px(5, 2, 5, 11, 4, 10)],
+    [px(1, 0, 4, 13, 2, 12), px(2, 2, 4, 12, 4, 11), px(5, 4, 5, 11, 5, 10)],
+    [px(2, 0, 3, 9, 2, 8), px(3, 2, 4, 8, 3, 7), px(10, 0, 9, 14, 2, 12)],
+    [px(3, 0, 2, 13, 3, 12), px(4, 3, 3, 12, 5, 12), px(5, 5, 4, 10, 6, 10), px(1, 0, 7, 3, 2, 10)]
+].flatMap(model => SHAPE_FACINGS.map(facing => model.map(box => rotateBox(box, facing))));
+
+// Te same cztery bity wybierają model w siatce, celowniku i przy kruszeniu.
+export function pebbleVariant(x, z) {
+    let h = Math.imul(x, 0x27d4eb2d) ^ Math.imul(z, 0x165667b1);
+    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+    return (h ^ (h >>> 13)) & 15;
+}
 
 // Kozioł (1.38.0): belka wzdłuż X, nogi rozstawione w Z (dół szerzej).
 const SAWHORSE = [
@@ -275,7 +288,7 @@ export function shapeBoxes(id, purpose = 'render', mask = 0) {
         }
         case 'pebble':
             if (purpose === 'collision') return [];
-            return PEBBLE;
+            return PEBBLES[mask & 15];
         case 'gourd':
             return GOURD;
         case 'mat':

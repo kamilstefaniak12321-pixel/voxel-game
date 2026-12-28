@@ -11,6 +11,22 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.54.3 - Bardziej urozmaicone podłoże, rośliny i wyposażenie
+
+Wersja robocza. Zmiany względem 1.54.2.
+
+- Trawa, kamień, ziemia, glina, cegły i inne powierzchnie mają po
+  cztery wzory. Ich układ zostaje taki sam po powrocie do świata.
+  Kwiaty i kępki na łąkach wtapiają się w otaczającą trawę.
+- Pięć kolorów lamp zyskało mosiężne oprawy i szlifowane szkło.
+  74 ikony przedmiotów mają nowe rysunki, m.in. naczynia, potrawy,
+  barwniki, włókna i żywice. Krawędzie ikon bloków zachowują własne kolory.
+- Liście paproci wyginają się, rośliny wodne rosną w kilku układach,
+  a owoce na krzewach mają więcej miejsca.
+- Skrzynie mają listwy na wieku, polana różnią się długością, a deski
+  tratwy zwężają się przy końcach. Poprawiliśmy słoje na stole stolarskim
+  i układ tkaniny przy szyciu.
+
 ## 1.54.2 - Celowanie i kolizje zgodne z kształtem bloków
 
 PR #212. Zmiany względem 1.54.1.

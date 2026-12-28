@@ -16,13 +16,13 @@ import { createModelMaterial } from './ModelMaterial.js';
 import { blockAtlasTexture, getAtlasUV } from './TextureAtlas.js';
 import { atmosphericLightToBrightness } from './LightPolicy.js';
 import { warmupObject } from './ShaderWarmup.js';
-import { logSlot, pileSign } from '../game/WoodpileState.js';
+import { logSlot, pileSign, WOODPILE_ROW } from '../game/WoodpileState.js';
 export { logSlot } from '../game/WoodpileState.js';
 import { wetFactor } from '../items/moisture.js';
 
 const VIEW_RANGE = 64, MAX_VISIBLE = 48;
-// Polano: 4 x 4 x 16 pikseli (pierwsze polano ogniska, wzdłuż osi Z).
-const LOG = CAMPFIRE_LOGS[0];
+// Pierwsze trzy polana ogniska leżą wzdłuż Z, z różnymi przekrojami.
+const LOGS = CAMPFIRE_LOGS.slice(0, 3);
 // O tyle ciemniejsze jest w pełni mokre polano.
 const WET_SHADE = 0.38;
 
@@ -37,10 +37,19 @@ export function pileGeometry(pile) {
         const [side, height] = logSlot(index);
         // Drobna różnica odcienia, żeby polana jednego gatunku się nie zlewały.
         const shade = (1 - WET_SHADE * wetFactor(log.wet ?? 0)) * (0.94 + 0.06 * ((index * 7) % 5) / 4) * (pile.kiln ? 0.55 : 1);
-        for (const face of LOG.faces) {
+        // Nierówne końce po cięciu i szczeliny między sąsiadami. Nie
+        // zmieniamy skrajnych krawędzi stosu ani wysokości warstw.
+        const row = Math.floor(index / WOODPILE_ROW), column = index % WOODPILE_ROW;
+        const cut = ((index + 2 * row) % 4) / 64;
+        const cutEnd = (index + row) % 2 ? 1 : -1;
+        const model = LOGS[(index + row) % LOGS.length];
+        for (const face of model.faces) {
             const base = positions.length / 3;
             face.vertices.forEach((p, i) => {
-                const x = p[0] + side, y = p[1] + height, z = p[2];
+                const joint = p[0] < 0 ? column > 0 : column < WOODPILE_ROW - 1;
+                const x = side + p[0] * (joint ? .94 : 1);
+                const y = p[1] + height;
+                const z = Math.sign(p[2]) === cutEnd ? p[2] - cutEnd * cut : p[2];
                 // Stos wzdłuż X: obrót o ćwierć wokół pionu.
                 if (alongX) { positions.push(z, y, -x); normals.push(face.normal[2], face.normal[1], -face.normal[0]); }
                 else { positions.push(x, y, z); normals.push(...face.normal); }

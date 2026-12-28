@@ -56,16 +56,28 @@ export class CarpenterTableRenderer {
     // Stos desek: deski 14 x 4 px, warstwy po 3, do 8 warstw.
     pileGeometry(texture, boards) {
         return this.geometry(`pile:${texture}:${boards}`, () => {
-            const boxes = [];
+            const faces = [];
             for (let i = 0; i < boards; i++) {
                 const layer = Math.floor(i / 3), slot = i % 3;
-                const across = layer % 2 === 1;
-                const a = 2 + slot * 4, b = a + 4;
-                boxes.push(across
-                    ? [a * P - .5, layer * P, 1 * P - .5, b * P - .5, (layer + 1) * P, 15 * P - .5]
-                    : [1 * P - .5, layer * P, a * P - .5, 15 * P - .5, (layer + 1) * P, b * P - .5]);
+                // Wytnij jedną deskę z czterech pasów kafelka. boxFaces
+                // ogranicza UV do 0..1, więc centrujemy dopiero po wycięciu.
+                const band = (i % 4) * 4;
+                const base = 13 - band;
+                const board = [P, base * P, band * P, 15 * P, (base + 1) * P, (band + 4) * P];
+                const offset = ((slot + layer) % 3 - 1) * 0.5;
+                const turn = ([x, y, z]) => layer % 2 ? [z, y, -x] : [x, y, z];
+                for (const face of boxFaces([board], texture)) {
+                    // Co drugą warstwę obracamy razem ze słojami. Pomiędzy
+                    // deskami zostaje szpara szerokości ćwierci piksela.
+                    face.normal = turn(face.normal);
+                    face.vertices = face.vertices.map(([x, y, z]) => turn([
+                        x - .5 + offset * P, y + (layer - base) * P,
+                        (z - (band + 2) * P) * (3.75 / 4) + (slot - 1) * 4 * P
+                    ]));
+                    faces.push(face);
+                }
             }
-            return buildFacesGeometry(boxFaces(boxes, texture));
+            return buildFacesGeometry(faces);
         });
     }
 

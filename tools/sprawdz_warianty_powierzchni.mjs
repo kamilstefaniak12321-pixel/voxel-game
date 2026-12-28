@@ -70,6 +70,21 @@ function sameGeometry(a, b, label) {
     for (const name of Object.keys(a.attributes)) equal(a.attributes[name].array, b.attributes[name].array, `${label}: ${name}`);
 }
 
+// Każda ściana korzysta ze współrzędnych świata, również w ujemnych chunkach.
+const { BLOCK_FACES } = await import('../src/rendering/BlockRenderData.js');
+const { PATTERN_NAMES, surfacePattern } = await import('../src/rendering/SurfacePatterns.js');
+for (const [cx, cz] of [[-8, -5], [2, 4]]) {
+    const { chunk, world } = fixture(cx, cz);
+    for (let x = 1; x < 15; x += 2) chunk.setId(x, 8, 7, ids('stone'));
+    const geometry = buildChunkGeometry(chunk, world);
+    for (let x = 1; x < 15; x += 2) for (const [face, { normal }] of BLOCK_FACES.entries()) {
+        const center = [x + .5, 8.5, 7.5].map((p, i) => p + normal[i] / 2);
+        const index = surfacePattern(cx * 16 + x, 8, cz * 16 + 7, face);
+        hasTile(faceUV(geometry, center, normal), PATTERN_NAMES.get('stone')[index], 'stone ' + center);
+    }
+    sameGeometry(geometry, buildChunkGeometry(chunk, world), 'Powtarzalne powierzchnie');
+}
+
 // Exact 3-block authored progression; gaps, stripping and unrelated trees stop
 // it. Neither selecting a variant nor building it changes the stored block ID.
 for (const lower of ['pine_log', 'pine_log_resin']) {

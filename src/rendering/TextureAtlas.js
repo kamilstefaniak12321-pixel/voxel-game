@@ -4,6 +4,10 @@ import { drawPineBarkTextures } from './WoodAtlasTextures.js';
 import { drawStoneToolTextures } from './StoneToolTextures.js';
 import { WORLD_ATLAS_TILES } from './TextureSheetData.js';
 import { drawWorldTextureAtlas } from './TextureSheets.js';
+import { EXTRA_TILES } from './SurfacePatterns.js';
+import { drawSurfaceArt, drawMeadowArt } from './SurfaceArt.js';
+import { GRASS_TOP_TEXTURES } from './SurfaceTextureVariants.js';
+import { drawItemArt } from './ItemPixelArt.js';
 
 import { getPackInfo, loadPackTiles, gameResolution, safeResolution, startSucceeded } from './TexturePacks.js';
 
@@ -34,6 +38,7 @@ export const ATLAS_UV_INSET = 1 / 16;
 // Source pixels live in the themed PNGs described by assets/textures/atlas.json.
 export const ATLAS_TILES = Object.fromEntries(Object.entries(WORLD_ATLAS_TILES)
     .map(([name, { region, ...tile }]) => [name, tile]));
+Object.assign(ATLAS_TILES, EXTRA_TILES);
 export const ATLAS_ROWS = Math.max(...Object.values(ATLAS_TILES).map(tile => tile.y + (tile.h ?? 1)));
 // Szerokość atlasu w kratkach: zwykłe kafelki zajmują 16 kolumn, arkusze
 // kory (1.7.x - BarkSheets.js) leżą na prawo od nich. Atlas rośnie wszerz,
@@ -134,6 +139,18 @@ async function buildBaseAtlas() {
     const canvas = createCanvas(ATLAS_COLUMNS * ATLAS_TILE_SIZE, ATLAS_ROWS * ATLAS_TILE_SIZE);
     const context = canvas.getContext('2d', { willReadFrequently: true });
     await drawWorldTextureAtlas(context);
+    // Wspólne dla świata, ikon i dłoni. Wczytanie paczki gracza następuje
+    // później, więc zawsze ma pierwszeństwo przed domyślnymi rysunkami.
+    const paint = (key, rgba) => {
+        const { x, y } = ATLAS_TILES[key];
+        context.putImageData(new ImageData(rgba, ATLAS_TILE_SIZE), x * ATLAS_TILE_SIZE, y * ATLAS_TILE_SIZE);
+    };
+    drawMeadowArt(key => {
+        const { x, y } = ATLAS_TILES[key];
+        return context.getImageData(x * ATLAS_TILE_SIZE, y * ATLAS_TILE_SIZE, ATLAS_TILE_SIZE, ATLAS_TILE_SIZE).data;
+    }, paint, GRASS_TOP_TEXTURES.slice(1));
+    drawSurfaceArt(paint);
+    drawItemArt(paint);
 
     // Gotowy atlas z powrotem jako zwykły obrazek (PNG) - tak jak sam
     // terrain.png. Rysowanie z obrazka (ikonki, średnie kolory, tekstura
@@ -204,7 +221,15 @@ async function buildPackAtlas(base, pack) {
 
     context.imageSmoothingEnabled = false;
 
-    for (const [name, { x, y, w = 1, h = 1 }] of Object.entries(ATLAS_TILES)) {
+    for (const [name, { x, y, w = 1, h = 1, base: parent }] of Object.entries(ATLAS_TILES)) {
+
+        // Warianty leżą po bazowych teksturach. Skopiuj już wczytaną
+        // powierzchnię z paczki, jeśli gracz podmienił tylko jej podstawę.
+        if (parent && pack.tiles.has(parent) && !pack.tiles.has(name)) {
+            const src = ATLAS_TILES[parent];
+            context.drawImage(level0, src.x * T, src.y * T, T, T, x * T, y * T, T, T);
+            continue;
+        }
 
         // Obrazek rośliny na kilku kafelkach - z oryginału, powiększony
         // piksel w piksel (paczka tekstur go jeszcze nie zmienia).
@@ -602,6 +627,10 @@ function computeAtlasAverages(image) {
     try {
 
         const tile = ATLAS_TILE_SIZE;
+        const namesByCell = [];
+        for (const [name, { x, y }] of Object.entries(ATLAS_TILES)) {
+            (namesByCell[y * ATLAS_COLUMNS + x] ??= []).push(name);
+        }
 
         const canvas = document.createElement('canvas');
 
@@ -667,13 +696,8 @@ function computeAtlasAverages(image) {
                 averageData[o + 3] = 255;
 
 
-                for (const [name, position] of Object.entries(ATLAS_TILES)) {
-
-                    if (position.x === tx && position.y === ty) {
-                        averageColors.set(name, new THREE.Color(r, g, b));
-                    }
-
-                }
+                const names = namesByCell[ty * ATLAS_COLUMNS + tx];
+                if (names) for (const name of names) averageColors.set(name, new THREE.Color(r, g, b));
 
             }
 

@@ -26,12 +26,15 @@ export const CHEST_HINGE = { y: CHEST_BODY_HEIGHT * P, z: 15 * P - 0.5 };
 
 // Obszary tekstury (piksele kafelka 32 x 32) i jak współrzędne ściany
 // (piksele modelu) trafiają w obszar.
+// Rama zajmuje skrajne piksele kafelka. Ścianka modelu ma szerokość 14 px.
+const span = (h) => (h - 1) * 16 / 14;
 const REGIONS = {
-    side: { x: 16 * 0, y: 0, map: (h, y) => [h, CHEST_BODY_HEIGHT - y] },
+    side: { x: 0, y: 0, map: (h, y) => [span(h), CHEST_BODY_HEIGHT - y] },
     inner: { x: 16, y: 0, map: (h, v) => [h, v] },
+    batten: { x: 16, y: 0, map: (x, z) => [z, x] },
     top: { x: 0, y: 16, map: (x, z) => [x, z] },
-    lidSide: { x: 16, y: 16, map: (h, y) => [h, CHEST_BODY_HEIGHT + CHEST_LID_HEIGHT - y] },
-    latch: { x: 16, y: 20, map: (h, y) => [(h - 7) * 2, 12 - y] }
+    rim: { x: 0, y: 16, map: (x, z) => [span(x), span(z)] },
+    lidSide: { x: 16, y: 16, map: (h, y) => [span(h), CHEST_BODY_HEIGHT + CHEST_LID_HEIGHT - y] }
 };
 
 const FACE_CORNERS = {
@@ -47,6 +50,13 @@ const FACE_CORNERS = {
 // góra / dół - (x, z).
 function faceUv(face, region, corner) {
     const [x, y, z] = corner;
+    if (region === 'latch') {
+        // Krawędzie zamka muszą trafić w te same 4×4 piksele co przód.
+        // Poza nimi atlas jest przezroczysty.
+        const u = face === 'east' || face === 'west' ? z : (x - 7) / 2;
+        const v = face === 'up' || face === 'down' ? z : (12 - y) / 4;
+        return [(16.05 + 3.9 * u) / 32, (20.05 + 3.9 * v) / 32];
+    }
     const [h, v] = face === 'north' || face === 'south' ? [x, y]
         : face === 'east' || face === 'west' ? [z, y] : [x, z];
     const [u, w] = REGIONS[region].map(h, v);
@@ -59,6 +69,10 @@ function faceUv(face, region, corner) {
 export const CHEST_PART_BOXES = [];
 function box(part, from, to, faces) {
     CHEST_PART_BOXES.push({part, box: [...from, ...to].map(value => value * P)});
+    return surfaces(part, from, to, faces);
+}
+
+function surfaces(part, from, to, faces) {
     return Object.entries(faces).map(([face, region]) => {
         const corners = FACE_CORNERS[face].corners(from, to);
         return {
@@ -74,6 +88,22 @@ function box(part, from, to, faces) {
 
 const H = CHEST_BODY_HEIGHT, L = CHEST_BODY_HEIGHT + CHEST_LID_HEIGHT;
 
+// Wpuszczone deski i dwie listwy wzmacniające w obrysie wieka. Rysujemy
+// tylko widoczne płaszczyzny. Całe wieko dalej ma jedno pudełko wyboru.
+function lidTop() {
+    const floor = L - .5;
+    const panel = (x0, x1) => surfaces('lid', [x0, floor, 2], [x1, floor, 14], { up: 'top' });
+    const batten = (x) => surfaces('lid', [x, floor, 2], [x + 1, L, 14],
+        { up: 'batten', west: 'lidSide', east: 'lidSide' });
+    return [
+        ...surfaces('lid', [1, floor, 1], [15, L, 2], { up: 'rim', south: 'lidSide' }),
+        ...surfaces('lid', [1, floor, 14], [15, L, 15], { up: 'rim', north: 'lidSide' }),
+        ...surfaces('lid', [1, floor, 2], [2, L, 14], { up: 'rim', east: 'lidSide' }),
+        ...surfaces('lid', [14, floor, 2], [15, L, 14], { up: 'rim', west: 'lidSide' }),
+        ...panel(2, 4), ...batten(4), ...panel(5, 11), ...batten(11), ...panel(12, 14)
+    ];
+}
+
 export const CHEST_FACES = [
     // Przednia i tylna ścianka (z końcami na bokach skrzyni).
     ...box('body', [1, 0, 1], [15, H, 2], { north: 'side', south: 'inner', east: 'side', west: 'side', up: 'inner', down: 'inner' }),
@@ -84,7 +114,8 @@ export const CHEST_FACES = [
     // Dno.
     ...box('body', [2, 0, 2], [14, CHEST_FLOOR, 14], { up: 'inner', down: 'inner' }),
     // Wieko i zamek (otwierają się razem).
-    ...box('lid', [1, H, 1], [15, L, 15], { up: 'top', down: 'inner', north: 'lidSide', south: 'lidSide', east: 'lidSide', west: 'lidSide' }),
+    ...box('lid', [1, H, 1], [15, L, 15], { down: 'inner', north: 'lidSide', south: 'lidSide', east: 'lidSide', west: 'lidSide' }),
+    ...lidTop(),
     ...box('lid', [7, 8, 0], [9, 12, 1], { north: 'latch', east: 'latch', west: 'latch', up: 'latch', down: 'latch' })
 ];
 

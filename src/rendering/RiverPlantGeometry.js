@@ -120,40 +120,55 @@ function makeTemplate(kind, variant, waterlogged) {
         }
     } else if (kind === 'milfoil') {
         for (const axis of [2, 0]) sheet(axis, 0, ({ rect }) => {
-            for (const root of [-2, 2]) {
-                const top = 10 + pick(3);
+            for (const side of [-1, 1]) {
+                const root = side * (1 + pick(2));
+                const top = 9 + pick(4);
                 rect(root, 0, 1, top, 'dark');
-                for (let y=2; y<top-1; y+=3) {
-                    rect(root-2, y, 5, 1, 'submerged');
-                    rect(root-3, y+1, 1, 1, 'leaf'); rect(root+3, y+1, 1, 1, 'leaf');
+                // Krótsze, młode okółki przy wierzchołku, dłuższe
+                // u dołu. Końce listków przylegają do rośliny bokiem.
+                for (let y=2+pick(2); y<top-1; y+=3) {
+                    const reach = y + 4 >= top ? 1 : 2;
+                    const outer = reach + 1;
+                    rect(root - (side < 0 ? outer : reach), y, outer + reach + 1, 1, 'submerged');
+                    rect(root - side * reach, y+1, 1, 1, 'leaf');
+                    rect(root + side * outer, y+1, 1, 1, 'leaf');
                 }
             }
         });
     } else if (kind === 'lily') {
         // The resting leaf is at 15/16 block, clear of the 14/16 water plane.
         const level = Math.ceil((WATER_SURFACE + .05) * 16);
-        const radius = 4 + pick(2);
+        const radius = 4 + (variant & 1);
+        const depth = 4 + ((variant >> 1) & 1);
+        const notch = variant < 4 ? 1 : -1;
         sheet(1, level, ({ pixel }) => {
-            for (let z=-4; z<5; z++) for (let x=-radius; x<radius; x++) {
-                if (((x+.5)/radius)**2 + ((z+.5)/4.5)**2 > 1) continue;
-                if (z >= 0 && x >= 0 && x <= Math.floor(z/2)) continue;
-                pixel(x, z, z === -1 || x === -1 ? 'padLight' : 'pad');
+            for (let z=-depth; z<depth; z++) for (let x=-radius; x<radius; x++) {
+                if (((x+.5)/radius)**2 + ((z+.5)/depth)**2 > 1) continue;
+                const u = notch === 1 ? x : -x-1;
+                if (z >= 0 && u >= 0 && u <= Math.floor(z/2)) continue;
+                // Nerw od nasady wycięcia, dwa krótsze po bokach.
+                const vein = (u === -1 && z <= 0) || (z === -1 && Math.abs(u) <= 2);
+                pixel(x, z, vein ? 'padLight' : 'pad');
             }
         });
         if (variant % 3 === 0) {
             const petal = variant % 2 ? 'petalPink' : 'white';
             box(0, level, -3, 3, 1, 3, petal);
-            box(-1, level+1, -2, 1, 1, 1, petal);
-            box(3, level+1, -2, 1, 1, 1, petal);
-            box(1, level+1, -4, 1, 1, 1, petal);
-            box(1, level+1, 0, 1, 1, 1, petal);
+            box(-1, level, -2, 1, 2, 1, petal);
+            box(3, level, -2, 1, 2, 1, petal);
+            box(1, level, -4, 1, 2, 1, petal);
+            box(1, level, 0, 1, 2, 1, petal);
             box(1, level+1, -2, 1, 1, 1, 'pollen');
         }
     } else if (kind === 'duckweed') {
         const level = Math.ceil((WATER_SURFACE + .05) * 16);
         sheet(1, level, ({ rect }) => {
-            for (const [x,z] of [[-4,-3],[0,-4],[3,-2],[-3,1],[1,0],[2,3]]) {
-                rect(x, z, 1 + pick(2), 1 + pick(2), pick(2) ? 'padLight' : 'light');
+            // Pary starszych i młodszych listków rzęsy. Każda para
+            // zajmuje osobny wycinek tafli, więc nie zlewa się z innymi.
+            for (const [x,z] of [[-5,-3],[1,-4],[-2,1]]) {
+                const u = x + pick(2), v = z + pick(2);
+                rect(u, v, 2, 2, pick(2) ? 'padLight' : 'pad');
+                rect(u + 2, v + pick(3) - 1, 1 + pick(2), 1, 'light');
             }
         });
     }

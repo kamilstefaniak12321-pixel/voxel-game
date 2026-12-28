@@ -26,6 +26,7 @@ import { getAtlasUV } from './TextureAtlas.js';
 import { getPlantMeshTemplate, lightPlantMeshTemplate } from './PlantMeshTemplate.js';
 import { createPlantDetailLookup } from './PlantDistanceModels.js';
 import { PINE_UPPER_ID, pineBarkTransitionStage, mossCarpetVariant, GRASS_ID, grassTopVariant, getRotationAt } from './SurfaceTextureVariants.js';
+import { surfacePattern } from './SurfacePatterns.js';
 import { createCanopySampler } from './CanopyLighting.js';
 import { shapeInfo } from '../blocks/woodShapes.js';
 import { shapeBoxes, SIDE_BITS } from '../world/ShapeBoxes.js';
@@ -1968,13 +1969,18 @@ function addCubeFaces(id, renderData, lx, y, lz, faceCount, baseX, baseZ, textur
                 ? getRotationAt(baseX + lx, y, baseZ + lz)
                 : renderData.turn[faceIndex];
 
+        // Nie zastępuj wierzchu trawy z kwiatami i innymi dodatkami.
+        const patterns = renderData.patterns && !(textureVariant && faceIndex === TOP_FACE)
+            ? renderData.patterns[faceIndex] : null;
         const uv = liquid
             ? (water && fall > 0 && face.normal[1] === 0
                 ? fallingWaterUv(surfaceUV[faceIndex][rotation], fall)
                 : waterUv(surfaceUV[faceIndex][rotation], lx, lz, water))
             : bark !== null && renderData.barkFaces[faceIndex]
                 ? bark.uv[barkTile(bark.lookup, baseX + lx, y, baseZ + lz, faceIndex)][rotation]
-                : surfaceUV[faceIndex][rotation];
+                : patterns
+                    ? patterns[surfacePattern(baseX + lx, y, baseZ + lz, faceIndex)][rotation]
+                    : surfaceUV[faceIndex][rotation];
 
         // Ściana pod wodą (np. dno morza) ciemnieje z głębokością.
 

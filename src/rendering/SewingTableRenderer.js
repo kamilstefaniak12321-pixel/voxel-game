@@ -83,14 +83,25 @@ export class SewingTableRenderer {
     pileGeometry(layers) {
         return this.geometry(`pile:${layers}`, () => {
             const height = layers * P;
-            const geometry = new THREE.BoxGeometry(13 * P, height, 11 * P);
+            // Jeden ciągły obrys stosu. W połowie każdej warstwy tkanina
+            // zaokrągla się przy zgięciu, a przy styku warstw cofa się.
+            const geometry = new THREE.BoxGeometry(13 * P, height, 11 * P, 1, 2 * layers, 1);
             geometry.translate(0, height / 2, 0);
+            const position = geometry.getAttribute('position');
             const uv = geometry.getAttribute('uv');
-            // Ściany: +x, -x, +y, -y, +z, -z (po 4 rogi) - boki bez góry i dołu.
-            for (const face of [0, 1, 4, 5]) {
-                for (let i = face * 4; i < face * 4 + 4; i++) uv.setY(i, 0.5 + (uv.getY(i) - 0.5) * layers / 16);
+            const normal = geometry.getAttribute('normal');
+            for (let i = 0; i < position.count; i++) {
+                const row = Math.round(position.getY(i) * 2 / P);
+                const fold = row % 2 === 1;
+                const shift = fold ? (row % 4 === 1 ? .15 : -.15) : 0;
+                position.setX(i, position.getX(i) * (fold ? .97 : .93) + shift * P);
+                position.setZ(i, position.getZ(i) * (fold ? 1 : .91));
+                if (!normal.getY(i)) uv.setY(i, .5 + (uv.getY(i) - .5) * layers / 16);
             }
-            return geometry;
+            // Oddzielne normalne na zgięciach zachowują czytelność warstw.
+            const folded = geometry.toNonIndexed();
+            folded.computeVertexNormals();
+            return folded;
         });
     }
 

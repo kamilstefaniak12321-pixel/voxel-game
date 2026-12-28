@@ -17,6 +17,7 @@ import { CANOPY_LIGHTING_GLSL } from './CanopyLighting.js';
 import { shapeInfo } from '../blocks/woodShapes.js';
 import { WATERFALL_PIXEL_GLSL, WATERFALL_AVERAGE_GLSL, waterfallColorUniforms } from './WaterfallPixels.js';
 import { PINE_TRANSITION_TEXTURES, MOSS_CARPET_TEXTURES, GRASS_TOP_TEXTURES } from './SurfaceTextureVariants.js';
+import { PATTERN_NAMES } from './SurfacePatterns.js';
 
 
 import {
@@ -114,6 +115,19 @@ function grassTopVariants(definition) {
     const shared = FACE_NAMES.map(faceName => createRotatedUVs(getFaceTexture(definition.textures, faceName)));
     return GRASS_TOP_TEXTURES.map(texture => FACE_NAMES.map((faceName, index) =>
         faceName === 'top' ? createRotatedUVs(texture) : shared[index]));
+}
+
+// Całe zestawy UV są współdzielone przez wszystkie bloki z tą samą
+// powierzchnią. Przy budowaniu siatki zostaje tylko wybór rysunku.
+const patterns = new Map();
+function materialUVs(textures) {
+    const faces = FACE_NAMES.map(face => getFaceTexture(textures, face));
+    if (!faces.some(name => PATTERN_NAMES.has(name))) return null;
+    return faces.map(name => {
+        if (!PATTERN_NAMES.has(name)) return null;
+        if (!patterns.has(name)) patterns.set(name, PATTERN_NAMES.get(name).map(createRotatedUVs));
+        return patterns.get(name);
+    });
 }
 
 
@@ -1536,6 +1550,7 @@ for (
         // tylko zielone piksele tekstury (shader niżej).
 
         tint: definition.tint === true,
+        patterns: materialUVs(definition.textures),
 
         uv: FACE_NAMES.map(
             faceName => createRotatedUVs(

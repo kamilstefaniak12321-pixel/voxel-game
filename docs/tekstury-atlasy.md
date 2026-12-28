@@ -75,5 +75,25 @@ rozmiarach, dzięki czemu nie pobierają pikseli sąsiedniej grafiki.
 zaktualizuj odpowiedni wzorzec po sprawdzeniu efektu w grze. Test ma wykrywać
 niezamierzone podmiany, a nie blokować świadomą zmianę grafiki.
 
-`python tools/paczka_tekstur.py` nadal eksportuje zgodny szablon paczek
-użytkownika. `python tools/wiki.py` czyta te same arkusze co gra.
+## Rysunki nakładane w grze od 1.54.3
+
+Po złożeniu arkuszy `TextureAtlas.js` nanosi rysunki 16 × 16 z plików
+`SurfaceArt.js` (materiały i lampy) oraz `ItemPixelArt.js` (przedmioty).
+W 42 wariantach łąk najpierw zastępuje piksele należące do oryginalnej
+palety tła trawy, zachowując kwiaty i pozostałe dodatki.
+
+`SurfacePatterns.js` rezerwuje dla 40 materiałów po trzy dodatkowe
+kafelki, obecnie w kolumnach 12–51 i wierszach 99–101 (od zera).
+Przy dodawaniu arkuszy do `TextureSheetData.js` pozostaw to miejsce wolne.
+Wzór wybiera mesher według współrzędnych świata i kierunku ściany.
+
+Paczki gracza są nakładane na końcu. Własny `stone.png` zastępuje
+również dodatkowe rysunki kamienia. Osobne `stone_pattern_1.png`,
+`stone_pattern_2.png` i `stone_pattern_3.png` pozwalają je zróżnicować.
+Skrypty `tools/paczka_tekstur.py` i `tools/wiki.py` czytają źródłowe PNG
+bez warstwy naniesionej przez grę.
+
+`node tools/sprawdz_rysunki.mjs` sprawdza zajętość atlasu, piksele
+łąk i powtarzalność rysunków. `node tools/sprawdz_atlasy_webgl.mjs`
+porównuje wynik w grze z oczekiwanymi pikselami i zapisuje też ujęcie
+ogrodu oraz plansze przedmiotów i powierzchni.

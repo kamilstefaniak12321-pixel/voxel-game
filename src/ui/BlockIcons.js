@@ -58,14 +58,8 @@ let smooth = false;
 // Rysuje jedną ścianę: kafelek atlasu "naciągnięty" na
 // równoległobok podany przez transformację (a, b, c, d, e, f).
 
-function drawFace(ctx, atlas, tileName, transform, shade) {
-
-    const tile = ATLAS_TILES[tileName];
-
-    if (!tile) {
-        return;
-    }
-
+function drawFace(ctx, tile, transform, shade) {
+    if (!tile) return;
 
     ctx.setTransform(...transform);
 
@@ -73,11 +67,7 @@ function drawFace(ctx, atlas, tileName, transform, shade) {
     // Kafelek odrobinę większy niż ściana, żeby między ścianami
     // nie prześwitywały cienkie szczeliny.
 
-    ctx.drawImage(
-        atlas,
-        tile.x * T, tile.y * T, T, T,
-        -0.15, -0.15, T + 0.3, T + 0.3
-    );
+    ctx.drawImage(tile, -0.15, -0.15, T + 0.3, T + 0.3);
 
 
     // Cień tylko na pikselach ściany (liście mają prześwity - przez
@@ -368,6 +358,21 @@ async function drawBlockIcons() {
 
     const W = ICON_SIZE;
 
+    // Po obrocie ściany Canvas2D potrafi pobierać piksele sąsiada z atlasu
+    // (np. bok mchu nad deskami oliwnymi). Wycinamy kafelek przed obrotem.
+    const faceTiles = new Map();
+    function faceTile(name) {
+        const tile = ATLAS_TILES[name];
+        if (!tile) return null;
+        if (!faceTiles.has(name)) {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = T;
+            canvas.getContext('2d').drawImage(atlas, tile.x * T, tile.y * T, T, T, 0, 0, T, T);
+            faceTiles.set(name, canvas);
+        }
+        return faceTiles.get(name);
+    }
+
     // Read only the tiles used by model icons, once each. The original atlas
     // can be much taller than these tiny leaf/fruit regions with plant packs.
     const modelTiles = new Map();
@@ -484,19 +489,19 @@ async function drawBlockIcons() {
 
         // Góra: romb od (W/2, 0) przez (W, W/4) i (0, W/4) do (W/2, W/2).
 
-        drawFace(ctx, atlas, getFaceTexture(textures, 'top'),
+        drawFace(ctx, faceTile(getFaceTexture(textures, 'top')),
             [u, u / 2, -u, u / 2, W / 2, 0], 0);
 
 
         // Lewy bok (przód bloku): od (0, W/4) do (W/2, W).
 
-        drawFace(ctx, atlas, getFaceTexture(textures, 'front'),
+        drawFace(ctx, faceTile(getFaceTexture(textures, 'front')),
             [u, u / 2, 0, u, 0, W / 4], LEFT_SHADE);
 
 
         // Prawy bok: od (W/2, W/2) do (W, 3W/4).
 
-        drawFace(ctx, atlas, getFaceTexture(textures, 'right'),
+        drawFace(ctx, faceTile(getFaceTexture(textures, 'right')),
             [u, -u / 2, 0, u, W / 2, W / 2], RIGHT_SHADE);
 
 

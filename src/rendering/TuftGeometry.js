@@ -66,7 +66,7 @@ function mound(tuft, variant, random, between, model) {
                 // Liść jest ciągły (piksele stykają się bokami): gdy
                 // odchyla się szybciej niż o piksel na wiersz, wiersz ma
                 // poziomy odcinek - jak schodki liści na obrazku atlasu.
-                const side = i % 2 ? 1 : -1;
+                const side = (i + p + variant) % 2 ? 1 : -1;
                 const root = Math.round((random() - 0.5) * 2);
                 const tip = side * Math.round((0.15 + 0.85 * Math.min(1, (i % 3) / 2 + random() * 0.35)) * (radius + 2));
                 const height = Math.max(2, between(tuft.leaves.length) - Math.floor(Math.abs(tip) / 2));
@@ -102,6 +102,8 @@ function mound(tuft, variant, random, between, model) {
 
 function dome(box, random, core, layers, color, bump) {
 
+    const crown = new Set();
+    const index = (x, z) => z * (2 * core + 1) + x;
     for (let y = 0; y < layers; y++) {
         const r = core * Math.sqrt(1 - (y / layers) ** 2) + 0.35;
         for (let z = -core; z <= core; z++) {
@@ -109,14 +111,21 @@ function dome(box, random, core, layers, color, bump) {
                 const edge = x * x + z * z > (r - 1) * (r - 1);
                 if (x * x + z * z <= r * r && !(y > 0 && y === layers - 1 && edge && random() < 0.35)) {
                     box(x, y, z, 1, 1, 1, color(y));
+                    if (y === layers - 1) crown.add(index(x, z));
                 }
             }
         }
     }
 
     for (let k = 0; k < 2 + core; k++) {
-        const x = Math.round((random() * 2 - 1) * (core - 0.5));
-        const z = Math.round((random() * 2 - 1) * (core - 0.5));
+        let x = Math.round((random() * 2 - 1) * (core - 0.5));
+        let z = Math.round((random() * 2 - 1) * (core - 0.5));
+        // Postrzępiony brzeg bywa węższy od podstawy. Cofamy czubek
+        // do ostatniej warstwy liści bez zmiany losowania kolejnych pędów.
+        while (!crown.has(index(x, z)) && (x || z)) {
+            if (Math.abs(x) > Math.abs(z)) x -= Math.sign(x);
+            else z -= Math.sign(z);
+        }
         box(x, layers, z, 1, 1, 1, bump);
     }
 
@@ -1331,8 +1340,19 @@ export function makeTuftTemplate(tuft, variant, mask = 0) {
             at = (y) => (y < fork ? [0, 0] : byHeight.get(Math.min(y, end[1])) ?? [end[0], end[2]]);
         }
         else if (tuft.stems.spread) {
+            let [lastX, lastZ] = at(0);
             for (let y = 0; y < top; y++) {
                 const [sx, sz] = at(y);
+                // Na zakręcie podeprzyj nowy odcinek. Samo przesunięcie
+                // kostki na ukos zostawiało przerwę między łodygami.
+                while (lastX !== sx) {
+                    box(lastX, y, lastZ, 1, 1, 1, 'stem');
+                    lastX += Math.sign(sx - lastX);
+                }
+                while (lastZ !== sz) {
+                    box(sx, y, lastZ, 1, 1, 1, 'stem');
+                    lastZ += Math.sign(sz - lastZ);
+                }
                 box(sx, y, sz, 1, 1, 1, 'stem');
             }
         }

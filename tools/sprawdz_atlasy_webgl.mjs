@@ -10,6 +10,21 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createHash } from 'node:crypto';
 import { REDRAWN_ITEMS, REDRAWN_ICONS } from './ikonki_owocow.mjs';
+import { drawSurfaceArt, drawMeadowArt } from '../src/rendering/SurfaceArt.js';
+import { GRASS_TOP_TEXTURES } from '../src/rendering/SurfaceTextureVariants.js';
+import { TREE_CATALOG } from '../src/blocks/treeCatalog.js';
+import { readTextureRegion, readTexturePng } from './texture_regions.mjs';
+import { drawItemArt } from '../src/rendering/ItemPixelArt.js';
+import { PATTERN_NAMES } from '../src/rendering/SurfacePatterns.js';
+
+const patterns = {}, items = [];
+const record = (key, rgba) => { patterns[key] = createHash('sha256').update(rgba).digest('hex'); };
+drawSurfaceArt(record);
+drawMeadowArt(key => new Uint8ClampedArray(readTextureRegion(key).rgba), record, GRASS_TOP_TEXTURES.slice(1));
+drawItemArt((key, rgba) => { items.push(key); record(key, rgba); });
+const planks = Object.fromEntries(Object.entries(TREE_CATALOG).map(([name, tree]) =>
+    [name + '_planks', readTexturePng(tree.textures.planks).toString('base64')]));
+const artwork = { patterns, items, planks, surfaces: [...PATTERN_NAMES.values()] };
 
 const ownRoot = fileURLToPath(new URL('../', import.meta.url));
 const root = resolve(process.env.VOXEL_TEST_ROOT ?? ownRoot);
@@ -52,7 +67,9 @@ const server = createServer(async (req, res) => {
                 </style><body><div id="qa-heading"><span id="qa-title">Atlasy tekstur 0.80.0</span><div id="qa-command"></div></div>
                 <script type="importmap">{"imports":{"three":"/lib/three/three.module.js"}}</script>
                 <script type="module">import {run} from '/tools/fixtures/texture-atlases.js';
-                try{const expected=await fetch('/tools/fixtures/texture-atlas-079.json').then(r=>r.json());expected.redrawn=${JSON.stringify([...REDRAWN_ICONS])};window.treeQA=await run(expected);window.treeReady=true}catch(error){window.treeError=error.stack;console.error(error)}</script>`);
+                try{const expected=await fetch('/tools/fixtures/texture-atlas-079.json').then(r=>r.json());
+                expected.redrawn=${JSON.stringify([...REDRAWN_ICONS])};
+                window.treeQA=await run({...expected,...${JSON.stringify(artwork)}});window.treeReady=true}catch(error){window.treeError=error.stack;console.error(error)}</script>`);
             return;
         }
         const servingRoot = pathname.startsWith('/tools/fixtures/texture-atlas') ? ownRoot : root;
@@ -118,7 +135,7 @@ try {
         if (!status.ready) await pause(100);
     } while (!status.ready && Date.now() < deadline);
     assert.ok(status.ready, 'Actual game fixture finished loading');
-    for (const name of ['day', 'night', 'icons']) {
+    for (const name of ['day', 'night', 'icons', 'items', 'surfaces', 'garden']) {
         console.log('Rendering ' + name + '...');
         const data = await evaluate('window.treeQA.capture(' + JSON.stringify(name) + ')');
         await writeFile(resolve(output, name + '.png'), Buffer.from(data, 'base64'));
@@ -138,19 +155,18 @@ try {
     else {
         const expected = JSON.parse(await readFile(referenceFile, 'utf8'));
         assert.deepEqual(report.extraTextures, expected.extraTextures, 'Skin and complete animated textures preserve every visible pixel');
-        // Ikony z 0.79.0 bez zmian; nowe gatunki (np. deski z 0.83.0) tylko dochodzą.
-        const comparisonIcon = name => !electron && name.endsWith('_planks')
-            ? report.plankIconsAt084SourceHeight[name] : report.iconHashes[name];
-        // 1.28.0: ikonki owoców przerysowane na prośbę Kamila (tools/owoce_ikony.py).
-        const oldIcons = Object.fromEntries(Object.entries(expected.iconHashes).filter(([name]) => !REDRAWN_ITEMS.has(name)));
-        const kept = Object.fromEntries(Object.keys(oldIcons).map(name => [name, comparisonIcon(name)]));
-        assert.deepEqual(kept, oldIcons, electron ? 'Actual inventory icons preserve every visible pixel'
-            : 'Actual model icons and old planks at 0.84 source height preserve every visible pixel');
+        // Stare zrzuty desek zawierają piksele spoza ich kafelków. Od 1.54.3
+        // wszystkie gatunki porównujemy z projekcją osobnych, oryginalnych PNG.
+        assert.deepEqual(Object.keys(report.isolatedPlanks).sort(), Object.keys(planks).sort());
+        for (const [name, reference] of Object.entries(report.isolatedPlanks)) {
+            assert.deepEqual(report.iconHashes[name], reference, name + ': no pixels from neighbouring tiles');
+        }
         const recent = JSON.parse(await readFile(resolve(ownRoot, `tools/fixtures/texture-atlas-visual-084${electron ? '-native' : ''}.json`), 'utf8'));
-        const recentOld = Object.fromEntries(Object.entries(recent.iconHashes).filter(([name]) => !REDRAWN_ITEMS.has(name)));
-        const recentIcons = Object.fromEntries(Object.keys(recentOld).map(name => [name, comparisonIcon(name)]));
-        assert.deepEqual(recentIcons, recentOld, electron ? 'All seventeen actual wood and firewood icons survive the extra atlas row'
-            : 'Seventeen actual firewood icons and plank icons at 0.84 source height match the independent baseline');
+        for (const reference of [expected, recent]) for (const [name, digest] of Object.entries(reference.iconHashes)) {
+            if (!REDRAWN_ITEMS.has(name) && !Object.hasOwn(planks, name)) {
+                assert.deepEqual(report.iconHashes[name], digest, name + ': historical model icon unchanged');
+            }
+        }
         report.actualIconDifferencesFrom084 = Object.keys(recent.iconHashes).filter(name => report.iconHashes[name].rgbaSha256 !== recent.iconHashes[name].rgbaSha256);
         assert.ok(report.textureRequests.length <= 9, 'At most nine thematic image requests instead of individual tiles');
     }

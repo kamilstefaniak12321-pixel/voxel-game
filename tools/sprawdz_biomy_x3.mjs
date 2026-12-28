@@ -7,7 +7,7 @@
 //   rośliny i progi biomów bez zmian; stary teren bez zmian,
 // - pola naprawdę zmieniają się wolniej, a lasy są rozleglejsze niż
 //   w dawnym terenie (liczone na prawdziwym generatorze),
-// - nowe światy mają profil górski, poprzednie profile pozostają
+// - nowe światy mają profil górski z szerokimi rzekami, wcześniejsze pozostają
 //   dostępne przy tworzeniu świata w trybie programisty,
 // - start nowego świata w umiarkowanym klimacie,
 // - /biom znajdz szuka trzy razy dalej (krok rośnie z odległością),
@@ -180,16 +180,18 @@ function forestRuns(terrain, min) {
 
 // --- Typ terenu nowych światów ---------------------------------------
 
-equal(DEFAULT_TERRAIN, 'realistic-alpine', 'Nowy świat: teren górski');
-equal(createWorldInfo('Nowy', 1).terrain, DEFAULT_TERRAIN, 'Dane nowego świata: teren górski');
+equal(DEFAULT_TERRAIN, 'realistic-rivers', 'Nowy świat: szerokie rzeki');
+equal(createWorldInfo('Nowy', 1).terrain, DEFAULT_TERRAIN, 'Dane nowego świata: szerokie rzeki');
+check(TERRAIN_TYPES['realistic-alpine'].developer === true && !TERRAIN_TYPES['realistic-alpine'].hidden, 'Teren 1.56 w trybie programisty');
 check(TERRAIN_TYPES['realistic-346'].developer === true && !TERRAIN_TYPES['realistic-346'].hidden, 'Teren 346 w trybie programisty');
 check(TERRAIN_TYPES.realistic.developer === true && !TERRAIN_TYPES.realistic.hidden, 'Dawny realistyczny: nowy świat tylko w trybie programisty');
-equal(Object.keys(TERRAIN_TYPES).filter((type) => !TERRAIN_TYPES[type].hidden && !TERRAIN_TYPES[type].developer), ['realistic-alpine', 'classic'],
+equal(Object.keys(TERRAIN_TYPES).filter((type) => !TERRAIN_TYPES[type].hidden && !TERRAIN_TYPES[type].developer), ['realistic-rivers', 'classic'],
     'Tereny przy tworzeniu świata (przygoda, kreatywny)');
-equal([terrainName(DEFAULT_TERRAIN), terrainName('realistic-346'), terrainName('realistic')],
-    ['Realistyczny', 'Realistyczny (346)', 'Realistyczny (dawny)'], 'Nazwy terenów');
+equal([terrainName(DEFAULT_TERRAIN), terrainName('realistic-alpine'), terrainName('realistic-346'), terrainName('realistic')],
+    ['Realistyczny', 'Realistyczny (1.56)', 'Realistyczny (346)', 'Realistyczny (dawny)'], 'Nazwy terenów');
 check(createGenerator('realistic', SEED).shapeName === 'legacy' && createGenerator('realistic-346', SEED).shapeName === 'tall', 'Numery terenów znaczą to samo co dotąd');
-check(TEXTS.terrainNotes[DEFAULT_TERRAIN]?.includes('górskie') && TEXTS.terrainNotes['realistic-346'].includes('346') &&
+check(TEXTS.terrainNotes[DEFAULT_TERRAIN]?.includes('rzeki') && TEXTS.terrainNotes['realistic-alpine'].includes('górskie') &&
+    TEXTS.terrainNotes['realistic-346'].includes('346') &&
     !/prób/i.test(TEXTS.terrainNotes['realistic-346']) && TEXTS.terrainNotes.realistic.includes('Dawny'),
     'Opisy terenów w menu');
 check(read('src/ui/Menu.js').includes('terrainTypes().includes(DEFAULT_TERRAIN) ? DEFAULT_TERRAIN : terrainTypes()[0]'), 'Menu zaczyna od domyślnego terenu');

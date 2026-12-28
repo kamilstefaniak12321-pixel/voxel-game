@@ -30,25 +30,33 @@ registerHooks({
 const { WorldStorage, createWorldInfo } = await import('../src/storage/WorldStorage.js');
 const { createGenerator, generatesInWorker } = await import('../src/world/terrain/generators.js');
 const { TerrainGenerationCache } = await import('../src/world/terrain/GenerationCache.js');
+const { CHUNK_SIZE } = await import('../src/config.js');
 const { Chunk } = await import('../src/world/Chunk.js');
+const { ChunkGenerationData } = await import('../src/world/ChunkGenerationData.js');
+const { getBlockId } = await import('../src/blocks/BlockRegistry.js');
 const { sampleFarTile } = await import('../src/world/farSamples.js');
 const { NetClient } = await import('../src/net/NetClient.js');
 const { NetHost } = await import('../src/net/NetHost.js');
 const { connection } = await import('../src/net/PeerTransport.js');
 
-const storage = new WorldStorage(memoryDatabase());
 const seed = 4242;
-const fresh = createWorldInfo('Tatry', seed);
-await storage.saveWorldAndChunks(fresh, []);
-const [saved] = await storage.listWorlds();
-assert.equal(saved.terrain, 'realistic-alpine');
-assert.equal(saved.naturalTrees, true);
-assert.ok(generatesInWorker(saved.terrain));
-const cache = new TerrainGenerationCache(saved.terrain, seed, { zones: 0 }, saved.naturalTrees);
-const generator = cache.prepare();
-assert.equal(cache.resets, 1);
-assert.equal(generator.shapeName, 'alpine');
-assert.equal(generator.naturalTrees, true);
+async function reload(world, expected, wideRivers) {
+    const storage = new WorldStorage(memoryDatabase());
+    await storage.saveWorldAndChunks(world, []);
+    const [saved] = await storage.listWorlds();
+    assert.equal(saved.terrain, expected);
+    assert.equal(saved.naturalTrees, true);
+    assert.ok(generatesInWorker(saved.terrain));
+    const cache = new TerrainGenerationCache(saved.terrain, seed, { zones: 0 }, saved.naturalTrees);
+    const generator = cache.prepare();
+    assert.equal(cache.resets, 1);
+    assert.equal(generator.shapeName, 'alpine');
+    assert.equal(generator.wideRivers, wideRivers);
+    assert.equal(generator.naturalTrees, true);
+    return { saved, generator, storage };
+}
+const alpine = await reload(createWorldInfo('Tatry', seed, 'realistic-alpine'), 'realistic-alpine', false);
+const rivers = await reload(createWorldInfo('Dolina', seed), 'realistic-rivers', true);
 const previous = createGenerator('realistic-346', seed, true);
 assert.equal(previous.shapeName, 'tall');
 assert.equal(createGenerator('realistic', seed).shapeName, 'legacy');
@@ -57,7 +65,7 @@ assert.equal(createGenerator(undefined, seed).type, 'classic');
 // Prawdziwe HELLO i WELCOME przez połączenie w pamięci. Stary klient
 // obsługujący już nowe drzewa nie może przypadkiem odtworzyć terenu klasycznego.
 const host = {
-    game: { world: { generator }, worldInfo: saved, player: { getState: () => ({ x: 0 }) }, time: { getState: () => ({}) } },
+    game: { world: { generator: alpine.generator }, worldInfo: alpine.saved, player: { getState: () => ({ x: 0 }) }, time: { getState: () => ({}) } },
     guestList: [], chestOwners: [], state: { systems: {}, snapshot: () => [] },
     players: { add() {} }, skin() {}, playerMessage() {}, raftList: () => [], modifiedKeys: () => [],
     reject: NetHost.prototype.reject
@@ -69,16 +77,23 @@ connection.send = ({ terrains, ...legacy }) => forward(legacy);
 await assert.rejects(join(), /Inna wersja gry/);
 connection.send = hello => forward({ ...hello, terrains: ['realistic-346', 'classic'] });
 await assert.rejects(join(), /Inna wersja gry/);
+// Gość z 1.56 odtwarza dawne koryta. Przy nowym profilu musi zaktualizować grę.
+connection.send = hello => forward({ ...hello, terrains: hello.terrains.filter(type => type !== 'realistic-rivers') });
+const legacyRemote = (await join()).worldInfo();
+assert.equal(legacyRemote.terrain, alpine.saved.terrain);
+host.game.world.generator = rivers.generator;
+host.game.worldInfo = rivers.saved;
+await assert.rejects(join(), /Inna wersja gry/);
 connection.send = forward;
-const { terrain, naturalTrees, seed: remoteSeed } = (await join()).worldInfo();
-assert.deepEqual([terrain, naturalTrees, remoteSeed], [saved.terrain, true, seed]);
+const remote = (await join()).worldInfo();
+assert.deepEqual([remote.terrain, remote.naturalTrees, remote.seed], [rivers.saved.terrain, true, seed]);
 
-async function generate(module, request) {
+async function generate({ terrain, seed, naturalTrees }, module, request) {
     const worker = new Worker(new URL('./fixtures/chunk-generation-worker.mjs', import.meta.url), { workerData: { module } });
     const receive = async () => (await once(worker, 'message', { signal: AbortSignal.timeout(30000) }))[0];
     try {
         assert.equal((await receive()).type, 'ready');
-        worker.postMessage({ type: 'init', terrain, seed: remoteSeed, naturalTrees });
+        worker.postMessage({ type: 'init', terrain, seed, naturalTrees });
         worker.postMessage({ id: 1, ...request });
         const result = await receive();
         assert.equal(result.type, request.type, result.message);
@@ -88,20 +103,56 @@ async function generate(module, request) {
     }
 }
 
-// W obu wersjach świata ten sam seed i te same ustawienia lasów.
-// W środku kafelka nowy profil ma pasmo górskie, poprzedni miał niziny.
-const chunk = new Chunk(160, 392);
-generator.generateChunk(chunk);
+async function checkWorkers(generator, guest, cx, cz, spacing) {
+    const chunk = new Chunk(cx, cz);
+    generator.generateChunk(chunk);
+    const near = await generate(guest, 'ChunkGenerationWorker', { type: 'chunk', cx, cz });
+    assert.deepEqual(near.data.blocks, chunk.blocks);
+    assert.deepEqual(near.data.flow, chunk.flow);
+
+    const cells = 8;
+    const start = index => (Math.floor((index + 0.5) * CHUNK_SIZE / spacing) - cells / 2) * spacing;
+    const x0 = start(cx), z0 = start(cz);
+    const far = await generate(guest, 'FarTerrainWorker', { type: 'tile', x0, z0, spacing, cells, refineRidges: true });
+    const heights = new Int16Array((cells + 2) ** 2), kinds = new Uint8Array(heights.length);
+    sampleFarTile(generator, x0, z0, spacing, cells, heights, kinds, 0, cells + 2, null, false, true);
+    assert.deepEqual(far.heights, heights);
+    assert.deepEqual(far.kinds, kinds);
+    return chunk;
+}
+
+// Profil górski ma tu pasmo, wcześniejszy profil 346 miał niziny.
+const chunk = await checkWorkers(alpine.generator, legacyRemote, 160, 392, 32);
 const oldChunk = new Chunk(chunk.cx, chunk.cz);
 previous.generateChunk(oldChunk);
 assert.notDeepEqual(chunk.blocks, oldChunk.blocks);
-const near = await generate('ChunkGenerationWorker', { type: 'chunk', cx: chunk.cx, cz: chunk.cz });
-assert.deepEqual(near.data.blocks, chunk.blocks);
 
-const x0 = 2432, z0 = 6144, spacing = 32, cells = 8;
-const far = await generate('FarTerrainWorker', { type: 'tile', x0, z0, spacing, cells, refineRidges: true });
-const heights = new Int16Array((cells + 2) ** 2), kinds = new Uint8Array(heights.length);
-sampleFarTile(generator, x0, z0, spacing, cells, heights, kinds, 0, cells + 2, null, false, true);
-assert.deepEqual(far.heights, heights);
-assert.deepEqual(far.kinds, kinds);
-console.log('OK: profil górski po zapisie, resecie generatora, dołączeniu gościa i generowaniu w obu wątkach.');
+// Przekrój rzeczywistej rzeki z 1.56. Koryto musi być identyczne po
+// wczytaniu starego świata, nawet jeśli gracz dotrze tu pierwszy raz.
+const section = [];
+for (let x = 192; x < 208; x++) {
+    const { height, water } = alpine.generator.compute(x, -71);
+    if (water > height) section.push([x, height, water]);
+}
+assert.deepEqual(section, [[199, 101, 102], [200, 100, 102], [201, 100, 102], [202, 100, 102], [203, 101, 102]]);
+const original = await checkWorkers(alpine.generator, legacyRemote, 12, -5, 2);
+const changed = await checkWorkers(rivers.generator, remote, 12, -5, 2);
+assert.notDeepEqual(original.blocks, changed.blocks);
+
+// Zapis utrwala bloki, a po odczycie generator sam odtwarza m.in. nurt.
+// Marker nad korytem sprawdza, że gra nie zastąpiła zapisu świeżym terenem.
+for (const [{ saved, storage }, river] of [[alpine, original], [rivers, changed]]) {
+    const { cx, cz } = river;
+    assert.ok(river.flow?.some(value => value !== 0), 'Wybrany chunk musi zawierać nurt');
+    river.setId(9, 140, 9, getBlockId('terracotta'));
+    await storage.saveWorldAndChunks(saved, [river]);
+    const [info] = await storage.listWorlds();
+    const blocks = (await storage.loadChunks(info.id)).get(`${cx},${cz}`);
+    const cache = new ChunkGenerationData(info.terrain, info.seed, undefined, info.naturalTrees);
+    const restored = cache.generate(cx, cz, blocks);
+    assert.ok(restored.modified && !restored.invalidSaved);
+    for (const field of ['blocks', 'flow', 'flowBounds', 'waterBounds', 'biomes', 'habitats', 'tint']) {
+        assert.deepEqual(restored[field], river[field], `${info.terrain}: wczytanie zmieniło ${field}`);
+    }
+}
+console.log('OK: oba profile górskie, koryto z 1.56, zapis, reset generatora, zgodność gości i oba wątki.');

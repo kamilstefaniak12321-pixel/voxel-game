@@ -387,12 +387,13 @@ export class RealisticGenerator {
     // shape - profil terenu (shapes.js): 'legacy' - teren sprzed 1.45.0
     // (morze 48, góry do 128), 'tall' - teren 346, 'alpine' - rozległe pasma.
 
-    constructor(seed, { shape = 'legacy', naturalTrees = false } = {}) {
+    constructor(seed, { shape = 'legacy', naturalTrees = false, wideRivers = false } = {}) {
 
         // Wspólne pola wszystkich generatorów (patrz generators.js).
 
         this.type = 'realistic';
         this.naturalTrees = naturalTrees === true;
+        this.wideRivers = wideRivers === true;
 
         // Profil rzeźby terenu czytają też Geology, Biomes, Rivers i Forests.
         this.shape = terrainShape(shape);

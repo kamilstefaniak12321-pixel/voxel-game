@@ -3,6 +3,7 @@ import { SEA_LEVEL, WORLD_BORDER } from '../../config.js';
 import { Noise } from '../Noise.js';
 
 import { RIVERS } from './TerrainShape.js';
+import { CHANNEL, RiverChannels } from './RiverChannels.js';
 
 import { DETAIL_MACRO } from './RealisticGenerator.js';
 
@@ -301,6 +302,12 @@ export class Rivers {
         this.seed = Math.imul(seed ^ 0x5bd1e995, 0x2545f491) >>> 0;
 
         this.meanderNoise = new Noise((this.seed + 0x68e31da4) >>> 0);
+        this.channels = generator.wideRivers ? new RiverChannels(this.meanderNoise) : null;
+        this.bank = this.channels ? CHANNEL.bank : RIVERS.bank;
+        this.influence = this.channels ? CHANNEL.halfWidth[1] * CHANNEL.estuary + this.bank + 2 : INFLUENCE;
+        // Margines na przesunięcie zakola także za granicą sąsiedniej strefy.
+        this.margin = this.channels ? this.influence + CHANNEL.bend * Math.SQRT2 + 3 * CELL + LAKE_SHORE : MARGIN;
+        this.traceRadius = TRACE_RADIUS + (this.margin - MARGIN);
 
 
         // Wysokość makrorzeźby w kratkach: kafelki TILE x TILE.
@@ -815,6 +822,14 @@ export class Rivers {
             // kratce i dalej w głąb, aż tam, gdzie woda jest głęboka (brzeg
             // jeziora bywa prawie suchy - rzeka urwałaby się przed wodą).
 
+            // Wyższa tafla za przelewem może zatapiać całe poprzednie
+            // zagłębienie. Wtedy woda wpływa wprost do większego jeziora.
+            if (this.channels) {
+                while (lakes.length && lake.level >= lakes.at(-1).level && lake.cells.has(lakes.at(-1).pit)) {
+                    run = runs.pop().cells;
+                    lakes.pop();
+                }
+            }
             const entry = run.findIndex((k) => lake.cells.has(k));
 
             run.length = entry + 1;
@@ -980,9 +995,12 @@ export class Rivers {
             lake.visible = true;
         }
 
+        let upstream = 0;
         for (const run of result.runs) {
 
             const cells = run.cells;
+            const startLake = runStartsInLake(run, result) ? lakeOfRun(run, result) : null;
+            const endLake = run.lake;
 
             // Poziom wody od ujścia w górę: nigdy nie rośnie w dół rzeki.
             // Na końcu: tafla jeziora albo morze.
@@ -995,7 +1013,10 @@ export class Rivers {
 
                 const k = cells[n];
 
-                const known = this.levels.get(k);
+                // Poziom dopływu obliczamy od jego własnej tafli. Odcinek
+                // współdzielony przy przelewie nie może dziedziczyć stanu
+                // pierwszego odkrytego dopływu po teleportacji.
+                const known = this.channels ? undefined : this.levels.get(k);
 
                 if (known !== undefined) {
                     level = known;
@@ -1011,11 +1032,11 @@ export class Rivers {
                     // Odcinek za jeziorem zaczyna się w jeziorze - na
                     // poziomie jego tafli.
 
-                    if (n === 0 && runStartsInLake(run, result)) {
-                        level = Math.max(level, Math.floor(lakeOfRun(run, result).level));
+                    if (startLake && (n === 0 || (this.channels && startLake.cells.has(k)))) {
+                        level = Math.max(level, Math.floor(startLake.level));
                     }
 
-                    this.levels.set(k, level);
+                    if (!this.channels) this.levels.set(k, level);
 
                 }
 
@@ -1032,7 +1053,7 @@ export class Rivers {
 
                 this.counts.set(k, (this.counts.get(k) ?? 0) + 1);
 
-                if (!this.slopes.has(k)) {
+                if (this.channels || !this.slopes.has(k)) {
 
                     let slope = 0;
 
@@ -1046,7 +1067,7 @@ export class Rivers {
 
                     }
 
-                    this.slopes.set(k, slope);
+                    this.slopes.set(k, this.channels ? Math.max(this.slopes.get(k) ?? 0, slope) : slope);
 
                 }
 
@@ -1079,9 +1100,9 @@ export class Rivers {
             // (Kratki rzeki przy jeziorze: LAKE_RUN_CELLS za jego
             // kratkami - zakręty tam pamiętają jezioro.)
 
-            const startLake = runStartsInLake(run, result) ? lakeOfRun(run, result) : null;
-
-            const endLake = run.lake;
+            if (this.channels) {
+                upstream = this.channels.collect(cells, levels, upstream, startLake, endLake, this.levels);
+            }
 
             let startTag = 0;
             let endTag = cells.length;
@@ -1158,10 +1179,10 @@ export class Rivers {
 
         const spacing = RIVERS.sourceSpacing;
 
-        const g0 = Math.floor((cx - TRACE_RADIUS) / spacing);
-        const g1 = Math.floor((cx + TRACE_RADIUS) / spacing);
-        const h0 = Math.floor((cz - TRACE_RADIUS) / spacing);
-        const h1 = Math.floor((cz + TRACE_RADIUS) / spacing);
+        const g0 = Math.floor((cx - this.traceRadius) / spacing);
+        const g1 = Math.floor((cx + this.traceRadius) / spacing);
+        const h0 = Math.floor((cz - this.traceRadius) / spacing);
+        const h1 = Math.floor((cz + this.traceRadius) / spacing);
 
         for (let gi = g0; gi <= g1; gi++) {
 
@@ -1170,7 +1191,7 @@ export class Rivers {
                 const dx = Math.max(0, Math.abs((gi + 0.5) * spacing - cx) - spacing / 2);
                 const dz = Math.max(0, Math.abs((gj + 0.5) * spacing - cz) - spacing / 2);
 
-                if (Math.hypot(dx, dz) <= TRACE_RADIUS) {
+                if (Math.hypot(dx, dz) <= this.traceRadius) {
                     this.ensureSource(gi, gj);
                 }
 
@@ -1187,6 +1208,8 @@ export class Rivers {
             segments: [],
             segmentStartLakes: [],
             segmentEndLakes: [],
+            segmentCells: this.channels ? [] : null,
+            turns: this.channels ? [] : null,
             bins: Array.from({ length: BINS * BINS }, () => []),
             lakes: [],
             lakeBins: Array.from({ length: BINS * BINS }, () => []),
@@ -1197,19 +1220,22 @@ export class Rivers {
 
         const done = new Set();
 
-        const minX = x0 - MARGIN;
-        const minZ = z0 - MARGIN;
-        const maxX = x0 + ZONE + MARGIN;
-        const maxZ = z0 + ZONE + MARGIN;
+        const minX = x0 - this.margin;
+        const minZ = z0 - this.margin;
+        const maxX = x0 + ZONE + this.margin;
+        const maxZ = z0 + ZONE + this.margin;
 
-        for (const run of this.runs) {
-
-            if (run.maxX < minX || run.minX > maxX || run.maxZ < minZ || run.minZ > maxZ) {
-                continue;
-            }
-
+        const nearby = this.runs.filter(run =>
+            run.maxX >= minX && run.minX <= maxX && run.maxZ >= minZ && run.minZ <= maxZ);
+        // Na styku dopływów remis odległości od osi ma ten sam wynik
+        // niezależnie od kolejności załadowania sąsiednich stref.
+        if (this.channels) {
+            nearby.sort((a, b) => a.cells[0] - b.cells[0] || a.cells.at(-1) - b.cells.at(-1) ||
+                a.cells.length - b.cells.length || (a.startLake?.pit ?? -1) - (b.startLake?.pit ?? -1) ||
+                (a.endLake?.pit ?? -1) - (b.endLake?.pit ?? -1));
+        }
+        for (const run of nearby) {
             const cells = run.cells;
-
             for (let n = 0; n < cells.length; n++) {
 
                 const c = cells[n];
@@ -1249,7 +1275,7 @@ export class Rivers {
 
         for (let s = 0; s < segments.length; s += SEGMENT) {
 
-            const reach = Math.max(segments[s + 6], segments[s + 7]) + RIVERS.bank + 2;
+            const reach = Math.max(segments[s + 6], segments[s + 7]) + this.bank + 2;
 
             const sx0 = Math.min(segments[s], segments[s + 2]) - reach - x0;
             const sx1 = Math.max(segments[s], segments[s + 2]) + reach - x0;
@@ -1296,6 +1322,11 @@ export class Rivers {
 
         }
 
+        if (this.channels) {
+            for (const bin of zone.lakeBins) {
+                if (bin.length > 1) bin.sort((a, b) => a.pit - b.pit);
+            }
+        }
         return zone;
 
     }
@@ -1339,6 +1370,14 @@ export class Rivers {
         // Krzywa Béziera A -> C -> B (bez p albo q - prosto).
 
         const steps = P && Q ? 5 : 3;
+        // Znak skrętu odróżnia odsypisko po wewnętrznej stronie łuku
+        // od głębszego nurtu pod podcinanym, zewnętrznym brzegiem.
+        let turn = 0;
+        if (this.channels && P && Q) {
+            const ax = C.x - P.x, az = C.z - P.z;
+            const bx = Q.x - C.x, bz = Q.z - C.z;
+            turn = (ax * bz - az * bx) / Math.max(1, Math.hypot(ax, az) * Math.hypot(bx, bz));
+        }
 
         let previous = null;
 
@@ -1397,7 +1436,8 @@ export class Rivers {
             const nx = -tz / length;
             const nz = tx / length;
 
-            const offset = value.meander * this.meanderNoise.fractal2D(x / RIVERS.meanderScale, z / RIVERS.meanderScale, 2) * 1.6;
+            const offset = this.channels ? 0 :
+                value.meander * this.meanderNoise.fractal2D(x / RIVERS.meanderScale, z / RIVERS.meanderScale, 2) * 1.6;
 
             const point = {
                 x: x + nx * offset,
@@ -1418,6 +1458,10 @@ export class Rivers {
 
                 zone.segmentStartLakes.push(startLake);
                 zone.segmentEndLakes.push(endLake);
+                if (zone.segmentCells) {
+                    zone.segmentCells.push(c);
+                    zone.turns.push(turn * Math.sin(Math.PI * (s - 0.5) / steps));
+                }
 
             }
 
@@ -1451,11 +1495,29 @@ export class Rivers {
 
     // Środek kratki k i wartości rzeki w nim.
 
-    pointOf(k) {
+    pointOf(k, smooth = true) {
 
         const count = this.counts.get(k) ?? 1;
 
         const slope = this.slopes.get(k) ?? 0;
+        if (this.channels) {
+            const point = this.channels.point(k, keyI(k) * CELL + HALF, keyJ(k) * CELL + HALF,
+                this.levels.get(k) ?? this.seaLevel, count, slope);
+            // Pojedynczy węzeł nie powinien tworzyć ostrego cypla. Przy
+            // zbiegu dopływów wszyscy korzystają z osi dłuższego ramienia.
+            if (smooth && point.bends > 0) {
+                const { before, after } = this.channels.nodes.get(k);
+                if (before !== undefined && after !== undefined) {
+                    const p = this.pointOf(before, false), q = this.pointOf(after, false);
+                    const ax = point.x - p.x, az = point.z - p.z, bx = q.x - point.x, bz = q.z - point.z;
+                    const cos = (ax * bx + az * bz) / Math.max(1, Math.hypot(ax, az) * Math.hypot(bx, bz));
+                    const rounding = (0.13 + 0.22 * smoothstep(0, 1, 0.55 - cos)) * point.bends;
+                    point.x += (bx - ax) * rounding;
+                    point.z += (bz - az) * rounding;
+                }
+            }
+            return point;
+        }
 
         const width = Math.min(
             RIVERS.halfWidth[1],
@@ -1492,11 +1554,12 @@ export class Rivers {
         out.riverGap = Infinity;
         out.lakeGap = Infinity;
         out.waterfallPool = 0;
+        if (this.channels) out.riverCell = null;
 
         // Naturalnie zanurzone dno morza nie potrzebuje wałów przy
         // korycie. Rzeka może je pogłębić, ale nie usypuje wysp ani
         // piaszczystej obwódki wokół swojego końca.
-        const seaWater = out.ocean && full < this.seaLevel;
+        let seaWater = out.ocean && full < this.seaLevel;
 
         // Bardzo daleki teren (kratki większe niż MAX_SPACING) - bez rzek
         // i jezior (i bez liczenia ich tak daleko).
@@ -1595,9 +1658,10 @@ export class Rivers {
         // Wzgórza wygładzają się przy wodzie: przy samym korycie (i nisko
         // nad taflą jeziora) teren to makrorzeźba.
 
-        let smooth = best >= 0 ? smoothstep(1, RIVERS.bank, bestGap) : 1;
+        let smooth = best >= 0 ? smoothstep(1, this.bank, bestGap) : 1;
 
         let lake = null;
+        let shallowShore = false;
 
         const near = lakes.length > 0 ? [] : NO_LAKES;
 
@@ -1633,8 +1697,14 @@ export class Rivers {
 
             out.lakeGap = Math.min(out.lakeGap, edge);
 
+            // Płytkie zatoczki sięgają nieco dalej tam, gdzie brzeg jest
+            // niski i sąsiaduje z mokrym wnętrzem misy. Nie zmieniamy
+            // wysokości lustra, przelewu ani granicy sąsiedniej zlewni.
+            const top = Math.floor(candidate.level);
+            const shoal = this.channels && edge <= LAKE_RIM && macro >= top && macro < top + 1.5 &&
+                this.shoreDepth(candidate, x, z) > macro - top;
             const water =
-                macro < candidate.level && edge <= LAKE_RIM &&
+                (macro < candidate.level || shoal) && edge <= LAKE_RIM &&
                 (edge === 0 || this.height(Math.floor(x / CELL), Math.floor(z / CELL)) >= candidate.level);
 
             // (Ujemna odległość: tu jest woda tego jeziora.)
@@ -1643,6 +1713,7 @@ export class Rivers {
 
             if (water && (!lake || candidate.level > lake.level)) {
                 lake = candidate;
+                shallowShore = shoal;
             }
 
         }
@@ -1653,10 +1724,14 @@ export class Rivers {
         }
 
         let height = seaWater ? full : macro + (full - macro) * smooth;
+        // Po wygładzeniu plaży przy ujściu nie podnoś zanurzonego piasku
+        // do wysokości brzegu. Inaczej od morza wystają dwa wąskie wały.
+        if (this.channels && out.ocean && height < this.seaLevel) seaWater = true;
 
         // Teren równo z taflą (makrorzeźba tuż pod nią) - bez wody
         // jeziora: to brzeg, przez który rzeka dopływa do wody.
 
+        if (shallowShore) height = Math.min(height, Math.floor(lake.level) - 0.1);
         if (lake && Math.floor(height) >= Math.floor(lake.level)) {
             lake = null;
         }
@@ -1665,7 +1740,7 @@ export class Rivers {
         // Rzeka: dolina, brzegi, koryto - poza wodą jeziora (rzeka kończy
         // się na jego brzegu).
 
-        if (best >= 0 && bestGap < INFLUENCE && lake === null) {
+        if (best >= 0 && bestGap < this.influence && lake === null) {
 
             let level = Math.floor(segments[best + 4] + (segments[best + 5] - segments[best + 4]) * bestT);
 
@@ -1718,7 +1793,14 @@ export class Rivers {
 
             const width = segments[best + 6] + (segments[best + 7] - segments[best + 6]) * bestT;
 
-            const steep = RIVERS.bankSlope[0] + (RIVERS.bankSlope[1] - RIVERS.bankSlope[0]) * (out.mountains ?? 0);
+            let inside = 0;
+            if (zone.turns) {
+                const dx = segments[best + 2] - segments[best], dz = segments[best + 3] - segments[best + 1];
+                const side = dx * (pz - segments[best + 1]) - dz * (px - segments[best]);
+                inside = Math.sign(side) * zone.turns[best / SEGMENT];
+            }
+            const steep = (RIVERS.bankSlope[0] + (RIVERS.bankSlope[1] - RIVERS.bankSlope[0]) * (out.mountains ?? 0))
+                * (1 - 0.42 * inside);
 
             const reach = spacing > 1 ? width + spacing * 0.5 : width;
 
@@ -1737,9 +1819,9 @@ export class Rivers {
 
                 const gap = bestDistance - width;
 
-                const widen = 1 + 4 * smoothstep(INFLUENCE * 0.4, INFLUENCE, gap);
+                const widen = 1 + 4 * smoothstep(this.influence * 0.4, this.influence, gap);
 
-                const shelf = 1.5 * (1 - smoothstep(0.2, 0.7, out.mountains ?? 0));
+                const shelf = (1.5 + 2 * Math.max(0, inside)) * (1 - smoothstep(0.2, 0.7, out.mountains ?? 0));
 
                 height = Math.min(height, level + 0.5 + steep * Math.max(0, gap - shelf) * widen);
 
@@ -1781,13 +1863,15 @@ export class Rivers {
 
                 const across = Math.min(1, bestDistance / Math.max(width, 0.5));
 
-                const bed = level - 1 - (RIVERS.depth + width * 0.3) * (1 - across * across);
+                const depth = (RIVERS.depth + width * 0.3) * (1 - 0.82 * inside * across);
+                const bed = level - 1 - depth * (1 - across * across);
 
                 height = Math.min(height, bed + 0.99);
 
                 out.water = Math.max(out.water, level);
 
                 out.river = 1;
+                if (this.channels) out.riverCell = zone.segmentCells[best / SEGMENT];
 
 
                 // Nurt wzdłuż rzeki.
@@ -1847,6 +1931,7 @@ export class Rivers {
             out.water = Math.max(out.water, Math.floor(lake.level));
 
             out.lake = true;
+            if (this.channels) out.riverCell = lake.pit;
 
             out.flowX = 0;
             out.flowZ = 0;
@@ -1959,12 +2044,22 @@ export class Rivers {
     }
 
 
-    // Odległość środka kolumny (x, z) od najbliższej kratki jeziora
-    // (0 - kolumna w kratce jeziora) wśród kratek do radius dalej;
-    // Infinity, gdy żadna nie jest blisko (dokładna do radius * CELL
-    // bloków). Woda jeziora jest w jego kratkach i tuż obok (w kratkach
-    // brzegu, gdzie makrorzeźba schodzi poniżej tafli).
+    shoreDepth(lake, x, z) {
+        // Udział podwodnych kratek wokół bloku z interpolacją między
+        // środkami. Pozwala urozmaicić brzeg bez prostokątnych zatok.
+        const u = (x + 0.5 - HALF) / CELL, v = (z + 0.5 - HALF) / CELL;
+        const i = Math.floor(u), j = Math.floor(v);
+        const tx = u - i, tz = v - j;
+        const wet = lake.cells;
+        const north = wet.has(key(i, j)) * (1 - tx) + wet.has(key(i + 1, j)) * tx;
+        const south = wet.has(key(i, j + 1)) * (1 - tx) + wet.has(key(i + 1, j + 1)) * tx;
+        const coverage = north * (1 - tz) + south * tz;
+        const shore = this.meanderNoise.fractal2D(x / 32, z / 32, 2);
+        return smoothstep(0.13, 0.72, coverage) * Math.max(0, Math.min(1.5, 0.7 + 1.4 * shore));
+    }
 
+    // Odległość środka kolumny od najbliższej kratki jeziora. Wewnątrz
+    // jeziora 0, poza zasięgiem szukania (radius * CELL) Infinity.
     lakeEdge(lake, x, z, radius) {
 
         const i = Math.floor(x / CELL);
@@ -2099,6 +2194,26 @@ export class Rivers {
         let current = key(Math.floor(x / CELL), Math.floor(z / CELL));
 
         let length = 0;
+        if (this.channels) {
+            // Meander może przechodzić przez inną kratkę spływu. Komenda
+            // /rzeka powinna wskazywać zlewnię rzeczywiście widocznej wody.
+            const cell = this.generator.compute(x, z, undefined, {}).riverCell;
+            if (cell != null) {
+                current = cell;
+                const route = this.trace(cell, keyI(cell) * CELL + HALF, keyJ(cell) * CELL + HALF);
+                if (route.end === 'sea' || route.end === 'lake') {
+                    for (const run of route.runs) {
+                        let last;
+                        for (const k of run.cells) {
+                            const point = this.pointOf(k);
+                            if (last) length += Math.hypot(point.x - last.x, point.z - last.z);
+                            last = point;
+                        }
+                    }
+                    return { end: route.end, length, lakes: route.lakes.length };
+                }
+            }
+        }
 
         let lakes = 0;
 

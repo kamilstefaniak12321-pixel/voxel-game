@@ -43,6 +43,7 @@ export const TEXTS = {
     terrain: 'Teren',
     terrainType: (name) => `Teren: ${name}`,
     terrainNotes: {
+        'realistic-rivers': 'Z ośnieżonych gór spływają rzeki. W dolinach łączą się w coraz szersze koryta i wiją się wśród łąk i lasów aż do jezior i mórz.',
         'realistic-alpine': 'Rozległe pasma górskie z ośnieżonymi szczytami, doliny rzek i łagodne podgórza. Niżej rozciągają się lasy, łąki i wybrzeża oceanów.',
         'realistic-346': 'Morza i głębokie oceany, niziny, wyżyny i góry do ok. 320 bloków (świat 0-346, morze na 96). Duże biomy: lasy i łąki po kilkaset bloków, inny klimat co kilka kilometrów.',
         realistic: 'Dawny teren realistyczny (morze na 48, góry do 128, mniejsze biomy) - taki mają światy sprzed 1.47.0. Do prób.',

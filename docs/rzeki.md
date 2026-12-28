@@ -7,6 +7,35 @@ powstają jeziora i nurt. Kod: `src/world/terrain/Rivers.js`, liczby do
 strojenia: `RIVERS` w `src/world/terrain/TerrainShape.js`. Plan całego
 rozdziału o terenie: `docs/generator-terenu.md` (etap 3).
 
+## Rzeki w nowych światach od 1.57.0
+
+Teren `realistic-rivers` korzysta z gór profilu `alpine`, z morzem na
+Y=96. Wcześniejsze światy zachowują wybrany generator, w tym przebieg
+koryt w nieodwiedzonych miejscach. Poniższe historyczne ustawienia
+dotyczą starszego terenu.
+
+Parametry nowych koryt są w [RiverChannels.js](../src/world/terrain/RiverChannels.js).
+Im dłuższa rzeka i im więcej źródeł ją zasila, tym szersze jest koryto.
+Dolny bieg rozszerza się przy samym morzu. Spadek liczony na kilku
+kratkach ogranicza meandry na stromych stokach. Zakola powstają przez
+przesunięcie węzłów przed zaokrągleniem krzywej. Wszystkie dopływy
+korzystają z tej samej pozycji połączenia. Kierunek skrętu wyznacza
+stronę płycizny i podciętego brzegu.
+
+W [Rivers.js](../src/world/terrain/Rivers.js) dopływy dostają najpierw
+poziomy liczone od własnego ujścia. Na wspólnym odcinku wyższa woda
+podnosi także niżej położone progi w górę biegu, aż do wyrównania.
+Jeżeli drugi zbiornik zatopił pierwszą nieckę, rzeka wpływa do wspólnej
+tafli. Płytkie zatoczki na niskich brzegach zależą od sąsiadujących
+zalanych kratek, bez podnoszenia wody w jeziorze.
+
+Do sprawdzenia w grze można użyć ziarna `42`. Źródło przy X=−168,
+Z=−1304 zasila dwa jeziora, a potem morze w okolicy X=728, Z=312.
+Test `node tools/sprawdz_splyw_rzek.mjs` sprawdza m.in. ciągłość wody
+po sąsiednich blokach, przelewy i teleportację. Polecenie
+`node tools/sprawdz_meandry.mjs` porównuje szerokość i krętość koryt
+na łagodnych odcinkach z trzech ziaren.
+
 ## Co ustaliliśmy z Kamilem
 
 - Rzeki **średniej wielkości** i w średniej liczbie. Później dojdą

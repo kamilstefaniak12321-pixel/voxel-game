@@ -37,8 +37,18 @@ import { TestSiteGenerator } from './TestSiteGenerator.js';
 
 export const TERRAIN_TYPES = {
 
-    'realistic-alpine': {
+    'realistic-rivers': {
         name: 'Realistyczny',
+        worker: true,
+        requiresSupport: true,
+        create: (seed, naturalTrees) => new RealisticGenerator(seed, { shape: 'alpine', naturalTrees, wideRivers: true })
+    },
+
+    // Rozległe pasma górskie z 1.56.0. Odtwarzaj te same koryta także
+    // w miejscach, które gracz odwiedzi po raz pierwszy po aktualizacji.
+    'realistic-alpine': {
+        name: 'Realistyczny (1.56)',
+        developer: true,
         worker: true,
         requiresSupport: true,
         create: (seed, naturalTrees) => new RealisticGenerator(seed, { shape: 'alpine', naturalTrees })

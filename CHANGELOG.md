@@ -11,6 +11,21 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.57.0 - Rzeki od źródeł do morza
+
+Wersja robocza. Zmiany względem 1.56.0.
+
+- W nowych światach „Realistycznych” potoki spływają z gór wąskimi
+  korytami. Rzeki poszerzają się z biegiem i po połączeniu z dopływami.
+  Na równinach tworzą szerokie zakola, a przy morzu rozchodzą się
+  w szersze ujścia.
+- Na zakolach przy wewnętrznym brzegu powstają płycizny, a przy
+  zewnętrznym woda jest głębsza. Niskie brzegi jezior mają płytkie zatoki.
+- Gdy jedno jezioro zalewa kilka niecek, dopływy łączą się z jego
+  wspólną taflą. Poziom wody i nurt na przelewach są spójne także
+  po teleportacji. Polecenie `/rzeka` uwzględnia zakola.
+- Wcześniejsze zapisy zachowują swoje koryta, jeziora i teren.
+
 ## 1.56.0 - Rozległe pasma górskie
 
 Wersja robocza. Zmiany względem 1.55.0.

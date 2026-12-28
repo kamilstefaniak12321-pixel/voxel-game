@@ -1057,7 +1057,9 @@ export class FarTerrain {
 
         if (message.type === 'ready') {
 
-            entry.worker.postMessage({ type: 'init', terrain: this.world.terrain, seed: this.world.seed });
+            entry.worker.postMessage({
+                type: 'init', terrain: this.world.terrain, seed: this.world.seed, naturalTrees: this.world.naturalTrees
+            });
 
             entry.ready = true;
 

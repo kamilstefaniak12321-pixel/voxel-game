@@ -84,6 +84,9 @@ export function createWorldInfo(name, seed, terrain = DEFAULT_TERRAIN, gameMode 
         // Światy bez tego pola są klasyczne.
         terrain,
 
+        // Brak pola zachowuje pierwotne lasy również w nieodwiedzonych chunkach.
+        naturalTrees: true,
+
         // Tryb gry ('adventure', 'creative', 'developer'). Światy bez tego
         // pola są kreatywne. (Dawne pole "experiments" - trawa kępiasta
         // - od 0.55.0 jest w ustawieniach: Eksperymenty.)

@@ -158,12 +158,12 @@ export class World {
     // terrain     - typ terenu ('realistic', 'classic' - patrz
     //               terrain/generators.js)
 
-    constructor(scene, seed, savedChunks = new Map(), terrain = 'classic', experiments) {
+    constructor(scene, seed, savedChunks = new Map(), terrain = 'classic', options) {
 
         this.scene = scene;
 
         this.seed = seed;
-        this.experiments = normalizeWorldExperiments(experiments);
+        this.experiments = normalizeWorldExperiments(options);
 
         // Klucz "cx,cz" -> Chunk.
 
@@ -242,8 +242,9 @@ export class World {
 
         this.terrain = terrain;
 
-        this.generator = createGenerator(terrain, seed);
-        this.generation = new ChunkGeneration(terrain, seed);
+        this.naturalTrees = options?.naturalTrees === true;
+        this.generator = createGenerator(terrain, seed, this.naturalTrees);
+        this.generation = new ChunkGeneration(terrain, seed, { naturalTrees: this.naturalTrees });
 
         // Poziom morza tego świata dla shaderów i fal (teren 346: 96,
         // world/seaLevel.js) - świat wczytany ostatni (gra albo tło menu).
@@ -1624,7 +1625,7 @@ export class World {
     // Zwykła gra uruchamia jeden modułowy Worker dopiero przy streamingu.
     enableChunkStreaming(options) {
         this.generation?.dispose();
-        this.generation = new ChunkGeneration(this.terrain, this.seed, options);
+        this.generation = new ChunkGeneration(this.terrain, this.seed, { ...options, naturalTrees: this.naturalTrees });
     }
 
     applyGeneratedChunk(data) {

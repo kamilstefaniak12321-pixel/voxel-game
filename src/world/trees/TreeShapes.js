@@ -1,10 +1,11 @@
 import { TREE_SPECIES, TREE_NAMES, treeParts, treeVariantType, treeLogType, treeRootsType } from '../../blocks/trees.js';
 import { ORIGINAL_TREE_LIMITS, SPECIES_SHAPE_LIMITS } from '../../blocks/treeCatalog.js';
+import { broadleaf, evergreen, fork, orchard } from './TreeGrowth.js';
 
 // ------------------------------------------------------------
 // KSZTAŁTY DRZEW
 //
-// buildTree(gatunek, seed, size) układa jedno drzewo z bloków: pień,
+// buildTree(gatunek, seed, size, natural) układa jedno drzewo z bloków: pień,
 // gałęzie, korona z liści, a do tego dodatki (żywica na pniu sosny,
 // kwitnące liście lipy, opadłe liście pod bukiem i dębem). Ten sam
 // seed = zawsze to samo drzewo, więc generator terenu może je
@@ -177,6 +178,9 @@ class TreeBuilder {
     }
 
 
+    // W starych światach długości konarów są zgodne z dawnym algorytmem.
+    spread() { return 1; }
+
     // Czy w komórce (x, y, z) już coś jest.
 
     has(x, y, z) {
@@ -262,16 +266,21 @@ class TreeBuilder {
 
         const random = this.random;
 
+        // Małych kęp bywa kilkadziesiąt. Odrzuć puste wiersze
+        // elipsoidy przed przejściem po osi X. Kolejność obliczania
+        // odległości i losowania liści pozostaje taka sama.
+        const x0 = Math.floor(cx - rx), x1 = Math.ceil(cx + rx);
         for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
 
+            const yy = ((y - cy) / ry) ** 2;
+            if (yy > 1) continue;
             for (let z = Math.floor(cz - rz); z <= Math.ceil(cz + rz); z++) {
 
-                for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+                const zz = ((z - cz) / rz) ** 2;
+                if (yy + zz > 1) continue;
+                for (let x = x0; x <= x1; x++) {
 
-                    const d =
-                        ((x - cx) / rx) ** 2 +
-                        ((y - cy) / ry) ** 2 +
-                        ((z - cz) / rz) ** 2;
+                    const d = ((x - cx) / rx) ** 2 + yy + zz;
 
                     if (d > 1) {
                         continue;
@@ -299,20 +308,22 @@ class TreeBuilder {
         const random = this.random;
 
         const reach = Math.ceil(r);
+        const outer = this.growth ? (r + 0.35) ** 2 : r + 0.35;
+        const inner = this.growth && r >= 0.65 ? (r - 0.65) ** 2 : r - 0.65;
 
         for (let z = -reach; z <= reach; z++) {
 
             for (let x = -reach; x <= reach; x++) {
 
-                const d = Math.hypot(x, z);
+                const d = this.growth ? x * x + z * z : Math.hypot(x, z);
 
-                if (d > r + 0.35) {
+                if (d > outer) {
                     continue;
                 }
 
                 // Na brzegu krążka czasem brakuje liścia.
 
-                if (d > r - 0.65 && random() < ragged) {
+                if (d > inner && random() < ragged) {
                     continue;
                 }
 
@@ -377,6 +388,57 @@ class TreeBuilder {
 }
 
 
+// Oddzielny strumień losowy rozwoju gałęzi zachowuje m.in. położenie
+// żywicy na pniu sosny. Zmiany dotyczą tylko nowych światów.
+export function crownGrowth(seed) {
+    const growth = seededRandom(seed ^ 0x86563d17);
+    const sun = growth() * Math.PI * 2;
+    const bias = 0.1 + growth() * 0.17;
+    return { growth, sun, bias, tiltX: Math.cos(sun) * bias, tiltZ: Math.sin(sun) * bias };
+}
+
+class NaturalTree extends TreeBuilder {
+    constructor(species, seed) {
+        super(species, seededRandom(seed));
+        Object.assign(this, crownGrowth(seed));
+    }
+
+    spread(angle) {
+        return 0.93 + this.bias * Math.cos(angle - this.sun) + (this.growth() - 0.5) * 0.22;
+    }
+
+    // Szerokie rozwidlenia lekko skręcają po drodze. Oba odcinki
+    // mają wspólny punkt, także po zaokrągleniu do siatki bloków.
+    branch(x0, y0, z0, x1, y1, z1, type) {
+        const dx = x1 - x0, dz = z1 - z0;
+        if (dx * dx + dz * dz > 7 && y0 > 0) {
+            const curve = (this.growth() - 0.5) * 0.42;
+            const x = (x0 + x1) / 2 - dz * curve, z = (z0 + z1) / 2 + dx * curve;
+            const y = lerp(y0, y1, 0.58);
+            super.branch(x0, y0, z0, x, y, z, type);
+            super.branch(x, y, z, x1, y1, z1, type);
+        } else {
+            super.branch(x0, y0, z0, x1, y1, z1, type);
+        }
+    }
+
+    // Kępy zwracają się ku światłu, ale każda ma własne proporcje.
+    // Krótkie pędy i szczyty zostają w miejscu zamocowania.
+    blob(x, y, z, rx, ry, rz, edge, density, type) {
+        if (rx > 1.5 && rz > 1.5) {
+            x += (rx - 1) * this.tiltX;
+            z += (rz - 1) * this.tiltZ;
+            rx *= 0.83 + this.growth() * 0.23;
+            rz *= 0.83 + this.growth() * 0.23;
+        }
+        // Zachowaj owal na skraju obszaru generacji, zamiast odcinać
+        // go płaską ścianą na granicy zasięgu gatunku.
+        rx = Math.min(rx, Math.max(1, this.limits.reach - 0.05 - Math.abs(x)));
+        rz = Math.min(rz, Math.max(1, this.limits.reach - 0.05 - Math.abs(z)));
+        super.blob(x, y, z, rx, ry, rz, edge, density, type);
+    }
+}
+
 // ------------------------------------------------------------
 // GATUNKI
 // ------------------------------------------------------------
@@ -400,6 +462,13 @@ function spruce(tree, size) {
 
     tree.trunk(0, 0, 0, height - 1);
 
+
+    if (tree.growth) {
+        evergreen(tree, crownBase, height - 1, maxRadius);
+        tree.disk(0, height, 0, 0.97, 0.19);
+        tree.leaf(0, height + 1, 0);
+        return;
+    }
 
     for (let y = crownBase; y < height; y++) {
 
@@ -507,16 +576,20 @@ function pine(tree, size) {
 
         const y = height - 1 - Math.floor(random() * 2) - (i % 2);
 
-        const reach = lerp(2.4, 3.8, random()) * lerp(0.85, 1.1, size);
+        const reach = lerp(2.4, 3.8, random()) * lerp(0.85, 1.1, size) * tree.spread(angle);
 
         const ex = Math.cos(angle) * reach;
         const ez = Math.sin(angle) * reach;
 
-        tree.branch(0, y - 1, 0, ex, y, ez, 'pine_log_upper');
+        const wood = tree.growth ? 0.73 : 1;
+        tree.branch(0, y - 1, 0, ex * wood, y, ez * wood, 'pine_log_upper');
 
         const r = lerp(2.1, 2.9, random());
 
-        tree.blob(ex, y + 0.8, ez, r, 1.4, r, 0.55, 0.65);
+        if (tree.growth) {
+            tree.blob(ex, y + 0.38, ez, r, 1.66, r, 0.63, 0.72);
+            fork(tree, ex * wood, y, ez * wood, angle, r);
+        } else tree.blob(ex, y + 0.8, ez, r, 1.4, r, 0.55, 0.65);
 
     }
 
@@ -538,6 +611,12 @@ function beech(tree, size) {
 
 
     tree.trunk(0, 0, 0, height + 2);
+
+    if (tree.growth) {
+        broadleaf(tree, 0, crownY, 0, radius, lerp(2.8, 3.4, size));
+        tree.fallen(Math.round(radius), 0.32);
+        return;
+    }
 
 
     // Konary rozchodzące się w koronie.
@@ -608,7 +687,8 @@ function linden(tree, size) {
     }
 
 
-    tree.blob(0, crownY, 0, radius, tall, radius, 0.6, 0.65);
+    if (tree.growth) broadleaf(tree, 0, crownY, 0, radius, tall);
+    else tree.blob(0, crownY, 0, radius, tall, radius, 0.6, 0.65);
 
 
     // Kwitnienie: część liści na wierzchu korony z kwiatami.
@@ -689,7 +769,7 @@ function oak(tree, size) {
 
         const angle = angle0 + i * Math.PI * 2 / limbs + (random() - 0.5) * 0.7;
 
-        const reach = lerp(reachMax * 0.7, reachMax, random());
+        const reach = lerp(reachMax * 0.7, reachMax, random()) * tree.spread(angle);
 
         const ex = c + Math.cos(angle) * reach;
         const ez = c + Math.sin(angle) * reach;
@@ -703,18 +783,24 @@ function oak(tree, size) {
         const mz = c + Math.sin(angle) * reach * 0.5;
 
         tree.branch(c, height - 1, c, mx, height + 0.8, mz);
-        tree.branch(mx, height + 0.8, mz, ex, ey, ez);
+        const bx = tree.growth ? lerp(mx, ex, 0.61) : ex, bz = tree.growth ? lerp(mz, ez, 0.61) : ez;
+        tree.branch(mx, height + 0.8, mz, bx, ey, bz);
 
         const r = blobRadius * lerp(0.85, 1.15, random());
 
-        tree.blob(ex, ey + 1.2, ez, r, r * 0.85, r, 0.6, 0.55);
+        if (tree.growth) {
+            tree.blob(ex, ey + 0.65, ez, r, r * (0.95 + tree.growth() * 0.21), r, 0.66, 0.67);
+            fork(tree, bx, ey, bz, angle, r);
+        } else tree.blob(ex, ey + 1.2, ez, r, r * 0.85, r, 0.6, 0.55);
 
     }
 
 
     // Środek korony - wyżej, kopuła nad konarami.
 
-    tree.blob(c, height + 3.5, c, blobRadius * 1.15, blobRadius * 0.95, blobRadius * 1.15, 0.6, 0.6);
+    if (tree.growth) {
+        tree.blob(c, height + 3.5, c, blobRadius * 1.17, blobRadius * 1.21, blobRadius * 1.17, 0.62, 0.67);
+    } else tree.blob(c, height + 3.5, c, blobRadius * 1.15, blobRadius * 0.95, blobRadius * 1.15, 0.6, 0.6);
 
 
     tree.fallen(big ? 5 : 4, 0.24);
@@ -761,6 +847,12 @@ function birch(tree, size) {
     const tall = lerp(2.8, 3.6, size);
 
     const crownY = height - 0.5;
+
+    if (tree.growth) {
+        broadleaf(tree, sx, crownY, sz, radius, tall);
+        tree.leaf(sx, height + 1, sz);
+        return;
+    }
 
     tree.blob(sx, crownY, sz, radius, tall, radius, 0.45, 0.55);
 
@@ -821,6 +913,11 @@ function templateTree(tree, size, definition) {
     const variants = new Map(
         definition.variants.filter((variant) => variant.char).map((variant) => [variant.char, treeVariantType(definition.id, variant.key)])
     );
+
+    if (tree.growth && ['olcha', 'jablon', 'wierzba'].includes(definition.id)) {
+        orchard(tree, cells, variants.get('O'));
+        return;
+    }
 
 
     for (const [cx, y, cz, char] of cells) {
@@ -972,7 +1069,7 @@ const CATALOG_SHAPES = {
         tree.blob(0, crownY, 0, radius * 0.5, 1.45, radius * 0.5, 0.68, shape.density);
         for (let i = 0; i < limbs; i++) {
             const angle = angle0 + i * Math.PI * 2 / limbs + (random() - 0.5) * 0.25;
-            const reach = radius * (0.52 + random() * 0.05);
+            const reach = radius * (0.52 + random() * 0.05) * tree.spread(angle);
             const x = Math.cos(angle) * reach, z = Math.sin(angle) * reach;
             const y = crownY - (i % 3 === 0 ? 0.7 : 0);
             tree.branch(0, fork, 0, x, y - 0.5, z);
@@ -1012,7 +1109,8 @@ const CATALOG_SHAPES = {
             tree.blob(0, y, 0, Math.max(1, tierRadius * 0.5), 1.25, Math.max(1, tierRadius * 0.5), 0.65, shape.density);
             for (let branch = 0; branch < 3; branch++) {
                 const angle = phaseAtTier + branch * Math.PI * 2 / 3 + (random() - 0.5) * 0.3;
-                const x = Math.cos(angle) * tierRadius * 0.59, z = Math.sin(angle) * tierRadius * 0.59;
+                const length = tree.spread(angle);
+                const x = Math.cos(angle) * tierRadius * 0.59 * length, z = Math.sin(angle) * tierRadius * 0.59 * length;
                 tree.branch(0, y - 1, 0, x, y, z);
                 const r = Math.max(1, tierRadius * 0.46);
                 tree.blob(x, y + 0.5, z, r, 1.25, r, 0.66, shape.density);
@@ -1039,7 +1137,8 @@ const CATALOG_SHAPES = {
         const phase = random() * Math.PI * 2;
         for (let i = 0; i < limbs; i++) {
             const angle = phase + i * Math.PI * 2 / limbs + (random() - 0.5) * 0.25;
-            const x = Math.cos(angle) * radius * 0.5, z = Math.sin(angle) * radius * 0.5;
+            const length = tree.spread(angle);
+            const x = Math.cos(angle) * radius * 0.5 * length, z = Math.sin(angle) * radius * 0.5 * length;
             const y = crownY - (i % 3 === 0 ? 0.6 : 0);
             tree.branch(0, fork, 0, x, y, z);
             tree.blob(x, y, z, radius * 0.53, tall, radius * 0.53, 0.68, shape.density);
@@ -1069,7 +1168,7 @@ const CATALOG_SHAPES = {
         const phase = random() * Math.PI * 2;
         for (let i = 0; i < lobes; i++) {
             const angle = phase + i * Math.PI * 2 / lobes + (random() - 0.5) * 0.35;
-            const reach = radius * (0.42 + random() * 0.08);
+            const reach = radius * (0.42 + random() * 0.08) * tree.spread(angle);
             const x = Math.cos(angle) * reach, z = Math.sin(angle) * reach;
             const y = crownY - tall * 0.25 + (random() - 0.5) * 1.5;
             tree.branch(0, fork, 0, x * 0.8, y - 1, z * 0.8);
@@ -1093,7 +1192,7 @@ const CATALOG_SHAPES = {
         const phase = random() * Math.PI * 2;
         for (let i = 0; i < stems; i++) {
             const angle = phase + i * Math.PI * 2 / stems + (random() - 0.5) * 0.6;
-            const reach = radius * (0.55 + random() * 0.3);
+            const reach = radius * (0.55 + random() * 0.3) * Math.min(1.06, tree.spread(angle));
             const x = Math.cos(angle) * reach, z = Math.sin(angle) * reach;
             const lift = Math.min(height - 2, 1 + Math.floor(random() * 2));
             // Pień leży na ziemi, dopiero koniec się podnosi.
@@ -1128,7 +1227,7 @@ const CATALOG_SHAPES = {
         const crownY = height - 1 - tall;
         for (let i = 0; i < limbs; i++) {
             const angle = lean + i * Math.PI * 2 / limbs + (random() - 0.5) * 0.4;
-            const reach = radius * (0.5 + random() * 0.1);
+            const reach = radius * (0.5 + random() * 0.1) * tree.spread(angle);
             const x = dx + Math.cos(angle) * reach, z = dz + Math.sin(angle) * reach;
             tree.branch(dx, crownBase + 1, dz, x * 0.75, crownY, z * 0.75);
             const r = radius * (0.5 + random() * 0.08);
@@ -1146,7 +1245,7 @@ const CATALOG_SHAPES = {
 
         const { height, radius, trunkWidth, crownBase } = treeVisualDimensions(tree.species, size);
         const random = tree.random;
-        tree.trunk(0, 0, 0, crownBase + 2);
+        tree.trunk(0, 0, 0, tree.growth ? height - 3 : crownBase + 2);
         if (trunkWidth === 2) {
             for (const [x, z] of [[1, 0], [0, 1], [1, 1]]) tree.trunk(x, z, 0, crownBase);
             for (const [x, z] of [[-1, 0], [0, -1], [2, 1], [1, 2]]) tree.trunk(x, z, 0, 1);
@@ -1159,7 +1258,7 @@ const CATALOG_SHAPES = {
         const top = height - 1;
         for (let i = 0; i < limbs; i++) {
             const angle = phase + i * Math.PI * 2 / limbs + (random() - 0.5) * 0.3;
-            const reach = radius * (0.52 + random() * 0.12);
+            const reach = radius * (0.52 + random() * 0.12) * tree.spread(angle);
             const x = Math.cos(angle) * reach, z = Math.sin(angle) * reach;
             const y = Math.round(lerp(crownBase + 2, top - 2.5, random()));
             const fromY = Math.max(crownBase, y - 3);
@@ -1208,7 +1307,7 @@ const CATALOG_SHAPES = {
             for (let b = 0; b < branches; b++) {
                 if (random() < 0.15) continue;
                 const angle = phase + tier * 2.1 + b * Math.PI * 2 / branches + (random() - 0.5) * 0.5;
-                const reach = trunkWidth / 2 + width * (0.55 + random() * 0.3);
+                const reach = trunkWidth / 2 + width * (0.55 + random() * 0.3) * Math.min(1, tree.spread(angle));
                 const x = centre + Math.cos(angle) * reach, z = centre + Math.sin(angle) * reach;
                 tree.branch(centre + Math.cos(angle) * trunkWidth / 2, y, centre + Math.sin(angle) * trunkWidth / 2, x, y + (random() < 0.4 ? 1 : 0), z);
                 const r = Math.max(1.3, width * (0.42 + random() * 0.1));
@@ -1244,7 +1343,7 @@ const CATALOG_SHAPES = {
             tree.blob(0, y + 0.4, 0, Math.max(1.5, width * 0.4), thickness, Math.max(1.5, width * 0.4), 0.64, shape.density);
             for (let limb = 0; limb < 4; limb++) {
                 const angle = phase + tier * 1.1 + limb * Math.PI / 2 + (random() - 0.5) * 0.3;
-                const reach = width * (0.58 + random() * 0.06);
+                const reach = width * (0.58 + random() * 0.06) * tree.spread(angle);
                 const x = Math.cos(angle) * reach, z = Math.sin(angle) * reach;
                 const lift = (limb % 2) * 0.5;
                 tree.branch(0, y - 2, 0, x * 0.55, y - 0.4, z * 0.55);
@@ -1273,7 +1372,7 @@ const CATALOG_SHAPES = {
         const limbs = 6 + Math.floor(random() * 2);
         for (let limb = 0; limb < limbs; limb++) {
             const angle = phase + limb * Math.PI * 2 / limbs + (random() - 0.5) * 0.22;
-            const reach = radius * (0.58 + random() * 0.05);
+            const reach = radius * (0.58 + random() * 0.05) * tree.spread(angle);
             const x = Math.cos(angle) * reach, z = Math.sin(angle) * reach;
             const y = crownY - (limb % 3 === 0 ? 0.8 : 0);
             const middleY = crownBase + (y - crownBase) * 0.65;
@@ -1312,7 +1411,8 @@ const CATALOG_SHAPES = {
             tree.log(dx > 0 ? trunkWidth : dx, y, dz > 0 ? trunkWidth : dz);
         }
         const span = Math.max(1, top - 2 - crownBase);
-        for (let y = crownBase; y <= top - 2; y++) {
+        if (tree.growth) evergreen(tree, crownBase, top - 2, radius, c);
+        else for (let y = crownBase; y <= top - 2; y++) {
             const t = (y - crownBase) / span;
             const wide = (y - crownBase) % 2 === 0;
             const profile = t < 0.12 ? 0.7 + t * 2.5 : 1 - (t - 0.12) * 0.82;
@@ -1339,7 +1439,7 @@ const CATALOG_SHAPES = {
         const crownY = top - 1.6;
         for (let i = 0; i < limbs; i++) {
             const angle = phase + i * Math.PI * 2 / limbs + (random() - 0.5) * 0.3;
-            const reach = radius * (0.55 + random() * 0.12);
+            const reach = radius * (0.55 + random() * 0.12) * Math.min(1.08, tree.spread(angle));
             const cos = Math.cos(angle), sin = Math.sin(angle);
             const x = cos * reach, z = sin * reach, y = crownY - (i % 2 ? 0.8 : 0);
             tree.branch(cos * base * 0.6, crownBase, sin * base * 0.6, x * 0.6, y - 1.5, z * 0.6);
@@ -1378,13 +1478,16 @@ const CATALOG_SHAPES = {
         for (let i = 0; i < fronds; i++) {
             const angle = phase + i * Math.PI * 2 / fronds + (random() - 0.5) * 0.3;
             const cos = Math.cos(angle), sin = Math.sin(angle);
-            const length = radius * (0.85 + random() * 0.2);
-            const steps = Math.ceil(length * 1.4);
+            const length = radius * (0.85 + random() * 0.2) * Math.min(1.04, tree.spread(angle));
+            const fall = tree.growth ? 2.45 + tree.growth() * 2.08 : 3.6;
+            const curve = tree.growth ? (tree.growth() - 0.5) * 0.24 : 0;
+            const steps = Math.ceil(tree.growth ? Math.max(length * 1.4, fall * 2 - 1.6) : length * 1.4);
             let y = trunkTop + 1;
             for (let s = 1; s <= steps; s++) {
                 const u = s / steps, d = length * u;
-                y = trunkTop + 1 + 1.6 * u - 3.6 * u * u;
-                tree.leaf(fx + cos * d, y, fz + sin * d);
+                y = trunkTop + 1 + 1.6 * u - fall * u * u;
+                const bend = curve * d * (1 - u);
+                tree.leaf(fx + cos * d - sin * bend, y, fz + sin * d + cos * bend);
                 if (s % 2 && u > 0.3 && u < 0.85) {
                     const side = s % 4 === 1 ? 1 : -1;
                     tree.leaf(fx + cos * d - sin * side, y - (u > 0.6 ? 1 : 0), fz + sin * d + cos * side);
@@ -1423,9 +1526,13 @@ const CATALOG_SHAPES = {
             tree.disk(0, y, 0, Math.max(1, r * 0.34), 0.4);
             for (let i = 0; i < limbs; i++) {
                 const angle = phase + tier * 0.9 + i * Math.PI * 2 / limbs + (random() - 0.5) * 0.4;
-                const length = r * (0.75 + random() * 0.25);
+                const length = r * (0.75 + random() * 0.25) * Math.min(1.04, tree.spread(angle));
                 const x = Math.cos(angle) * length, z = Math.sin(angle) * length;
                 if (r > 3) tree.branch(0, y, 0, x * 0.45, y, z * 0.45);
+                if (tree.growth) {
+                    tree.leaf(x * 0.72, y, z * 0.72);
+                    tree.leaf(x * 0.88, y - 1, z * 0.88);
+                }
                 tree.blob(x * 0.55, y + 0.2, z * 0.55, 1.1 + r * 0.12, 0.9, 1.1 + r * 0.12, 0.45, shape.density);
                 tree.blob(x, y - 0.6, z, 1 + r * 0.08, 0.9, 1 + r * 0.08, 0.4, shape.density);
             }
@@ -1468,7 +1575,8 @@ const CATALOG_SHAPES = {
         const lobes = 4 + Math.floor(random() * 2);
         for (let i = 0; i < lobes; i++) {
             const angle = phase + 0.4 + i * Math.PI * 2 / lobes + (random() - 0.5) * 0.4;
-            const x = Math.cos(angle) * radius * 0.42, z = Math.sin(angle) * radius * 0.42;
+            const length = tree.spread(angle);
+            const x = Math.cos(angle) * radius * 0.42 * length, z = Math.sin(angle) * radius * 0.42 * length;
             const y = cy - tall * 0.1 + (random() - 0.5);
             tree.branch(0, crownBase, 0, x * 0.6, y - 0.5, z * 0.6);
             tree.blob(x, y, z, radius * 0.56, tall * 0.36, radius * 0.56, 0.66, shape.density);
@@ -1490,6 +1598,7 @@ const CATALOG_SHAPES = {
             const corner = trunkWidth === 3 && x !== 0 && z !== 0;
             tree.trunk(x, z, 0, corner ? Math.round(height * 0.45) : crownBase + 2);
         }
+        if (tree.growth) tree.trunk(Math.round(centre), Math.round(centre), crownBase + 3, top - 2);
         const finHeight = Math.round(lerp(4, 8, size));
         const sides = [[1, 0], [-1, 0], [0, 1], [0, -1], ...(size > 0.45 ? [[1, 1], [-1, -1], [1, -1], [-1, 1]] : [])];
         for (const [dx, dz] of sides) {
@@ -1508,7 +1617,7 @@ const CATALOG_SHAPES = {
             const limbs = 5 + Math.floor(random() * 2) - (index === 2 ? 1 : 0);
             for (let i = 0; i < limbs; i++) {
                 const angle = phase + index * 0.7 + i * Math.PI * 2 / limbs + (random() - 0.5) * 0.3;
-                const reach = r * (0.55 + random() * 0.1);
+                const reach = r * (0.55 + random() * 0.1) * Math.min(1.06, tree.spread(angle));
                 const x = centre + Math.cos(angle) * reach, z = centre + Math.sin(angle) * reach;
                 const mx = centre + Math.cos(angle) * reach * 0.55, mz = centre + Math.sin(angle) * reach * 0.55;
                 tree.branch(centre, y - 2, centre, mx, y - 0.5, mz);
@@ -1537,7 +1646,7 @@ const CATALOG_SHAPES = {
         const tips = [];
         const arm = (x, y, z, angle, depth) => {
             // W bok (2-3 bloki, czasem blok w górę), potem pionowo.
-            const out = 1.8 + random() * 1.3;
+            const out = (1.8 + random() * 1.3) * tree.spread(angle);
             let nx = x + Math.cos(angle) * out, nz = z + Math.sin(angle) * out;
             const far = Math.hypot(nx, nz);
             if (far > limit) {
@@ -1605,7 +1714,8 @@ const CATALOG_SHAPES = {
         const phase = random() * Math.PI * 2;
         for (let i = 0; i < lobes; i++) {
             const angle = phase + i * Math.PI * 2 / lobes + (random() - 0.5) * 0.5;
-            const x = Math.cos(angle) * radius * 0.45, z = Math.sin(angle) * radius * 0.45;
+            const length = tree.spread(angle);
+            const x = Math.cos(angle) * radius * 0.45 * length, z = Math.sin(angle) * radius * 0.45 * length;
             const y = crownBase + tall * (0.2 + 0.6 * (i + random()) / lobes);
             tree.branch(0, y - 1, 0, x * 0.7, y, z * 0.7);
             tree.blob(x, y, z, radius * 0.6, Math.max(1.6, tall * 0.24), radius * 0.6, 0.5, shape.density);
@@ -1635,12 +1745,13 @@ const CATALOG_SHAPES = {
             const limbs = 5 + (r > 5 ? 1 : 0);
             for (let i = 0; i < limbs; i++) {
                 const angle = phase + tier * 0.63 + i * Math.PI * 2 / limbs + (random() - 0.5) * 0.2;
-                const length = Math.max(1.5, r * (0.85 + random() * 0.15));
+                const length = Math.max(1.5, r * (0.85 + random() * 0.15) * Math.min(1, tree.spread(angle)));
                 const steps = Math.ceil(length);
                 for (let s = 1; s <= steps; s++) {
                     const u = s / steps, d = length * u;
                     const x = c + Math.cos(angle) * d, z = c + Math.sin(angle) * d;
-                    const rise = u > 0.6 ? Math.round((u - 0.6) * 4) : 0;
+                    const rise = tree.growth ? Math.max(0, Math.min(2, s - Math.ceil(steps * 0.62))) :
+                        u > 0.6 ? Math.round((u - 0.6) * 4) : 0;
                     if (u <= 0.5) {
                         tree.log(x, y, z);
                         if (random() < shape.density) tree.leaf(x, y + 1, z);
@@ -1682,7 +1793,10 @@ const CATALOG_SHAPES = {
 
         // Brzeg korony: kilka płatów zamiast równego koła.
         const lobes = 5 + Math.floor(random() * 3), lobePhase = random() * Math.PI * 2;
-        const edge = (angle) => radius * (0.89 + 0.11 * Math.cos(angle * lobes + lobePhase));
+        const edge = tree.growth
+            ? angle => radius * (0.89 + 0.055 * Math.cos(angle * lobes + lobePhase)
+                + 0.055 * Math.cos(angle * 3 - tree.sun))
+            : angle => radius * (0.89 + 0.11 * Math.cos(angle * lobes + lobePhase));
         // Dach namiotu: płaski u góry, przy brzegu stromo w dół do rimY.
         const rimY = 3 + Math.round(size);
         const roof = (d, limit) => rimY + 1 + (top - rimY - 1) * Math.sqrt(Math.max(0, 1 - Math.min(1, d / limit) ** 2.4));
@@ -1794,6 +1908,28 @@ const CATALOG_SHAPES = {
         const cap = top - 2;
         const limbs = 8 + Math.floor(random() * 4);
         const phase = random() * Math.PI * 2;
+        if (tree.growth) {
+            // Rozwidlenia draceny kończą się tuż pod parasolem. Małe
+            // zachodzące na siebie rozety dają falistą krawędź korony.
+            for (let i = 0; i < limbs; i++) {
+                const angle = phase + (i + random() * 0.43) * Math.PI * 2 / limbs;
+                const length = radius * (0.53 + 0.14 * tree.spread(angle));
+                const x = c + Math.cos(angle) * length, z = c + Math.sin(angle) * length;
+                const mx = lerp(c, x, 0.55), mz = lerp(c, z, 0.55), my = Math.max(crownBase, cap - 1);
+                tree.branch(c, crownBase, c, mx, my, mz);
+                tree.branch(mx, my, mz, x, cap, z);
+                const side = angle + (random() < 0.5 ? -1 : 1);
+                tree.branch(mx, my, mz, mx + Math.cos(side) * radius * 0.3, cap, mz + Math.sin(side) * radius * 0.3);
+                const r = radius * (0.29 + random() * 0.11);
+                tree.disk(x, cap, z, r, 0.18);
+                tree.disk(lerp(c, x, 0.8), cap + 1, lerp(c, z, 0.8), r, 0.18);
+                if (random() < 0.65) tree.disk(mx, top, mz, r * 0.77, 0.23);
+            }
+            tree.disk(c, cap, c, radius * 0.56, 0.18);
+            tree.disk(c, cap + 1, c, radius * 0.51, 0.14);
+            tree.disk(c, top, c, radius * 0.46, 0.18);
+            return;
+        }
         for (let i = 0; i < limbs; i++) {
             const angle = phase + i * Math.PI * 2 / limbs + (random() - 0.5) * 0.3;
             const reach = radius * (0.5 + random() * 0.3);
@@ -1827,7 +1963,7 @@ const CATALOG_SHAPES = {
             tree.blob(c, y + 0.6, c, Math.max(1.6, r * 0.3), 0.9, Math.max(1.6, r * 0.3), 0.7, shape.density);
             for (let i = 0; i < limbs; i++) {
                 const angle = phase + tier * 1.3 + i * Math.PI * 2 / limbs + (random() - 0.5) * 0.4;
-                const reach = r * (0.6 + random() * 0.1);
+                const reach = r * (0.6 + random() * 0.1) * Math.min(1.08, tree.spread(angle));
                 const x = Math.cos(angle) * reach, z = Math.sin(angle) * reach;
                 tree.branch(c, y - 1, c, c + x * 0.5, y, c + z * 0.5);
                 tree.branch(c + x * 0.5, y, c + z * 0.5, c + x, y, c + z);
@@ -1869,7 +2005,7 @@ const CATALOG_SHAPES = {
         const live = 2 + Math.floor(random() * 2);
         for (let i = 0; i < live; i++) {
             const angle = lean + (i - (live - 1) / 2) * 0.9 + (random() - 0.5) * 0.3;
-            const reach = radius * (0.5 + random() * 0.25);
+            const reach = radius * (0.5 + random() * 0.25) * Math.min(1.05, tree.spread(angle));
             const x = Math.cos(angle) * reach, z = Math.sin(angle) * reach;
             const y = Math.min(top - 2, crownBase + (i % 2) + Math.floor(random() * 2));
             tree.branch(0, crownBase - 1, 0, x * 0.6, y, z * 0.6);
@@ -2065,13 +2201,13 @@ for (const species of TREE_NAMES) {
 // Drzewo gatunku `species` (TREE_SPECIES): { species, blocks: [[x, y, z,
 // typ bloku]], roots: [[x, z, typ]], litter: [[x, z]], top }.
 
-export function buildTree(species, seed, size = 0.5) {
+export function buildTree(species, seed, size = 0.5, natural = false) {
 
     if (!Object.hasOwn(TREE_SPECIES, species)) {
         throw new Error(`Nieznany gatunek drzewa: ${species}`);
     }
 
-    const tree = new TreeBuilder(species, seededRandom(seed));
+    const tree = natural ? new NaturalTree(species, seed) : new TreeBuilder(species, seededRandom(seed));
 
     SHAPES[species](tree, Math.max(0, Math.min(1, size)));
 

@@ -11,7 +11,13 @@ drzewom:
 
 | 1.8.0 | trzynaście drzew z paczki „drzewa od jodły" (jodła, baobab, palma kokosowa, modrzew, namorzyn, puchowiec, jukka, osika, araukaria, figowiec, dracena, cedr, sosna oścista) oraz druga kora jukki (kosmata), osiki (ciemna przy ziemi) i sosny ościstej (martwe drewno) |
 
-Arkusze mają **wszystkie 32 drzewa** (68 arkuszy).
+Arkusze mają **wszystkie 32 gatunki drzew**.
+
+Od 1.55.0 `src/rendering/BarkArt.js` nanosi detale na 36 arkuszy kory
+podczas składania atlasu. Każdy arkusz zawiera 48 zwykłych kafelków
+z różnymi układami bruzd, przetchlinek lub łusek. Pozostałe 16 zachowuje
+oryginalne dodatki, w tym sęki i dziuple. Skrajne piksele nie zmieniają
+położenia. Arkusze drewna pod korą pozostają takie jak wcześniej.
 
 Od 1.8.0 atlas tekstur ma 64 × 96 kratek (1024 × 1536 pikseli): pierwsze
 42 arkusze leżą obok zwykłych kafelków, kolejne - pod wierszem 64, po

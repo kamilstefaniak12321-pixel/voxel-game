@@ -13,7 +13,7 @@ import { createFarVegetationJob } from './farVegetation.js';
 // sam typ terenu i seed - ten sam teren).
 //
 // Wiadomości:
-//   { type: 'init', terrain, seed }               - nowy świat
+//   { type: 'init', terrain, seed, naturalTrees } - nowy świat
 //   { type: 'palette', colors, albedo }           - kolory i albedo kratek
 //   { type: 'tile', id, x0, z0, spacing, cells }  - policz kafelek
 //   { type: 'overlay', id, raw, sources, ... }    - nałóż bieżące zmiany na próbki
@@ -54,7 +54,7 @@ self.onmessage = (event) => {
 
     if (message.type === 'init') {
 
-        generatorCache = new TerrainGenerationCache(message.terrain, message.seed);
+        generatorCache = new TerrainGenerationCache(message.terrain, message.seed, undefined, message.naturalTrees);
 
         return;
 

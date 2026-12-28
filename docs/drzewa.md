@@ -2,7 +2,30 @@
 
 Gra ma **trzydzieści dwa gatunki drzew**, zapisanych we wspólnym katalogu
 `src/blocks/treeCatalog.js`. Każdy ma własne bloki, wygląd i zasady
-występowania. Tekstury wszystkich gatunków są w `assets/textures/drzewa.png`.
+występowania. Źródłowe tekstury są w `assets/textures/drzewa.png`.
+
+## Kształty i tekstury od 1.55.0
+
+Nowe światy przechowują `naturalTrees: true`. Wybór ten obowiązuje także
+na granicach chunków, w obu wątkach generowania, w dalekim terenie i u gości.
+Świat bez tego pola zachowuje wcześniejszy sposób generowania lasu, także
+na terenie odwiedzanym po raz pierwszy. Sadzonki i pokazy drzew korzystają
+z nowych kształtów niezależnie od daty utworzenia świata.
+
+W `TreeShapes.js` wywołanie `buildTree(gatunek, seed, rozmiar, true)` wybiera
+nowy pokrój. Osobna sekwencja losowań wyznacza kierunek rozrostu korony,
+wygięcie gałęzi i proporcje kęp liści. `TreeGrowth.js` zawiera m.in. piętra
+iglaków i rozwidlenia drzew liściastych. W oddali `farVegetation.js` korzysta
+z tego samego kierunku, bez generowania pojedynczych bloków.
+
+`LeafArt.js` rysuje po cztery warianty 58 tekstur liści, także kwitnących
+i owocujących. `LeafPatterns.js` przypisuje dodatkowe rysunki do wolnych pól
+atlasu w wierszach 60 i 97–101. Zmiana modelu lub odległości nie zmienia
+wzoru danej ściany. Paczka gracza może zastąpić cały zestaw jednym plikiem
+liści albo osobno dodać np. `oak_leaves_pattern_1.png`. Rysunek kory
+opisano w [dokumentacji arkuszy](kora.md).
+
+## Gatunki
 
 | Gatunek | Nazwa do komendy |
 |---|---|

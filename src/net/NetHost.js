@@ -159,7 +159,10 @@ export class NetHost extends NetSession {
     }
 
     hello(guest, message) {
-        if (message.protocol !== PROTOCOL_VERSION) {
+        // Gość sam odtwarza niezmienione chunki. Starsza gra może nadal dołączyć
+        // do świata, w którym generator nie używa nowych kształtów drzew.
+        if (message.protocol !== PROTOCOL_VERSION ||
+            (this.game.world.generator?.naturalTrees === true && message.supportsNaturalTrees !== true)) {
             this.reject(guest, 'Inna wersja gry - zaktualizujcie obaj grę do tej samej wersji.');
             return;
         }
@@ -192,6 +195,7 @@ export class NetHost extends NetSession {
             chestOwners: [...this.chestOwners],
             world: {
                 name: info.name, seed: info.seed, terrain: info.terrain, gameMode: game.mode,
+                naturalTrees: info.naturalTrees === true,
                 experiments: game.world.experiments, time: game.time.getState(), speed: game.time.speed
             },
             you: { player: start, inventory: saved?.inventory ?? null, wellbeing: saved?.wellbeing ?? null },

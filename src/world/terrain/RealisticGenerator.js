@@ -387,11 +387,12 @@ export class RealisticGenerator {
     // shape - profil terenu (shapes.js): 'legacy' - teren sprzed 1.45.0
     // (morze 48, góry do 128), 'tall' - teren 346 (morze 96, góry do ok. 320).
 
-    constructor(seed, { shape = 'legacy' } = {}) {
+    constructor(seed, { shape = 'legacy', naturalTrees = false } = {}) {
 
         // Wspólne pola wszystkich generatorów (patrz generators.js).
 
         this.type = 'realistic';
+        this.naturalTrees = naturalTrees === true;
 
         // Wszystkie liczby kształtu terenu (TerrainShape.js albo
         // TerrainShapeTall.js) - czyta je też Geology, Biomes, Rivers, Forests.

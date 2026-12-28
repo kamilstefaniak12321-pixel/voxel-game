@@ -11,6 +11,22 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.55.0 - Różnorodne korony i kora drzew
+
+Wersja robocza. Zmiany względem 1.54.3.
+
+- W nowych światach gałęzie rozchodzą się na różnych wysokościach,
+  a korony rozwijają się nierównomiernie. Świerki i jodły mają różne
+  układy pięter, dęby rozgałęziają się szerzej, a brzozy mają lżejsze korony.
+  Łatwiej odróżnić nawet drzewa tego samego gatunku i rozmiaru.
+- Wszystkie 32 gatunki dostały nowe wzory liści lub igieł i kory.
+  Na brzozach i osikach ciemne znaki zmieniają położenie wzdłuż pnia.
+  Na korze pozostają dziuple, sęki, porosty i żywica.
+- W starszych światach istniejące lasy zachowują swój kształt i zyskują
+  nowe tekstury. Nowo sadzone drzewa i pokazy drzew używają nowych kształtów.
+- Do gry ze znajomymi w nowym świecie z tym generatorem wszyscy gracze
+  potrzebują wersji obsługującej nowe drzewa.
+
 ## 1.54.3 - Bardziej urozmaicone podłoże, rośliny i wyposażenie
 
 Wersja robocza. Zmiany względem 1.54.2.

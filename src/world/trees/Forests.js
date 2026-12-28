@@ -585,13 +585,15 @@ export class Forests {
         // the original placement rejection. Everywhere else the known bound
         // proves that a descriptor and a real tree make the same decision.
         const shape = withShape || height + 1 + treeShapeLimits(species).maxHeight >= this.top
-            ? buildTree(species, treeSeed, size) : null;
+            ? buildTree(species, treeSeed, size, this.generator.naturalTrees === true) : null;
 
         if (shape && height + 1 + shape.top >= this.top) {
             return null;
         }
 
-        return { x, y: height + 1, z, species, seed: treeSeed, size, shape: withShape ? shape : null };
+        const tree = { x, y: height + 1, z, species, seed: treeSeed, size, shape: withShape ? shape : null };
+        if (this.generator.naturalTrees === true) tree.naturalTrees = true;
+        return tree;
 
     }
 
@@ -698,11 +700,13 @@ export class Forests {
 
         const size = 0.15 + 0.85 * random01(seed, gx, gz, 5);
 
-        const shape = withShape ? buildTree(rule.id, treeSeed, size) : null;
+        const shape = withShape ? buildTree(rule.id, treeSeed, size, this.generator.naturalTrees === true) : null;
 
         // wade - pień i korzenie stoją w wodzie (placeTree).
 
-        return { x, y: height + 1, z, species: rule.id, seed: treeSeed, size, shape, wade: rule.surface === 'water' };
+        const tree = { x, y: height + 1, z, species: rule.id, seed: treeSeed, size, shape, wade: rule.surface === 'water' };
+        if (this.generator.naturalTrees === true) tree.naturalTrees = true;
+        return tree;
 
     }
 

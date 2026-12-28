@@ -18,6 +18,7 @@ import { shapeInfo } from '../blocks/woodShapes.js';
 import { WATERFALL_PIXEL_GLSL, WATERFALL_AVERAGE_GLSL, waterfallColorUniforms } from './WaterfallPixels.js';
 import { PINE_TRANSITION_TEXTURES, MOSS_CARPET_TEXTURES, GRASS_TOP_TEXTURES } from './SurfaceTextureVariants.js';
 import { PATTERN_NAMES } from './SurfacePatterns.js';
+import { LEAF_PATTERNS } from './LeafPatterns.js';
 
 
 import {
@@ -120,12 +121,13 @@ function grassTopVariants(definition) {
 // Całe zestawy UV są współdzielone przez wszystkie bloki z tą samą
 // powierzchnią. Przy budowaniu siatki zostaje tylko wybór rysunku.
 const patterns = new Map();
+const patternNames = new Map([...PATTERN_NAMES, ...LEAF_PATTERNS]);
 function materialUVs(textures) {
     const faces = FACE_NAMES.map(face => getFaceTexture(textures, face));
-    if (!faces.some(name => PATTERN_NAMES.has(name))) return null;
+    if (!faces.some(name => patternNames.has(name))) return null;
     return faces.map(name => {
-        if (!PATTERN_NAMES.has(name)) return null;
-        if (!patterns.has(name)) patterns.set(name, PATTERN_NAMES.get(name).map(createRotatedUVs));
+        if (!patternNames.has(name)) return null;
+        if (!patterns.has(name)) patterns.set(name, patternNames.get(name).map(createRotatedUVs));
         return patterns.get(name);
     });
 }

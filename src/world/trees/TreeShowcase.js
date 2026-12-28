@@ -45,8 +45,8 @@ function states(species) {
     return result;
 }
 
-function specimenShape(species, seed, size, state) {
-    const shape = cloneShape(buildTree(species, seed, size));
+function specimenShape(species, seed, size, state, naturalTrees) {
+    const shape = cloneShape(buildTree(species, seed, size, naturalTrees));
     if (!state) return shape;
 
     const leaves = `${species}_leaves`;
@@ -83,7 +83,7 @@ function specimenShape(species, seed, size, state) {
     return shape;
 }
 
-export function createTreeShowcasePlan({ mode, species, count = 16, seed = 0 } = {}) {
+export function createTreeShowcasePlan({ mode, species, count = 16, seed = 0, naturalTrees = false } = {}) {
     if (!['forest', 'variants', 'comparison'].includes(mode)) throw new TreeShowcaseError('Nieznany rodzaj pokazu drzew.');
     if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new TreeShowcaseError('Seed musi być liczbą całkowitą od 0 do 4294967295.');
     if (mode !== 'comparison' && !Object.hasOwn(TREE_SPECIES, species)) throw new TreeShowcaseError('Nieznany gatunek drzewa.');
@@ -94,7 +94,7 @@ export function createTreeShowcasePlan({ mode, species, count = 16, seed = 0 } =
     const add = (name, size, treeSeed, dx, dz, state, label) => specimens.push({
         species: name, size, seed: treeSeed, dx, dz,
         variant: state?.id ?? 'natural', label,
-        shape: specimenShape(name, treeSeed, size, state)
+        shape: specimenShape(name, treeSeed, size, state, naturalTrees === true)
     });
 
     if (mode === 'forest') {

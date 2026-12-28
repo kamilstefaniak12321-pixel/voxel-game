@@ -68,7 +68,7 @@ export function treeFits(world, x, y, z, shape) {
 
 export function plantTree(world, x, y, z, species, seed, size = 0.5, force = false) {
 
-    const shape = buildTree(species, seed, size);
+    const shape = buildTree(species, seed, size, true);
 
     if (!force && !treeFits(world, x, y, z, shape)) {
         return null;

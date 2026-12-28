@@ -15,16 +15,25 @@ import { GRASS_TOP_TEXTURES } from '../src/rendering/SurfaceTextureVariants.js';
 import { TREE_CATALOG } from '../src/blocks/treeCatalog.js';
 import { readTextureRegion, readTexturePng } from './texture_regions.mjs';
 import { drawItemArt } from '../src/rendering/ItemPixelArt.js';
+import { drawBarkArt } from '../src/rendering/BarkArt.js';
+import { drawLeafArt } from '../src/rendering/LeafArt.js';
 import { PATTERN_NAMES } from '../src/rendering/SurfacePatterns.js';
 
 const patterns = {}, items = [];
 const record = (key, rgba) => { patterns[key] = createHash('sha256').update(rgba).digest('hex'); };
 drawSurfaceArt(record);
-drawMeadowArt(key => new Uint8ClampedArray(readTextureRegion(key).rgba), record, GRASS_TOP_TEXTURES.slice(1));
+const readTile = key => new Uint8ClampedArray(readTextureRegion(key).rgba);
+drawMeadowArt(readTile, record, GRASS_TOP_TEXTURES.slice(1));
+drawBarkArt(readTile, record);
+drawLeafArt(readTile, record);
 drawItemArt((key, rgba) => { items.push(key); record(key, rgba); });
 const planks = Object.fromEntries(Object.entries(TREE_CATALOG).map(([name, tree]) =>
     [name + '_planks', readTexturePng(tree.textures.planks).toString('base64')]));
-const artwork = { patterns, items, planks, surfaces: [...PATTERN_NAMES.values()] };
+const trees = Object.values(TREE_CATALOG).map(({ id, short, textures, variants }) => ({
+    id, short, leaves: textures.leaves, variant: variants[0]?.texture ??
+        (id === 'linden' ? 'linden_leaves_flowering' : textures.leaves)
+}));
+const artwork = { patterns, items, planks, surfaces: [...PATTERN_NAMES.values()], trees };
 
 const ownRoot = fileURLToPath(new URL('../', import.meta.url));
 const root = resolve(process.env.VOXEL_TEST_ROOT ?? ownRoot);
@@ -135,7 +144,8 @@ try {
         if (!status.ready) await pause(100);
     } while (!status.ready && Date.now() < deadline);
     assert.ok(status.ready, 'Actual game fixture finished loading');
-    for (const name of ['day', 'night', 'icons', 'items', 'surfaces', 'garden']) {
+    for (const name of ['day', 'night', 'icons', 'items', 'surfaces', 'garden', 'trees',
+        'grove', 'stand', 'needles', 'orchard', 'canopy']) {
         console.log('Rendering ' + name + '...');
         const data = await evaluate('window.treeQA.capture(' + JSON.stringify(name) + ')');
         await writeFile(resolve(output, name + '.png'), Buffer.from(data, 'base64'));

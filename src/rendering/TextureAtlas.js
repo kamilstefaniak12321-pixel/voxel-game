@@ -8,6 +8,9 @@ import { EXTRA_TILES } from './SurfacePatterns.js';
 import { drawSurfaceArt, drawMeadowArt } from './SurfaceArt.js';
 import { GRASS_TOP_TEXTURES } from './SurfaceTextureVariants.js';
 import { drawItemArt } from './ItemPixelArt.js';
+import { drawBarkArt } from './BarkArt.js';
+import { drawLeafArt } from './LeafArt.js';
+import { LEAF_TILES } from './LeafPatterns.js';
 
 import { getPackInfo, loadPackTiles, gameResolution, safeResolution, startSucceeded } from './TexturePacks.js';
 
@@ -38,7 +41,7 @@ export const ATLAS_UV_INSET = 1 / 16;
 // Source pixels live in the themed PNGs described by assets/textures/atlas.json.
 export const ATLAS_TILES = Object.fromEntries(Object.entries(WORLD_ATLAS_TILES)
     .map(([name, { region, ...tile }]) => [name, tile]));
-Object.assign(ATLAS_TILES, EXTRA_TILES);
+Object.assign(ATLAS_TILES, EXTRA_TILES, LEAF_TILES);
 export const ATLAS_ROWS = Math.max(...Object.values(ATLAS_TILES).map(tile => tile.y + (tile.h ?? 1)));
 // Szerokość atlasu w kratkach: zwykłe kafelki zajmują 16 kolumn, arkusze
 // kory (1.7.x - BarkSheets.js) leżą na prawo od nich. Atlas rośnie wszerz,
@@ -141,14 +144,18 @@ async function buildBaseAtlas() {
     await drawWorldTextureAtlas(context);
     // Wspólne dla świata, ikon i dłoni. Wczytanie paczki gracza następuje
     // później, więc zawsze ma pierwszeństwo przed domyślnymi rysunkami.
-    const paint = (key, rgba) => {
-        const { x, y } = ATLAS_TILES[key];
-        context.putImageData(new ImageData(rgba, ATLAS_TILE_SIZE), x * ATLAS_TILE_SIZE, y * ATLAS_TILE_SIZE);
+    const T = ATLAS_TILE_SIZE;
+    const read = key => {
+        const { x, y, w = 1, h = 1 } = ATLAS_TILES[key];
+        return context.getImageData(x * T, y * T, w * T, h * T).data;
     };
-    drawMeadowArt(key => {
-        const { x, y } = ATLAS_TILES[key];
-        return context.getImageData(x * ATLAS_TILE_SIZE, y * ATLAS_TILE_SIZE, ATLAS_TILE_SIZE, ATLAS_TILE_SIZE).data;
-    }, paint, GRASS_TOP_TEXTURES.slice(1));
+    const paint = (key, rgba) => {
+        const { x, y, w = 1 } = ATLAS_TILES[key];
+        context.putImageData(new ImageData(rgba, w * T), x * T, y * T);
+    };
+    drawMeadowArt(read, paint, GRASS_TOP_TEXTURES.slice(1));
+    drawBarkArt(read, paint);
+    drawLeafArt(read, paint);
     drawSurfaceArt(paint);
     drawItemArt(paint);
 

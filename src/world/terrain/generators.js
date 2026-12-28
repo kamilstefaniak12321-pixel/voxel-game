@@ -43,7 +43,7 @@ export const TERRAIN_TYPES = {
     'realistic-346': {
         name: 'Realistyczny',
         worker: true,
-        create: (seed) => new RealisticGenerator(seed, { shape: 'tall' })
+        create: (seed, naturalTrees) => new RealisticGenerator(seed, { shape: 'tall', naturalTrees })
     },
 
     // Dawny teren realistyczny (morze 48, góry do 128) - światy sprzed
@@ -53,7 +53,7 @@ export const TERRAIN_TYPES = {
         name: 'Realistyczny (dawny)',
         developer: true,
         worker: true,
-        create: (seed) => new RealisticGenerator(seed)
+        create: (seed, naturalTrees) => new RealisticGenerator(seed, { naturalTrees })
     },
 
     classic: {
@@ -82,9 +82,9 @@ export const TERRAIN_TYPES = {
 
 // Światy bez zapisanego typu (sprzed wprowadzenia typów) są klasyczne.
 
-export function createGenerator(type, seed) {
+export function createGenerator(type, seed, naturalTrees = false) {
 
-    return (TERRAIN_TYPES[type] ?? TERRAIN_TYPES.classic).create(seed);
+    return (TERRAIN_TYPES[type] ?? TERRAIN_TYPES.classic).create(seed, naturalTrees);
 
 }
 

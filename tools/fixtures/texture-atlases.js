@@ -134,11 +134,41 @@ export async function run(expected) {
         }
         return canvas.toDataURL('image/png').split(',')[1];
     }
+    function treePreview() {
+        const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+        canvas.width = 4 * 324 + 12;
+        canvas.height = Math.ceil(expected.trees.length / 4) * 148 + 12;
+        ctx.fillStyle = '#181e1c';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.imageSmoothingEnabled = false;
+        for (const [i, tree] of expected.trees.entries()) {
+            const x = 12 + i % 4 * 324, y = 12 + Math.floor(i / 4) * 148;
+            ctx.fillStyle = '#303834';
+            ctx.fillRect(x, y, 312, 136);
+            ctx.fillStyle = '#f6edcd';
+            ctx.font = '600 16px system-ui';
+            ctx.fillText(tree.short, x + 10, y + 23);
+            const bark = atlas.ATLAS_TILES[tree.id + '_log_bark'];
+            ctx.drawImage(ready.image, bark.x * 16, bark.y * 16, 32, 32, x + 8, y + 32, 96, 96);
+            const sample = tree.leaves.replace(/(\.png)?$/, '_pattern_2$1');
+            const variant = tree.leaves === tree.variant && atlas.ATLAS_TILES[sample] ? sample : tree.variant;
+            for (const [j, key] of [tree.leaves, variant].entries()) {
+                const tile = atlas.ATLAS_TILES[key];
+                ctx.fillStyle = '#c9d6cb';
+                ctx.fillRect(x + 108 + j * 100, y + 32, 96, 96);
+                ctx.drawImage(ready.image, tile.x * 16, tile.y * 16, 16, 16, x + 108 + j * 100, y + 32, 96, 96);
+            }
+        }
+        return canvas.toDataURL('image/png').split(',')[1];
+    }
     async function capture(name) {
+        if(name==='trees')return treePreview();
         if(name==='icons')return iconCanvas.toDataURL('image/png').split(',')[1];
         if(name==='items'||name==='surfaces')return preview(name==='surfaces');
         game.time.days=name==='night'?.8:.43;
-        const {eye,target}=name==='garden'
+        const {eye,target}=['grove','stand','needles','orchard','canopy'].includes(name)
+            ? (await import('./texture-atlas-forest.js')).prepareForest(game,name)
+            : name==='garden'
             ? (await import('./texture-atlas-garden.js')).prepareGarden(game)
             : {eye:[x0+16,ground+7,z0+32],target:[x0+16,ground+2,z0+4]};
         game.player.pos.set(eye[0],eye[1]-1.6,eye[2]);game.update(0);game.world.updateMeshes();

@@ -541,7 +541,7 @@ export class Game extends GameInteraction {
             worldInfo.seed,
             savedChunks,
             worldInfo.terrain,
-            { bushyGrass: settings.get('bushyGrass') }
+            { bushyGrass: settings.get('bushyGrass'), naturalTrees: worldInfo.naturalTrees === true }
         );
 
         // Pogoda (src/weather/): fronty, chmury i wiatr z czasu gry

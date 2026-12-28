@@ -7,9 +7,10 @@ const JOB_TIMEOUT_MS = 15000;
 const defaultWorker = () => new Worker(new URL('./ChunkGenerationWorker.js', import.meta.url), { type: 'module' });
 
 export class ChunkGeneration {
-    constructor(terrain, seed, { workerFactory } = {}) {
+    constructor(terrain, seed, { workerFactory, naturalTrees = false } = {}) {
         this.terrain = terrain;
         this.seed = seed;
+        this.naturalTrees = naturalTrees === true;
         this.workerFactory = workerFactory ?? (typeof Worker === 'function' ? defaultWorker : null);
         this.enabled = generatesInWorker(terrain) && !!this.workerFactory;
         this.worker = null;
@@ -36,7 +37,7 @@ export class ChunkGeneration {
                     if (this.workerReady) return;
                     this.workerReady = true;
                     try {
-                        worker.postMessage({ type: 'init', terrain: this.terrain, seed: this.seed });
+                        worker.postMessage({ type: 'init', terrain: this.terrain, seed: this.seed, naturalTrees: this.naturalTrees });
                     } catch (error) { this.fail(error?.message ?? error); }
                     return;
                 }

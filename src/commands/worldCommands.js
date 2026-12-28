@@ -903,7 +903,7 @@ function runTreeShowcase(args, { world, player, chat }) {
     let job;
     try {
         job = startTreeShowcase(world, {
-            mode, species, count, seed,
+            mode, species, count, seed, naturalTrees: true,
             origin: { x: Math.floor(player.pos.x) + axes.forwardX * 12, z: Math.floor(player.pos.z) + axes.forwardZ * 12 },
             axes
         });

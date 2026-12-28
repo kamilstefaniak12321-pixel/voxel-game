@@ -28,7 +28,7 @@ const { Chunk } = await import('../src/world/Chunk.js');
 const { getAtlasUV } = await import('../src/rendering/TextureAtlas.js');
 const { PINE_UPPER_ID, PINE_TRANSITION_TEXTURES, MOSS_CARPET_TEXTURES,
     pineBarkTransitionStage, mossCarpetVariant } = await import('../src/rendering/SurfaceTextureVariants.js');
-const { buildChunkGeometry, createChunkGeometryJob } = await import('../src/rendering/ChunkMesher.js');
+const { buildChunkGeometry, createChunkGeometryJob, setLeafParts } = await import('../src/rendering/ChunkMesher.js');
 let checks = 0;
 const equal = (a, b, label) => { assert.deepEqual(a, b, label); checks++; };
 const check = (condition, label) => { assert.ok(condition, label); checks++; };
@@ -83,6 +83,36 @@ for (const [cx, cz] of [[-8, -5], [2, 4]]) {
         hasTile(faceUV(geometry, center, normal), PATTERN_NAMES.get('stone')[index], 'stone ' + center);
     }
     sameGeometry(geometry, buildChunkGeometry(chunk, world), 'Powtarzalne powierzchnie');
+}
+
+// Wszystkie części boku jednego bloku muszą pobrać fragmenty tego
+// samego rysunku co pełny blok, także po przełączeniu szczegółowości.
+const { LEAF_PATTERNS } = await import('../src/rendering/LeafPatterns.js');
+for (const parts of [true, false]) {
+    setLeafParts(parts);
+    for (const leafDetail of [0, 1, 2]) {
+        const { chunk, world } = fixture(-4, 6);
+        chunk.setId(5, 14, 3, ids('oak_leaves'));
+        const g = buildChunkGeometry(chunk, world, { leafDetail });
+        const { position, normal, uv } = g.attributes;
+        check(position.count > 0, 'Liście widoczne');
+        for (let i = 0; i < position.count; i++) {
+            const face = BLOCK_FACES.findIndex(f => f.normal.every((v, j) => normal.getComponent(i, j) === v));
+            const pattern = surfacePattern(-59, 14, 99, face);
+            const tile = getAtlasUV(LEAF_PATTERNS.get('oak_leaves')[pattern]);
+            check(uv.getX(i) >= tile.uMin && uv.getX(i) <= tile.uMax
+                && uv.getY(i) >= tile.vMin && uv.getY(i) <= tile.vMax, 'Wspólny rysunek liści');
+        }
+    }
+}
+{
+    const { chunk, world } = fixture();
+    chunk.setId(7, 8, 5, ids('oak_log'));
+    chunk.setId(8, 8, 5, ids('oak_log'));
+    chunk.setId(7, 9, 5, ids('oak_leaves'));
+    const g = buildChunkGeometry(chunk, world);
+    inSheet(faceUV(g, [7.5, 8, 5.5], [0, -1, 0]), 'oak_log_bark', 'Spód gałęzi pod koroną ma korę');
+    hasTile(faceUV(g, [8.5, 8, 5.5], [0, -1, 0]), 'oak_log_top', 'Zwykły pień zachowuje przekrój');
 }
 
 // Exact 3-block authored progression; gaps, stripping and unrelated trees stop

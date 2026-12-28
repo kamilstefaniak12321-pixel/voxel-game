@@ -57,7 +57,7 @@ export class MenuWorld {
             this.scene = new THREE.Scene();
             this.scene.fog = new THREE.Fog(0x87ceeb, 20, 80);
             this.world = new World(this.scene, spec.seed, new Map(), spec.terrain ?? 'realistic',
-                { bushyGrass: settings.get('bushyGrass') });
+                { bushyGrass: settings.get('bushyGrass'), naturalTrees: true });
             this.sky = new Sky(this.scene);
             this.farTerrain = new FarTerrain(this.world);
             this.sky.attachLights(this.farTerrain.scene);

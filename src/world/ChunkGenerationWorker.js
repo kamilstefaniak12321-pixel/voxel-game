@@ -4,7 +4,7 @@ let generation;
 self.onmessage = ({ data: message }) => {
     try {
         if (message.type === 'init') {
-            generation = new ChunkGenerationData(message.terrain, message.seed);
+            generation = new ChunkGenerationData(message.terrain, message.seed, undefined, message.naturalTrees);
         } else if (message.type === 'chunk' && generation) {
             const data = generation.generate(message.cx, message.cz, message.saved, message.withFarLayers);
             self.postMessage({ type: 'chunk', id: message.id, data }, generationTransfers(data));

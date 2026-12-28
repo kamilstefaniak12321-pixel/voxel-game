@@ -1,6 +1,6 @@
 import { TREE_SPECIES } from '../blocks/trees.js';
 import { surfaceMaterialId } from '../rendering/SurfaceMaterials.js';
-import { seededRandom, treeShapeLimits, treeVisualDimensions, TREE_REACH } from './trees/TreeShapes.js';
+import { crownGrowth, seededRandom, treeShapeLimits, treeVisualDimensions, TREE_REACH } from './trees/TreeShapes.js';
 import { kindIndex, KINDS } from './farSamples.js';
 import { bakeFarCanopy } from './FarCanopy.js';
 import { clipFarVegetation, clipVegetationToTile, VEGETATION_STRIDE } from './FarVegetationCoverage.js';
@@ -20,6 +20,33 @@ const hash = (x, z, salt = 0) => {
 };
 
 export function treeSilhouette(tree, spacing) {
+    const boxes = silhouetteLayers(tree, spacing);
+    if (!tree.naturalTrees) return boxes;
+    // Najdłuższe konary rosną w tę samą stronę co w pełnym drzewie.
+    // Przesuwamy tylko szerokie piętra liści, bez dodatkowych brył
+    // i bez wyjścia poza obszar sprawdzany na granicach kafelków.
+    const { tiltX, tiltZ } = crownGrowth(tree.seed);
+    const leaf = surfaceMaterialId(tree.species + '_leaves');
+    for (let i = 0; i < boxes.length; i += VEGETATION_STRIDE) {
+        if (boxes[i + 6] !== leaf) continue;
+        const reach = boxes[i + 10];
+        for (let axis = 0; axis <= 2; axis += 2) {
+            const origin = axis === 0 ? tree.x : tree.z;
+            const a = i + axis, b = a + 3;
+            const width = boxes[b] - boxes[a];
+            if (width < 4 || boxes[a] > origin || boxes[b] <= origin) continue;
+            const offset = Math.round((axis === 0 ? tiltX : tiltZ) * (width - 1) * .36);
+            if (offset && boxes[a] + offset >= origin - reach && boxes[b] + offset <= origin + reach + 1
+                && boxes[a] + offset <= origin && boxes[b] + offset > origin) {
+                boxes[a] += offset;
+                boxes[b] += offset;
+            }
+        }
+    }
+    return boxes;
+}
+
+function silhouetteLayers(tree, spacing) {
     const random = seededRandom(tree.seed), size = tree.size;
     const definition = TREE_SPECIES[tree.species];
     const species = definition?.similar ?? tree.species;
@@ -29,10 +56,11 @@ export function treeSilhouette(tree, spacing) {
     let height, radius, tall, crownBase, crownX = 0, crownZ = 0;
     if (species === 'spruce') {
         height = Math.round(lerp(10, 17, size) + random() * 2);
-        radius = 1.4 + height * .13; crownBase = 2 + Math.floor(random() * 2); tall = height + 3 - crownBase;
+        radius = 1.4 + height * .13; crownBase = 2 + Math.floor(random() * 2);
+        tall = height + (tree.naturalTrees ? 2 : 3) - crownBase;
     } else if (species === 'pine') {
         height = Math.round(lerp(13, 19, size) + random() * 2);
-        radius = lerp(4.2, 5.8, size); tall = 5; crownBase = height - 3;
+        radius = lerp(4.2, 5.8, size); tall = tree.naturalTrees ? 6 : 5; crownBase = height - 3;
     } else if (species === 'birch') {
         height = Math.round(lerp(8, 12, size) + random() * 2);
         const lean = random() < .5 ? Math.round(height * lerp(.45, .7, random())) : height + 1;

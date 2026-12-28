@@ -573,7 +573,10 @@ function addLeafParts(id, renderData, lx, y, lz, faceCount, baseX, baseZ, faceGr
 
             const p = faceCount * 12, t = faceCount * 8, c = faceCount * 16;
 
-            const uv = renderData.uv[faceIndex][0];
+            // Wszystkie części po tej samej stronie korzystają z jednego
+            // rysunku, tak samo jak pełny blok i uproszczone modele w oddali.
+            const patterns = renderData.patterns?.[faceIndex];
+            const uv = patterns ? patterns[surfacePattern(wx, y, wz, faceIndex)][0] : renderData.uv[faceIndex][0];
             const uMin = Math.min(uv[0], uv[2], uv[4], uv[6]), uMax = Math.max(uv[0], uv[2], uv[4], uv[6]);
             const vMin = Math.min(uv[1], uv[3], uv[5], uv[7]), vMax = Math.max(uv[1], uv[3], uv[5], uv[7]);
 
@@ -1915,6 +1918,10 @@ function addCubeFaces(id, renderData, lx, y, lz, faceCount, baseX, baseZ, textur
     const tinted = renderData.tint && meshTint !== null;
 
     const cubeSwayBase = renderData.sway === null ? -1 : swayBase(renderData, lx, y, lz);
+    // Spód bocznego konaru pod własną koroną ma korę. Nie pokazuj
+    // przekroju ściętego drewna na każdym stopniu żywej gałęzi.
+    const limb = bark && renderData.swayLog && cubeSwayBase >= 0 && y >= cubeSwayBase + 2
+        && (padOpaque[block - 1] || padOpaque[block + 1] || padOpaque[block - P] || padOpaque[block + P]);
 
     // Górny blok wody (nad nim nie ma wody ani pełnego bloku) jest
     // trochę niższy - jego górne rogi są na wysokości WATER_SURFACE.
@@ -1976,7 +1983,7 @@ function addCubeFaces(id, renderData, lx, y, lz, faceCount, baseX, baseZ, textur
             ? (water && fall > 0 && face.normal[1] === 0
                 ? fallingWaterUv(surfaceUV[faceIndex][rotation], fall)
                 : waterUv(surfaceUV[faceIndex][rotation], lx, lz, water))
-            : bark !== null && renderData.barkFaces[faceIndex]
+            : bark !== null && (renderData.barkFaces[faceIndex] || (limb && face.normal[1] < 0))
                 ? bark.uv[barkTile(bark.lookup, baseX + lx, y, baseZ + lz, faceIndex)][rotation]
                 : patterns
                     ? patterns[surfacePattern(baseX + lx, y, baseZ + lz, faceIndex)][rotation]

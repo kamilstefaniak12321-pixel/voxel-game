@@ -73,7 +73,10 @@ export class NetClient extends NetSession {
                 else client.queue.push(message);
             };
             connection.onClose = () => { clearTimeout(timer); reject(new Error('Gospodarz zakończył połączenie.')); };
-            connection.send({ t: MSG.HELLO, protocol: PROTOCOL_VERSION, name: client.name, id, skin, registry: registryFingerprint() });
+            connection.send({
+                t: MSG.HELLO, protocol: PROTOCOL_VERSION, name: client.name, id, skin,
+                registry: registryFingerprint(), supportsNaturalTrees: true
+            });
         }).catch((error) => { connection.close(); throw error; });
         client.welcome = welcome;
         client.hostId = welcome.host?.id ?? 'host';
@@ -93,6 +96,7 @@ export class NetClient extends NetSession {
             name: String(world.name ?? 'Świat znajomego').replace(/[<>&"]/g, '').slice(0, 64) || 'Świat znajomego',
             seed: world.seed,
             terrain: world.terrain,
+            naturalTrees: world.naturalTrees === true,
             gameMode: world.gameMode,
             time: world.time,
             experiments: world.experiments,

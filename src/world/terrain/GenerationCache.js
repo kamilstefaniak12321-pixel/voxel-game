@@ -19,18 +19,19 @@ export function generationCacheStats(generator) {
 // These are retention thresholds, not hard byte limits: the current job may
 // add one region/tile before the next job replaces the generator.
 export class TerrainGenerationCache {
-    constructor(terrain, seed, limits = GENERATION_CACHE_LIMITS) {
+    constructor(terrain, seed, limits = GENERATION_CACHE_LIMITS, naturalTrees = false) {
         this.terrain = terrain;
         this.seed = seed;
+        this.naturalTrees = naturalTrees === true;
         this.limits = limits;
         this.resets = 0;
-        this.generator = createGenerator(terrain, seed);
+        this.generator = createGenerator(terrain, seed, this.naturalTrees);
     }
 
     prepare() {
         const previous = generationCacheStats(this.generator);
         if (Object.keys(this.limits).some(key => previous[key] >= this.limits[key])) {
-            this.generator = createGenerator(this.terrain, this.seed);
+            this.generator = createGenerator(this.terrain, this.seed, this.naturalTrees);
             this.resets++;
         }
         return this.generator;

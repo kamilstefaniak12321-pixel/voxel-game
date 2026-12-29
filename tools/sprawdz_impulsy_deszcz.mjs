@@ -73,6 +73,25 @@ function settle(f){for(let i=0;i<150;i++){
     f.dispose();
 }
 
+// Even after a flock takes off, reserve space for rain, a frog and the player.
+{
+    const f=fixture();
+    for (let i=0;i<16;i++) f.impacts.add(.5,12,.5,'bird',.4);
+    eq(f.impacts.stats().bird,5,'bounded waterbird wakes');
+    ok(f.impacts.add(.5,12,.5,'frog',.5),'frog still makes a ring');
+    ok(f.impacts.add(.5,12,.5,'rain',.5),'rain still makes a ring');
+    ok(f.impacts.add(.5,12,.5,'player',.5),'player still makes a ring');
+    settle(f);
+    for(let i=0;i<170;i++) f.impacts.update(.01,null,48);
+    eq(f.impacts.stats().bird,0,'short bird rings expire');
+    f.impacts.setAmount(.35);
+    ok(!f.impacts.add(.5,12,.5,'bird',.4),'existing player and frog rings keep priority');
+    for(let i=0;i<30;i++) f.impacts.update(.01,null,48);
+    for (let i=0;i<8;i++) f.impacts.add(.5,12,.5,'bird',.4);
+    eq(f.impacts.stats().bird,1,'low mode limits wakes');
+    f.dispose();
+}
+
 // Drops cannot create rings on ground, under a roof, in a falling stream,
 // above a missing chunk, or in the covered middle of a water column.
 {

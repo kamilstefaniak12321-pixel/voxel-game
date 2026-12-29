@@ -1,0 +1,178 @@
+import { AIR_ID, WATER_SOURCE_ID, isOpaqueId } from '../../blocks/BlockRegistry.js';
+
+const TAU = Math.PI*2;
+const clamp = (x,lo,hi) => Math.min(hi,Math.max(lo,x));
+const turn = (a,b) => Math.atan2(Math.sin(b-a),Math.cos(b-a));
+const ease = t => t*t*(3-2*t);
+
+// Płyniemy po jednej, ciągłej tafli. Omijamy liście grzybieni, wysokie
+// szuwary i krawędzie wodospadów. Brak danych też zatrzymuje ptaka.
+export function openWater(world,x,y,z,tall) {
+    return world.getBlockId(x,y,z) === WATER_SOURCE_ID &&
+        world.getBlockId(x,y+1,z) === AIR_ID && (!tall || world.getBlockId(x,y+2,z) === AIR_ID);
+}
+
+export function floats(world,x,z,home,swan) {
+    const r = swan ? .54 : .31;
+    const x1 = Math.floor(x+r), z1 = Math.floor(z+r);
+    for(let i=Math.floor(x-r);i<=x1;i++) for(let j=Math.floor(z-r);j<=z1;j++) {
+        if (!openWater(world,i,home.top,j,swan)) return false;
+    }
+    return true;
+}
+
+export function ledge(world,x,z,home) {
+    const {top,dx,dz} = home;
+    return isOpaqueId(world.getBlockId(x,top,z)) &&
+        world.getBlockId(x,top+1,z) === AIR_ID && world.getBlockId(x,top+2,z) === AIR_ID &&
+        openWater(world,x+dx,top,z+dz,true);
+}
+
+function feedPose(a,dt,splash) {
+    const heron = a.kind==='heron', swan = a.kind==='swan';
+    const t = a.meal / a.duration;
+    // Czapla najpierw zamiera, potem błyskawicznie prostuje szyję.
+    // Łabędź sięga pod wodę dłużej, kaczka zanurza przód tułowia.
+    const start = heron ? .34 : 0, dip = heron ? .13 : swan ? .34 : .26;
+    const hold = heron ? .54 : .67;
+    const f = ease(clamp(Math.min((t-start)/dip,(1-t)/(1-hold)),0,1));
+    if (f >= .92 && a.feed < .92) {
+        const reach = heron ? .86 : swan ? 1.04 : .4;
+        splash?.(a.x+Math.sin(a.yaw)*reach,a.surface,a.z+Math.cos(a.yaw)*reach,.48);
+    }
+    a.feed = f;
+    a.meal += dt;
+    if (a.meal >= a.duration) {
+        a.state = heron ? 'wade' : 'swim';
+        a.feed = 0;
+        a.nextFeed = (heron ? 4.8 : 6) + 5.2 * (0.5+.5*Math.sin(a.age*2.35+a.seed*TAU));
+    }
+}
+
+function startMeal(a) {
+    a.meal = 0;
+    a.state = 'feed';
+    a.duration = (a.kind==='swan' ? 3.4 : a.kind==='heron' ? 1.25 : 1.78) * (.91+.18*a.seed);
+}
+
+function heronStep(a,dt,world) {
+    const h = a.home;
+    // Tylko po ciągłym pasie wilgotnej ziemi, z wodą na wyciągnięcie dzioba.
+    const busy = a.state==='feed';
+    const side = Math.sin(a.age*.45+a.seed*TAU);
+    const target = busy ? a.offset : 2.4 * side;
+    const remaining = target-a.offset;
+    const offset = a.offset + clamp(remaining,-dt*.41,dt*.41);
+    const x = h.x - h.dx*.69 + h.dz*offset;
+    const z = h.z - h.dz*.69 - h.dx*offset;
+    const canMove = !busy && Math.abs(remaining)>.07 &&
+        ledge(world,Math.floor(x),Math.floor(z),h);
+    a.walk += ((canMove ? 1 : 0)-a.walk)*dt*8;
+    if (canMove) {
+        a.phase += Math.abs(offset-a.offset)*TAU/.52;
+        a.x=x; a.z=z;
+        a.offset=offset;
+    }
+    const heading = Math.atan2(h.dx,h.dz)+(canMove ? Math.sign(remaining)*.84 : 0);
+    a.yaw += clamp(turn(a.yaw,heading),-dt*2,dt*2);
+    a.look = Math.sin(a.age*1.27+a.seed*TAU)*.24*(1-a.feed);
+    if (!busy && a.nextFeed<=0) startMeal(a);
+}
+
+// Wybór kursu jest rzadszy niż animacja. Badamy najpierw zamierzony
+// kierunek, potem odchylamy go w obie strony przed trzcinami i lądem.
+function pickCourse(a,world,birds) {
+    const h = a.home, swan = a.kind==='swan';
+    const t = a.age * (swan ? .22 : .32) + h.seed*TAU;
+    const towardBank = a.nextFeed < 3.8;
+    const along = (towardBank ? 1.3 : 3.4)*Math.sin(t) + a.rank*1.34;
+    const out = towardBank ? (swan ? 1.38 : .68) : 2.8 + Math.sin(t*1.41)*1.75;
+    let dx = h.x + h.dx*out + h.dz*along - a.x;
+    let dz = h.z + h.dz*out - h.dx*along - a.z;
+    const mag = Math.max(.45, Math.hypot(dx,dz));
+    a.pace = Math.min(1,mag*.83);
+    dx/=mag; dz/=mag;
+    // Towarzysze wpływają na kurs, ale zachowują odstęp przy skręcie.
+    for(const b of birds) {
+        if (b===a || b.flight>0 || b.kind==='heron') continue;
+        const x=a.x-b.x, z=a.z-b.z, d2=x*x+z*z;
+        if (d2>25) continue;
+        if (a.home===b.home && !towardBank) {
+            dx+=.35*Math.sin(b.yaw);
+            dz+=.35*Math.cos(b.yaw);
+        }
+        const clear = swan || b.kind==='swan' ? 2.04 : 1.27;
+        if(d2>=clear*clear) continue;
+        const push = 1.55*(clear-Math.sqrt(d2))/Math.max(.15,Math.sqrt(d2));
+        dx+=x*push; dz+=z*push;
+    }
+    const flow = world.getWaterFlow(Math.floor(a.x),h.top,Math.floor(a.z));
+    // Nawet przy ujściu rwącej rzeki ptak kompensuje znoszenie
+    // mocniejszą pracą nóg. Zostaje mu zapas na powrót pod prąd.
+    const drift = flow ? Math.min(.32,.46*a.cruise/Math.max(.01,Math.hypot(flow[0],flow[1]))) : 0;
+    a.currentX = (flow?.[0] ?? 0)*drift;
+    a.currentZ = (flow?.[1] ?? 0)*drift;
+    const desired = Math.atan2(dx-a.currentX,dz-a.currentZ);
+    const prefer = a.seed>.5 ? 1 : -1;
+    for (let i=0;i<11;i++) {
+        const angle = desired + (i%2 ? 1 : -1)*prefer*Math.ceil(i/2)*.61;
+        const x=Math.sin(angle), z=Math.cos(angle);
+        const probe = swan ? 1.03 : .69;
+        if (!floats(world,a.x+probe*x,a.z+probe*z,h,swan)) continue;
+        a.course=angle;
+        return;
+    }
+    a.pace=0;
+}
+
+function swim(a,dt,world,birds,splash) {
+    const swan = a.kind==='swan', h = a.home;
+    const eating = a.state==='feed';
+    a.choiceIn-=dt;
+    if (!eating && a.choiceIn<=0) {
+        pickCourse(a,world,birds);
+        a.choiceIn=.28+.13*a.seed;
+    }
+    const limit=dt*(swan ? 1.12 : 1.95);
+    const delta=turn(a.yaw,a.course);
+    const steer=eating ? 0 : clamp(delta,-limit,limit);
+    a.yaw+=steer;
+    const paddle = eating ? 0 : a.pace*Math.max(.1,Math.cos(delta))*(.91+.09*Math.sin(a.phase*2));
+    a.speed += (paddle*a.cruise-a.speed)*dt*(swan ? 2 : 3.5);
+    const fx=Math.sin(a.yaw), fz=Math.cos(a.yaw);
+    const x=a.x+dt*(fx*a.speed+a.currentX*(1-a.feed));
+    const z=a.z+dt*(fz*a.speed+a.currentZ*(1-a.feed));
+    if (floats(world,x,z,h,swan)) {
+        a.x=x; a.z=z;
+    } else {
+        a.speed*=.65;
+        a.choiceIn=0;
+    }
+    a.walk += (Math.min(1,a.speed/a.cruise+.16)-a.walk)*dt*5;
+    a.phase += dt*TAU*(.34+a.walk*(swan ? .68 : 1.28));
+    a.roll += ((.023*Math.sin(a.phase)-steer/limit*.07)-a.roll)*dt*5;
+    a.pitch = .014*Math.cos(a.phase*2);
+    a.y = a.surface+.018*Math.sin(a.age*2.93+TAU*a.seed)+.008*a.walk*Math.sin(2*a.phase);
+    a.look=(.26*Math.sin(a.age*1.8+a.seed*TAU)+.25*steer/limit)*(1-a.feed);
+    a.wakeIn -= dt;
+    if (a.wakeIn<=0 && a.speed>.35) {
+        const tail=swan ? .52 : .29;
+        splash?.(a.x-fx*tail,a.surface,a.z-fz*tail,swan ? .3 : .16);
+        a.wakeIn=1.5+a.seed*.65;
+    }
+    if (!eating && a.nextFeed<=0) {
+        // Żerowanie tylko przy brzegu. Zanim zanurzy dziób, ptak
+        // sprawdza jeszcze, czy przed nim nie ma pomostu lub kamienia.
+        const neck=swan ? 1.04 : .42;
+        const near=(a.x-h.x)*h.dx+(a.z-h.z)*h.dz;
+        const bx=Math.floor(a.x+fx*neck), bz=Math.floor(a.z+fz*neck);
+        if(near<2.8 && Math.hypot(a.x-h.x,a.z-h.z)<4.4 && openWater(world,bx,h.top,bz,swan)) startMeal(a);
+    }
+}
+
+export function forageStep(a,dt,world,birds,splash) {
+    a.nextFeed-=dt;
+    if (a.kind==='heron') heronStep(a,dt,world);
+    else swim(a,dt,world,birds,splash);
+    if (a.state==='feed') feedPose(a,dt,splash);
+}

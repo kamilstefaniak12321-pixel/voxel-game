@@ -14,6 +14,8 @@ import { DoorRenderer } from '../rendering/DoorRenderer.js';
 import { Hedgehogs } from './Hedgehogs.js';
 import { MarinePopulation } from '../world/animals/MarinePopulation.js';
 import { FreshwaterPopulation } from '../world/animals/FreshwaterPopulation.js';
+import { Waterbirds } from '../world/animals/Waterbirds.js';
+import { WaterbirdRenderer } from '../rendering/WaterbirdRenderer.js';
 import { MarineRenderer } from '../rendering/MarineRenderer.js';
 import { doorSound } from '../audio/doorSounds.js';
 import { Chests } from './Chests.js';
@@ -398,6 +400,7 @@ export class Game extends GameInteraction {
             collect(world, this.woodpiles?.renderer?.shaderPrototypes?.());
             collect(world, this.felling?.renderer?.shaderPrototypes?.());
             collect(world, this.meteorites?.shaderPrototypes?.());
+            collect(world, this.birdRenderer?.shaderPrototypes?.());
             collect(far, this.farTerrain?.shaderPrototypes?.());
 
             // Przedmiot w dłoni modelu gracza (widok zza pleców) i w ręce
@@ -938,6 +941,9 @@ export class Game extends GameInteraction {
         this.freshwater = new FreshwaterPopulation(this.world);
         this.freshwater.frogs.onSplash = (x,y,z) => this.waterImpacts.add(x, y, z, 'frog', 0.4);
         this.marineRenderer = new MarineRenderer(this.scene);
+        this.waterbirds = new Waterbirds(this.world);
+        this.waterbirds.onSplash = (x,y,z,power) => this.waterImpacts.add(x, y, z, 'bird', power);
+        this.birdRenderer = new WaterbirdRenderer(this);
         this.diver = {};
 
         // Autozapis.
@@ -1263,6 +1269,8 @@ export class Game extends GameInteraction {
         this.marine.update(dt, diver, low);
         this.freshwater.update(dt, diver, low);
         this.marineRenderer.update(this.marine, this.camera, this.sky, low, this.freshwater);
+        this.waterbirds.update(dt, diver, low);
+        this.birdRenderer.update(this.waterbirds, this.camera, low);
 
         this.updateFovBoost(dt);
 
@@ -3276,6 +3284,7 @@ export class Game extends GameInteraction {
         this.doors.dispose();
         this.hedgehogs.dispose();
         this.marineRenderer.dispose();
+        this.birdRenderer.dispose();
 
         this.farTerrain.dispose();
 

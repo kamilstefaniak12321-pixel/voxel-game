@@ -22,7 +22,7 @@ export class WaterImpactRipples {
         this.lastPlayerClock = -1;
         this.playerTimer = 0;
         this.previous = null;
-        this.emitted = { player: 0, rain: 0, frog: 0 };
+        this.emitted = { player: 0, rain: 0, frog: 0, bird: 0 };
         this.disposed = false;
     }
 
@@ -43,7 +43,14 @@ export class WaterImpactRipples {
 
     add(x, y, z, kind = 'player', strength = .5) {
         if (this.disposed || !this.limit || ![x, y, z, strength].every(Number.isFinite)) return false;
-        if (kind !== 'player' && kind !== 'rain' && kind !== 'frog') return false;
+        if (kind !== 'player' && kind !== 'rain' && kind !== 'frog' && kind !== 'bird') return false;
+        if (kind === 'bird') {
+            // Niech ślad stada nie zajmie całej puli przy deszczu.
+            if (this.records.length >= this.limit-2) return false;
+            let birds=0;
+            for (const r of this.records) if (r.kind==='bird') birds++;
+            if (birds >= (this.limit<=4 ? 1 : 5)) return false;
+        }
         const bx = Math.floor(x), by = Math.floor(y), bz = Math.floor(z);
         if (!this.world.getChunk(Math.floor(bx / CHUNK_SIZE), Math.floor(bz / CHUNK_SIZE))) return false;
         const level = getWaterLevel(this.world.getBlockId(bx, by, bz));
@@ -61,10 +68,11 @@ export class WaterImpactRipples {
             this.records.splice(rain, 1);
         }
         const power = Math.max(0, Math.min(1, strength));
-        this.records.push({ key: `impact:${this.nextId++}`, x, y: by, z, kind,
-            fall: 1, radius: kind === 'rain' ? .55 + .2 * power : kind === 'frog' ? .87 : 1.2 + 1.0 * power,
+        const radius = kind === 'rain' ? .55+.2*power : kind === 'frog' ? .87 :
+            kind === 'bird' ? .78+.7*power : 1.2+power;
+        this.records.push({ key: `impact:${this.nextId++}`, x, y: by, z, kind, fall:1, radius,
             opacity: kind === 'rain' ? .55 : .35 + .25 * power,
-            birth: this.clock, lifetime: kind === 'rain' ? WATER_IMPACT_CAPS.rainLifetime : WATER_IMPACT_CAPS.playerLifetime });
+            birth: this.clock, lifetime: kind === 'rain' || kind === 'bird' ? WATER_IMPACT_CAPS.rainLifetime : WATER_IMPACT_CAPS.playerLifetime });
         this.emitted[kind]++;
         this.dirty = true;
         return true;
@@ -124,6 +132,7 @@ export class WaterImpactRipples {
             player: this.records.filter(item => item.kind === 'player').length,
             rain: this.records.filter(item => item.kind === 'rain').length,
             frog: this.records.filter(item => item.kind === 'frog').length,
+            bird: this.records.filter(item => item.kind === 'bird').length,
             emitted: { ...this.emitted }, limit: this.limit };
     }
 

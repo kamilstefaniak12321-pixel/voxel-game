@@ -21,6 +21,20 @@ Nowe zwierzę = żadnego zdrowia, żadnych łupów z "pokonania", żadnego
 osiągnięcia za krzywdę. Test `sprawdz_jezyka.mjs` pilnuje tego dla
 jeżyka.
 
+## Ptaki wodne (1.63.0)
+
+Na brzegach rzek i jezior szukaj krzyżówek, łabędzi niemych i czapli
+siwych. Kaczory mają zielone głowy i żółte dzioby, samice są brązowe.
+Krzyżówki i łabędzie podpływają do żerowisk między szuwarami, trzymają
+odstęp i korygują kierunek w nurcie. Czapla ostrożnie stąpa po brzegu,
+zatrzymuje się i błyskawicznie zanurza dziób.
+
+Ptaki reagują na widocznego gracza, a przy szybkim podejściu płoszą
+się z większej odległości. W grupie kolejne ptaki startują z niewielkim
+opóźnieniem. Po odlocie stanowisko na pewien czas pustoszeje.
+Zwierzęta są lokalne dla gracza. Gra nie zapisuje ich położenia
+ani nie synchronizuje lotu w trybie wieloosobowym.
+
 ## Rzeki i jeziora (1.62.0)
 
 W bystrzach szukaj pstrągów, a w spokojnej wodzie okoni i płoci.

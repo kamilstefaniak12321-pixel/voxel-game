@@ -11,6 +11,19 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.63.0 - Ptaki wodne
+
+Wersja robocza. Zmiany względem 1.62.0.
+
+- Nad rzekami i jeziorami spotkasz krzyżówki, łabędzie nieme i czaple
+  siwe. Kaczki zanurzają głowę i unoszą ogon, łabędzie sięgają szyją
+  pod wodę, a czaple z brzegu wypatrują ruchu i szybko zanurzają dziób.
+- Kiedy podejdziesz za blisko, ptaki odlatują. Kaczki szybko podrywają
+  się z wody, łabędzie rozpędzają się po tafli, a czaple wyciągają nogi
+  i składają szyję w locie.
+- Po ruchach łap i dziobów rozchodzą się kręgi. Ptaki można obserwować
+  również w zapisanych światach, na brzegach z dostępem do otwartej wody.
+
 ## 1.62.0 - Życie w rzekach i jeziorach
 
 Wersja robocza. Zmiany względem 1.61.0.

@@ -21,6 +21,23 @@ Nowe zwierzę = żadnego zdrowia, żadnych łupów z "pokonania", żadnego
 osiągnięcia za krzywdę. Test `sprawdz_jezyka.mjs` pilnuje tego dla
 jeżyka.
 
+## Życie w morzu (1.61.0)
+
+Na płyciznach i rafach pływają błazenki, pokolce i chetoniki, a dalej
+od brzegu większe ławice sardynek i makreli. Do ławicy najlepiej
+podpływać powoli. Szybki ruch nurka rozprasza ją na chwilę. Ryby
+reagują na sąsiadów i szukają przejścia wokół skał i korali.
+
+Meduzy unoszą się małymi grupami. W czasie skurczu dzwonu nabierają
+prędkości, a przy jego rozprężeniu łagodnie zwalniają. Żółwie pływają
+pojedynczo, przeplatają ruchy płetw z szybowaniem i wypływają po oddech.
+
+Tak jak jeżyki, zwierzęta morskie nie zajmują bloków i nie trafiają
+do zapisu. Siedliska zależą od ziarna i wody w danym miejscu. Ruch
+jest liczony lokalnie, więc w grze wieloosobowej gracze mogą widzieć
+inne położenia zwierząt. Na niskich ustawieniach w trybie ziemniaka
+jednocześnie widać mniej osobników.
+
 ## Jeżyk
 
 | | |

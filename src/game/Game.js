@@ -12,6 +12,8 @@ import { Tutorial } from './Tutorial.js';
 import { TorchRenderer } from '../rendering/TorchRenderer.js';
 import { DoorRenderer } from '../rendering/DoorRenderer.js';
 import { Hedgehogs } from './Hedgehogs.js';
+import { MarinePopulation } from '../world/animals/MarinePopulation.js';
+import { MarineRenderer } from '../rendering/MarineRenderer.js';
 import { doorSound } from '../audio/doorSounds.js';
 import { Chests } from './Chests.js';
 import { CarpenterTables } from './CarpenterTables.js';
@@ -931,6 +933,9 @@ export class Game extends GameInteraction {
 
         // Jeżyki (1.18.0) - pierwsze zwierzęta; nie zapisują się w świecie.
         this.hedgehogs = new Hedgehogs(this);
+        this.marine = new MarinePopulation(this.world);
+        this.marineRenderer = new MarineRenderer(this.scene);
+        this.diver = {};
 
         // Autozapis.
 
@@ -1247,6 +1252,12 @@ export class Game extends GameInteraction {
         this.updateView();
 
         this.water.update(dt);
+        const {pos, vel} = this.player, diver = this.diver;
+        diver.x = pos.x; diver.y = pos.y + 1; diver.z = pos.z;
+        diver.vx = vel.x; diver.vy = vel.y; diver.vz = vel.z;
+        const low = this.settings.get('potato');
+        this.marine.update(dt, diver, low);
+        this.marineRenderer.update(this.marine, this.camera, this.sky, low);
 
         this.updateFovBoost(dt);
 
@@ -3259,6 +3270,7 @@ export class Game extends GameInteraction {
         this.torches.dispose();
         this.doors.dispose();
         this.hedgehogs.dispose();
+        this.marineRenderer.dispose();
 
         this.farTerrain.dispose();
 

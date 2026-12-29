@@ -11,6 +11,20 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.61.0 - Życie pod wodą
+
+Wersja robocza. Zmiany względem 1.60.0.
+
+- Nad rafami pływają błazenki, pokolce i chetoniki. W otwartej
+  wodzie spotkasz większe ławice sardynek i makreli.
+- Ryby pilnują odstępu, omijają skały i zakręcają razem. Kiedy nurek
+  szybko się zbliży, rozpraszają się i po chwili wracają do grupy.
+- Meduzy unoszą się w toni, kurczą dzwony i ciągną za sobą falujące
+  nici. Żółwie morskie pracują przednimi płetwami, szybują i wracają
+  pod powierzchnię, żeby zaczerpnąć powietrza.
+- Morskie zwierzęta można obserwować również w zapisanych światach
+  z biomem morza. Nie trzeba tworzyć nowego świata.
+
 ## 1.60.0 - Rafy, rowy oceaniczne i morskie wybrzeża
 
 Wersja robocza. Zmiany względem 1.59.0.

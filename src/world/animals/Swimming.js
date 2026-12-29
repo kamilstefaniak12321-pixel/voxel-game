@@ -1,0 +1,211 @@
+// Kierunki świata takie jak w modelach: +Z to przód, dodatni yaw skręca
+// do +X. Kąty i faza nie zawijają się, także przy interpolacji klatek.
+const TAU = Math.PI * 2;
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const approach = (a, b, step) => a + clamp(b - a, -step, step);
+
+// Najpierw cała ławica wybiera kurs z tych samych pozycji i prędkości.
+// Oddzielamy się również od sąsiadów z innych ławic i większych żółwi.
+function course(a, animals, time, observer, dt) {
+    const home = a.group, turtle = a.kind === 'turtle', jelly = a.kind === 'jelly';
+    let cx = 0, cy = 0, cz = 0, ax = 0, az = 0, count = 0;
+    let sx = 0, sy = 0, sz = 0;
+    for (const b of animals) {
+        if (b === a) continue;
+        const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z;
+        const d2 = x * x + y * y + z * z;
+        if (a.group === b.group && !jelly && !turtle) {
+            cx += x;
+            cy += y;
+            cz += z;
+            ax += b.forwardX;
+            az += b.forwardZ;
+            count++;
+        }
+        if (d2 > 12 || turtle && b.kind !== 'turtle') continue;
+        const radius = (a.length + b.length) * 0.62 + (b.kind === 'turtle' ? 0.8 : 0.23);
+        if (d2 >= radius * radius) continue;
+        const d = Math.sqrt(d2);
+        // Dwie ryby zbliżające się czołowo potrzebują więcej miejsca
+        // na manewr niż dwie już płynące równolegle.
+        const closing = Math.max(0, (a.forwardX * a.speed - b.forwardX * b.speed) * x +
+            (a.forwardZ * a.speed - b.forwardZ * b.speed) * z);
+        const weight = (3.2 + 2.4 * closing) * (1 - d / radius) / Math.max(0.01, d);
+        sx -= weight * x;
+        sy -= weight * y;
+        sz -= weight * z;
+    }
+    const groupPhase = home.x * 0.337 + home.z * 0.185;
+    const phase = a.seed * TAU;
+    const beat = Math.sin(time * (0.93 + 0.32 * a.seed) + phase);
+    const wander = Math.sin(time * 0.58 + 2.7 * phase) + 0.42 * beat;
+    const dx = home.x - a.x, dz = home.z - a.z;
+    const distance = Math.sqrt(dx * dx + dz * dz);
+    let x, y, z, speed, activity;
+
+    if (jelly) {
+        // Prąd jest wspólny dla pobliskich meduz. Ich dzwony kurczą się
+        // niezależnie, a podczas rozkurczu powoli opadają pod własnym ciężarem.
+        const current = time * 0.23 + a.x * 0.095 + a.z * 0.13;
+        x = Math.sin(current) + 0.17 * dx + 0.28 * sx;
+        z = Math.cos(current * 0.73) + 0.17 * dz + 0.28 * sz;
+        y = home.y + 0.74 * Math.sin(time * 0.32 + phase) - a.y + 0.38 * sy;
+        speed = a.cruise * (0.77 + 0.20 * beat);
+        activity = 0.55 + 0.13 * wander;
+    } else {
+        // Wspólna trasa meandruje wokół siedliska. Kierunek do punktu
+        // na trasie liczymy od środka ławicy, nie ściągamy ryb w jedno miejsce.
+        const fast = a.kind === 'sardine' || a.kind === 'mackerel';
+        const pace = fast ? 0.216 : turtle ? 0.098 : 0.143;
+        const reach = fast || turtle ? 6.7 : a.kind === 'clownfish' ? 3.9 : 5.3;
+        const path = time * pace;
+        const n = Math.max(1, count);
+        cx /= n;
+        cy /= n;
+        cz /= n;
+        const gx = dx - cx + reach * Math.sin(path + groupPhase);
+        const gz = dz - cz + reach * Math.cos(path * 1.37 + groupPhase);
+        const weight = 1.32 / Math.max(0.9, Math.sqrt(gx * gx + gz * gz));
+        const pull = 0.17 + 0.45 * clamp((cx * cx + cz * cz - 4) / 19, 0, 1);
+        x = gx * weight + cx * pull + ax * 0.80 / n + sx + 0.26 * wander * a.forwardZ;
+        z = gz * weight + cz * pull + az * 0.80 / n + sz - 0.26 * wander * a.forwardX;
+        y = home.y - a.y + Math.sin(path * 1.64 + groupPhase) * (turtle ? 1.55 : 0.81)
+            + 0.36 * wander + cy * 0.55 + sy * 1.12;
+        const behind = cx * a.forwardX + cz * a.forwardZ;
+        speed = a.cruise * clamp(0.92 + 0.17 * beat + 0.12 * wander + behind * 0.14, 0.52, 1.47);
+        activity = 0.48 + 0.17 * beat;
+
+        if (turtle) {
+            // Kilka pociągnięć płetw, następnie szybowanie. Po zaczerpnięciu
+            // powietrza zwierzę wraca na głębokość żerowania. Pod sklepieniem
+            // lub pomostem po pewnym czasie podejmuje próbę w innym miejscu.
+            const stroke = clamp(0.57 + 0.79 * Math.sin(1.05 * time + phase), 0.05, 1);
+            speed = a.cruise * (0.52 + 0.61 * stroke + 0.10 * Math.sin(a.phase));
+            activity = stroke;
+            if (Number.isFinite(home.surface)) {
+                a.diveTime = (a.diveTime ?? (10 + 31 * a.seed)) - dt;
+                if (a.diveTime <= 0) {
+                    const air = home.surface - 0.32 * a.scale - a.y;
+                    y = Math.max(0, air) * 2.5;
+                    if (air < 0.18) {
+                        speed *= 0.43;
+                        activity = 0.09;
+                        a.rest = (a.rest ?? 0) + dt;
+                    } else activity = Math.max(0.7, activity);
+                    if (a.rest > 2.8 || a.diveTime < -15 - Math.max(0, home.surface - home.y) * 3.5) {
+                        a.diveTime = 31 + 17 * a.seed;
+                        a.rest = 0;
+                    }
+                }
+            }
+        }
+
+        // Przewidujemy ruch nurka, więc szybszy nurek wcześniej płoszy ryby.
+        // Po minięciu człowieka impuls zanika, a sąsiedzi pomagają wrócić.
+        if (observer) {
+            const vx = observer.vx ?? 0, vy = observer.vy ?? 0, vz = observer.vz ?? 0;
+            const ox = a.x - observer.x - vx * 0.25, oy = a.y - observer.y - vy * 0.25;
+            const oz = a.z - observer.z - vz * 0.25;
+            const gap = Math.sqrt(ox * ox + oy * oy + oz * oz);
+            const reach = 2.05 + Math.min(2.9, Math.sqrt(vx * vx + vy * vy + vz * vz) * 0.86);
+            const avoid = clamp(1 - gap / reach, 0, 1);
+            const strength = avoid * (turtle ? 2.6 : 6.7) / Math.max(0.10, gap);
+            x += ox * strength;
+            z += oz * strength;
+            y += oy * strength;
+            a.alert = Math.max(avoid, (a.alert ?? 0) - dt * 0.82);
+            speed *= 1 + a.alert * (turtle ? 0.52 : 1.72);
+            activity += 1.16 * a.alert;
+        }
+    }
+
+    // Stopniowy powrót również po ucieczce poza ławicę.
+    const tether = clamp((distance - 7) * 0.34, 0, 1.3);
+    a.aimX = x + dx * tether;
+    a.aimY = y;
+    a.aimZ = z + dz * tether;
+    a.pace = speed;
+    a.effort = clamp(activity, 0, 1);
+}
+
+function advance(a, dt, canSwim) {
+    const turtle = a.kind === 'turtle', jelly = a.kind === 'jelly';
+    const alert = a.alert || 0;
+    const rotation = jelly ? 1.05 : turtle ? 1.15 : 2.45 + 2.0 * alert;
+    const slope = turtle ? 0.72 : 0.49;
+    let pitch = jelly ? 0 : clamp(a.aimY * 0.38, -slope, slope);
+    let heading = Math.atan2(a.aimX * a.forwardZ - a.aimZ * a.forwardX,
+        a.aimZ * a.forwardZ + a.aimX * a.forwardX);
+    let speed = a.pace;
+
+    // Sonda przed głową obejmuje drogę przebywaną podczas zwrotu. Zapamiętanie
+    // strony manewru zapobiega przeskakiwaniu na przemian w lewo i w prawo.
+    const range = a.length * 0.42 + a.speed * (turtle ? 1.2 : 0.75);
+    const px = a.x + a.forwardX * range, pz = a.z + a.forwardZ * range;
+    // Przy wynurzeniu kieruj sondę ku tafli, a nie ponad nią.
+    let py = a.y + Math.sin(pitch) * range;
+    if (turtle && a.diveTime <= 0) py = Math.min(py, a.group.surface - 0.32 * a.scale);
+    if (!canSwim(a, px, py, pz)) {
+        if (!jelly && Math.abs(pitch) > 0.05 && canSwim(a, px, a.y, pz)) {
+            pitch = 0;
+        } else {
+            if (!(a.avoidTime > 0)) {
+                const right = canSwim(a, a.x + a.forwardZ * range, a.y, a.z - a.forwardX * range);
+                const left = canSwim(a, a.x - a.forwardZ * range, a.y, a.z + a.forwardX * range);
+                a.avoidSide = right !== left ? (right ? 1 : -1)
+                    : Math.abs(heading) > 0.2 ? Math.sign(heading) : a.seed < 0.5 ? -1 : 1;
+            }
+            a.avoidTime = 0.40;
+            speed *= 0.51;
+        }
+    }
+    if (a.avoidTime > 0) {
+        heading = a.avoidSide * 1.42;
+        a.avoidTime -= dt;
+    }
+    const turn = clamp(heading * 1.68, -1, 1);
+    a.turn += (turn - a.turn) * Math.min(1, dt * (turtle ? 4 : 9));
+    a.yaw += rotation * a.turn * dt;
+    a.pitch = approach(a.pitch, pitch, dt * (turtle ? 0.74 : 1.4));
+    a.roll = approach(a.roll, -a.turn * (jelly ? 0.07 : turtle ? 0.22 : 0.32), dt * 1.18);
+    a.speed += (speed - a.speed) * Math.min(1, dt * (turtle ? 1.3 : 3.4));
+    a.activity += (a.effort - a.activity) * Math.min(1, dt * 5);
+    const frequency = jelly ? 0.48 + 0.12 * a.seed : turtle ? 0.21 + 0.40 * a.activity
+        : 0.66 + 0.71 * a.speed / a.length + 0.28 * Math.abs(a.turn);
+    a.phase += TAU * frequency * dt;
+
+    let vertical = a.speed * Math.sin(a.pitch);
+    if (jelly) {
+        const pulse = a.phase % TAU;
+        const thrust = pulse < 1.6 ? 0.68 * Math.sin(pulse * Math.PI / 1.6) : 0;
+        a.lift = (a.lift ?? 0) + (thrust - 0.11 + clamp(0.26 * a.aimY, -0.26, 0.26) - (a.lift ?? 0)) * dt * 5;
+        vertical = a.lift;
+    }
+    const step = a.speed * Math.cos(a.pitch) * dt;
+    const x = a.x + Math.sin(a.yaw) * step, y = a.y + vertical * dt, z = a.z + Math.cos(a.yaw) * step;
+    if (canSwim(a, x, y, z)) {
+        a.x = x;
+        a.y = y;
+        a.z = z;
+    } else if (canSwim(a, x, a.y, z)) {
+        // Wzdłuż dna lub pod lustrem można płynąć poziomo.
+        a.x = x;
+        a.z = z;
+    } else {
+        a.speed *= 0.81;
+        if (canSwim(a, a.x, y, a.z)) a.y = y;
+        if (!(a.avoidTime > 0)) a.avoidSide = a.turn >= 0 ? 1 : -1;
+        a.avoidTime = 0.4;
+    }
+}
+
+// Stały krok 1/30 s. canSwim sprawdza zanurzony obrys danego zwierzęcia na
+// wczytanych blokach, razem z przeszkodami dodanymi przez gracza.
+export function swimStep(animals, dt, time, observer, canSwim) {
+    for (const a of animals) {
+        a.forwardX = Math.sin(a.yaw);
+        a.forwardZ = Math.cos(a.yaw);
+    }
+    for (const a of animals) course(a, animals, time, observer, dt);
+    for (const a of animals) advance(a, dt, canSwim);
+}

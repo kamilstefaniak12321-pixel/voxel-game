@@ -57,25 +57,91 @@ function face(a, heading) {
     return Math.abs(angle) < 0.25;
 }
 
-function step(a, observer, splash) {
+function dry(world, x, y, z) {
+    return isOpaqueId(world.getBlockId(x, y - 1, z)) && clear(world, x, z, y, y + 1);
+}
+
+// Krótkie skoki po płaskim brzegu. Zapamiętujemy drogę, żeby po odejściu
+// gracza wrócić nią do sprawdzonego miejsca skoku do wody.
+function hop(a, world, observer, back) {
+    const x = Math.floor(a.x), z = Math.floor(a.z), y = a.home.y;
+    let target = a.trail?.at(-1);
+    if (!back) {
+        const dx = observer.x - a.x, dz = observer.z - a.z;
+        if (Math.hypot(dx, dz) <= 2 || a.eating > 0) return false;
+        const alongX = Math.abs(dx) >= Math.abs(dz);
+        const tx = x + (alongX ? Math.sign(dx) : 0), tz = z + (alongX ? 0 : Math.sign(dz));
+        if (!dry(world, tx, y, tz)) return false;
+        if (target?.x === tx && target.z === tz) back = true;
+        else if (a.trail?.length >= 8) return false;
+        else target = { x: tx, z: tz };
+    }
+    if (!face(a, Math.atan2(target.x - x, target.z - z))) return true;
+    if (back) a.trail.pop();
+    else (a.trail ??= []).push({ x, z });
+    a.hop = { x, z, target };
+    a.state = 'hop';
+    a.timer = 0;
+    return true;
+}
+
+// Za miejscem lądowania można płynąć dalej po ciągłej, wolnej tafli.
+// Zachowujemy prostą drogę powrotną do brzegu.
+function swimGoal(a, world, forward) {
+    const h = a.home;
+    const goal = Math.max(a.landing, Math.min(7, forward - 1.55));
+    if (goal <= a.reach) return goal;
+    let reach = a.reach;
+    for (let i = h.cells + 1; reach < goal; ++i) {
+        if (!wet(world, h.x + i*h.dx, h.waterY, h.z + i*h.dz, h.waterY + 1)) break;
+        reach++;
+    }
+    return Math.min(goal, reach);
+}
+
+function step(a, observer, splash, world) {
     remember(a);
     const h = a.home;
     a.age += STEP;
     a.timer += STEP;
     a.phase += TAU * STEP * (0.51 + a.seed * 0.17 + a.activity * 0.85);
     const reaction = sensePlayer(a, observer, STEP, 3.55 + 1.2 * a.seed, .16);
+    if (a.state === 'hop') {
+        const {x,z,target} = a.hop;
+        const t = Math.min(1, a.timer / .47);
+        a.x = x + .5 + (target.x - x) * t;
+        a.z = z + .5 + (target.z - z) * t;
+        a.y = h.y + 1.5 * t * (1 - t);
+        a.stretch = Math.sin(Math.PI * t);
+        a.pitch = .33 * Math.sin(TAU * t);
+        if (t === 1) {
+            a.pitch = a.stretch = a.timer = 0;
+            a.state = 'idle';
+            a.hop = null;
+        }
+        return;
+    }
+    const forward = a.seeking ? (observer.x - h.x - .5) * h.dx + (observer.z - h.z - .5) * h.dz : 0;
+    const bite = a.eating > 0 ? .16 * Math.sin(15 * a.eating) : 0;
     if (a.state === 'idle' || a.state === 'watch') {
+        a.pitch = bite;
         // Po zauważeniu ruchu żaba zastyga. Przy alarmie kończy zwrot
         // w kierunku wody, także gdy gracz zdążył już przebiec obok.
         if (reaction === FLEE) a.launching = true;
-        if (!a.launching && reaction === WATCH) {
+        const toWater = forward > 1.55 + .5 * a.landing;
+        if (a.trail?.length && (a.launching || !a.seeking || toWater)) {
+            hop(a, world, observer, true);
+            return;
+        }
+        if (a.seeking && !toWater && !a.launching && hop(a, world, observer, false)) return;
+        if (!a.launching && !toWater && reaction === WATCH) {
             a.state = 'watch';
             face(a, Math.atan2(observer.x - a.x, observer.z - a.z));
             return;
         }
         a.state = 'idle';
         const glance = Math.sin(a.phase * 0.38) * Math.max(0, Math.sin(a.phase * 0.19));
-        if (face(a, a.heading + (a.launching ? 0 : glance)) && a.launching) {
+        if (face(a, a.heading + (a.launching || toWater ? 0 : glance)) && (a.launching || toWater)) {
             a.launching = false;
             a.state = 'leap';
             a.timer = 0;
@@ -86,17 +152,19 @@ function step(a, observer, splash) {
         // Po pierwszym zanurzeniu żaba odpływa od brzegu. Wraca dopiero
         // po odejściu gracza, z zapasem dystansu żeby uniknąć pętli skoków.
         const safe = reaction !== FLEE && distance(h, observer) > 6.5 && distance(a, observer) > 5;
-        const returning = safe && a.timer > 3.8 + a.seed * 2;
-        const goal = returning ? a.landing : a.reach;
+        const returning = a.seeking ? forward < .5 * a.landing : safe && a.timer > 3.8 + a.seed * 2;
+        const goal = returning ? a.landing : a.seeking ? swimGoal(a, world, forward) : a.reach;
         const moving = Math.abs(goal - a.offset) > 0.001;
-        const ready = face(a, a.heading + (returning ? Math.PI : moving ? 0 : 0.6 * Math.sin(a.phase * 0.42)));
+        const ready = face(a, a.seeking && !returning && !moving
+            ? Math.atan2(observer.x - a.x, observer.z - a.z)
+            : a.heading + (returning || goal < a.offset ? Math.PI : moving ? 0 : .6 * Math.sin(a.phase * .42)));
         a.activity += ((moving ? 1 : 0.16) - a.activity) * 0.18;
         if (ready && moving) {
             const stride = STEP * (0.78 + 0.4 * Math.sin(a.phase));
             a.offset += Math.max(-stride, Math.min(stride, goal - a.offset));
         }
         a.y = a.surface - 0.105 + 0.017 * Math.sin(a.phase) - 0.13 * Math.exp(-5 * a.timer);
-        a.pitch *= 0.72;
+        a.pitch = a.eating > 0 ? bite : a.pitch * .72;
         if (returning && ready && !moving) {
             a.state = 'return';
             a.timer = 0;
@@ -140,6 +208,36 @@ export class Frogs {
         if (this.queue.length < 32) this.queue.push({x, waterY, z});
     }
 
+    makeRoom(observer, limit, minDistance) {
+        if (this.list.length < limit) return true;
+        if (!observer) return false;
+        let far = -1;
+        for (let i=0; i<this.list.length; i++) {
+            const a = this.list[i];
+            if (a.meals) continue;
+            const d = Math.min(distance(a.home,observer),distance(a,observer));
+            if (d > minDistance) { far = i; minDistance = d; }
+        }
+        if (far < 0) return false;
+        this.list.splice(far,1);
+        return true;
+    }
+
+    restore(record, low = false, observer) {
+        const h = record?.home;
+        if (!h || record.kind !== 'frog' ||
+            ![h.x,h.y,h.z,h.dx,h.dz,h.waterY,h.cells].every(Number.isSafeInteger) ||
+            Math.abs(h.dx) + Math.abs(h.dz) !== 1 || h.waterY < 0 ||
+            h.y < h.waterY + 1 || h.y > h.waterY + 2 || h.cells < h.y - h.waterY || h.cells > 3 ||
+            record.seed !== random(this.seed,h.x,h.z,8437) ||
+            !isOpaqueId(this.world.getBlockId(h.x, h.waterY, h.z)) ||
+            this.list.some(a => distance(h, a.home) < 4.5) || !valid(this.world, h)) return;
+        if (!this.makeRoom(observer,low ? 6 : 12,observer ? Math.max(12,distance(h,observer)+4) : 0)) return;
+        const a = spawn({...h}, record.seed);
+        this.list.push(a);
+        return a;
+    }
+
     inspect({x, waterY, z}, observer, limit, range) {
         const w = this.world;
         if (w.getBlockId(x, waterY, z) !== WATER || !fresh(w.biomeAt(x,z))) return;
@@ -158,15 +256,7 @@ export class Frogs {
             if (d > range || this.list.some(a => distance(h, a.home) < 4.5)) continue;
             for (let i = 1; i <= 3 && wet(w,bx+dx*i,waterY,bz+dz*i,y+1); i++) h.cells++;
             if (!h.cells || (y > waterY + 1 && h.cells < 2)) continue;
-            if (this.list.length >= limit) {
-                let far = -1, max = d + 4;
-                for (let i = 0; i < this.list.length; i++) {
-                    const r = distance(this.list[i].home, observer);
-                    if (r > max) { far = i; max = r; }
-                }
-                if (far < 0) continue;
-                this.list.splice(far, 1);
-            }
+            if (!this.makeRoom(observer,limit,d+4)) continue;
             this.list.push(spawn(h, random(this.seed,bx,bz,8437)));
             return;
         }
@@ -181,7 +271,12 @@ export class Frogs {
             let n = 0;
             for (const a of this.list) {
                 if (n >= limit || distance(a.home, observer) > range + 6 || !valid(this.world, a.home)) continue;
-                step(a, observer, this.onSplash);
+                if (a.hop && (!dry(this.world, a.hop.x, a.home.y, a.hop.z) ||
+                    !dry(this.world, a.hop.target.x, a.home.y, a.hop.target.z))) continue;
+                if (a.trail?.length && !a.hop && !dry(this.world, Math.floor(a.x), a.home.y, Math.floor(a.z))) continue;
+                if (a.offset > a.reach && !wet(this.world, Math.floor(a.x), a.home.waterY,
+                    Math.floor(a.z), a.home.waterY + 1)) continue;
+                step(a, observer, this.onSplash, this.world);
                 this.list[n++] = a;
             }
             this.list.length = n;

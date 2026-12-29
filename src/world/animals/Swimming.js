@@ -46,6 +46,10 @@ function course(a, animals, time, observer, dt) {
     let x, y, z, speed, activity;
 
     if (jelly) {
+        // Bez pokarmu ani więzi meduza tylko dryfuje, nawet przy hałasie.
+        if (observer?.heldItem || a.tamed || a.eating > 0 || a.seeking) {
+            sensePlayer(a, observer, dt, 2.45);
+        }
         // Prąd jest wspólny dla pobliskich meduz. Ich dzwony kurczą się
         // niezależnie, a podczas rozkurczu powoli opadają pod własnym ciężarem.
         const current = time * 0.23 + a.x * 0.095 + a.z * 0.13;
@@ -107,7 +111,7 @@ function course(a, animals, time, observer, dt) {
         const range = (turtle ? 3.25 : a.kind === 'pike' ? 1.94 : 2.45) + .36 * a.seed;
         const reaction = sensePlayer(a, observer, dt, range);
         a.alert = Math.max(0, (a.alert ?? 0) - dt * .82);
-        if (reaction === WATCH || reaction === FLEE) {
+        if (!a.seeking && (reaction === WATCH || reaction === FLEE)) {
             // Wyprzedź tor ruchu gracza, najwyżej do połowy odległości.
             // Dzięki temu tuż przed nosem nie zmienia się strona uniku.
             const vx = observer.vx ?? 0, vy = observer.vy ?? 0, vz = observer.vz ?? 0;
@@ -128,13 +132,31 @@ function course(a, animals, time, observer, dt) {
         activity += 1.16 * a.alert;
     }
 
+    if (a.seeking) {
+        // Hamowanie przed dłonią i odstęp od sąsiadów, nawet gdy z tej
+        // samej ławicy podpływa kilka ryb. Żółw nadal może wziąć oddech.
+        const ox = observer.x - a.x, oz = observer.z - a.z;
+        const gap = Math.max(.01, Math.hypot(ox, oz));
+        x = ox / gap + .52 * sx;
+        z = oz / gap + .52 * sz;
+        if (!(turtle && a.diveTime <= 0)) {
+            const ceiling = (home.surface ?? Infinity) - (a.up ?? .4) - .08;
+            y = Math.min(ceiling, observer.y + .4) - a.y + .5 * sy;
+        }
+        const remaining = gap - (turtle ? 1.92 : 1.57);
+        const facing = clamp((ox * a.forwardX + oz * a.forwardZ) / gap, .12, 1);
+        speed = Math.min(a.cruise * (jelly ? 1.8 : 1.1),
+            Math.max(0, remaining) * (turtle ? .72 : 1.12)) * (a.flowX == null ? facing : 1);
+        activity = .24 + .44 * clamp(speed / a.cruise, 0, 1);
+    }
+
     // Stopniowy powrót również po ucieczce poza ławicę.
-    const tether = clamp((distance - 7) * 0.34, 0, 1.3);
+    const tether = clamp((distance - (a.seeking ? 12 : 7)) * 0.34, 0, 1.3);
     a.aimX = x + dx * tether;
     a.aimY = y;
     a.aimZ = z + dz * tether;
     a.pace = speed;
-    a.effort = clamp(activity, 0, 1);
+    a.effort = a.eating > 0 ? .9 : clamp(activity, 0, 1);
 }
 
 function advance(a, dt, canSwim) {
@@ -143,6 +165,7 @@ function advance(a, dt, canSwim) {
     const rotation = jelly ? 1.05 : turtle ? 1.15 : 2.45 + 2.0 * alert;
     const slope = turtle ? 0.72 : 0.49;
     let pitch = jelly ? 0 : clamp(a.aimY * 0.38, -slope, slope);
+    if (a.eating > 0 && !jelly) pitch += .16 * Math.sin(14 * a.eating);
     let heading = Math.atan2(a.aimX * a.forwardZ - a.aimZ * a.forwardX,
         a.aimZ * a.forwardZ + a.aimX * a.forwardX);
     let speed = a.pace;
@@ -181,7 +204,7 @@ function advance(a, dt, canSwim) {
     a.activity += (a.effort - a.activity) * Math.min(1, dt * 5);
     const frequency = jelly ? 0.48 + 0.12 * a.seed : turtle ? 0.21 + 0.40 * a.activity
         : 0.66 + 0.71 * a.speed / a.length + 0.28 * Math.abs(a.turn);
-    a.phase += TAU * frequency * dt;
+    a.phase += TAU * frequency * dt * (a.eating > 0 ? 1.65 : 1);
 
     let vertical = a.speed * Math.sin(a.pitch);
     if (jelly) {
@@ -189,6 +212,9 @@ function advance(a, dt, canSwim) {
         const thrust = pulse < 1.6 ? 0.68 * Math.sin(pulse * Math.PI / 1.6) : 0;
         a.lift = (a.lift ?? 0) + (thrust - 0.11 + clamp(0.26 * a.aimY, -0.26, 0.26) - (a.lift ?? 0)) * dt * 5;
         vertical = a.lift;
+    } else if (a.seeking) {
+        // Nawet po wyhamowaniu pod graczem ryba może się wynurzyć.
+        vertical += clamp(a.aimY * .64, -.42, .42);
     }
     const step = a.speed * Math.cos(a.pitch) * dt;
     // Ruch wody przenosi całe ciało. Płetwy pracują względem wody,

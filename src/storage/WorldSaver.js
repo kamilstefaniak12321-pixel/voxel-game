@@ -87,6 +87,8 @@ export class WorldSaver {
         this.savedTapVersion = -1;
         this.wildfire = null;
         this.savedWildfireVersion = -1;
+        this.feeding = null;
+        this.savedFeedingVersion = -1;
 
 
         // Czas od ostatniego zapisu i od pierwszej niezapisanej zmiany.
@@ -258,6 +260,8 @@ export class WorldSaver {
             // Pożar: w zapisie jest tylko ustawienie świata (płonące drzewa - nie).
             const wildfireVersion = this.wildfire?.settingsVersion ?? 0;
             if (this.wildfire) this.worldInfo.wildfire = this.wildfire.getState();
+            const feedingVersion = this.feeding?.version ?? 0;
+            if (this.feeding) this.worldInfo.animalFriends = this.feeding.getState();
             const guests = this.worldInfo.guests;
             if (this.tables) this.worldInfo.carpenterTables = this.tables.getState();
             this.worldInfo.player = this.player.getState();
@@ -284,6 +288,7 @@ export class WorldSaver {
             this.savedTorchVersion = torchVersion;
             this.savedTapVersion = tapVersion;
             this.savedWildfireVersion = wildfireVersion;
+            this.savedFeedingVersion = feedingVersion;
             this.savedGuests = guests;
             this.diagnostic('info', 'world.saved', 'Zakończono zapis świata.', {
                 chunks: chunks.length, immediate, wallMs: performance.now() - diagnosticStart
@@ -338,6 +343,7 @@ export class WorldSaver {
             (this.bloomeries && this.savedBloomeryVersion !== (this.bloomeries.version ?? 0)) ||
             (this.torchBurn && this.savedTorchVersion !== (this.torchBurn.version ?? 0)) ||
             (this.treeTaps && this.savedTapVersion !== (this.treeTaps.version ?? 0)) ||
+            (this.feeding && this.savedFeedingVersion !== this.feeding.version) ||
             (this.wildfire && this.savedWildfireVersion !== (this.wildfire.settingsVersion ?? 0));
     }
 

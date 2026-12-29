@@ -1,6 +1,7 @@
 import { CHUNK_SIZE as S, CHUNK_HEIGHT, WORLD_BORDER } from '../../config.js';
 import { AIR_ID, WATER_SOURCE_ID as WATER, getBlockId } from '../../blocks/BlockRegistry.js';
 import { sensePlayer, WATCH, FLEE } from './AnimalAwareness.js';
+import { likesFood } from './AnimalFoods.js';
 
 const GROUND = new Set(['sand','mud','gravel','dirt','clay','stone','grass'].map(getBlockId).filter(Boolean));
 const wood = new Set(['dam_x','dam_z','crest_x','crest_z','lodge','roof','slope']
@@ -10,12 +11,16 @@ const loaded = (w,x,z) => w.getChunk(Math.floor(x/S),Math.floor(z/S));
 
 // W zapisie przechowujemy tylko orientację i liczbę dostaw. Nigdy nie
 // wykonujemy poleceń stawiania bloków odczytanych z pliku świata.
-export function validSite(s) {
+export function validLocation(s) {
     return s && Number.isInteger(s.x) && Math.abs(s.x)<WORLD_BORDER &&
         Number.isInteger(s.z) && Math.abs(s.z)<WORLD_BORDER &&
         Number.isInteger(s.top) && s.top>=3 && s.top<CHUNK_HEIGHT-3 &&
         Number.isInteger(s.dx) && Number.isInteger(s.dz) && Math.abs(s.dx)+Math.abs(s.dz)===1 &&
-        (s.side===1 || s.side===-1) && Number.isInteger(s.done) && s.done>=1 && s.done<=37;
+        (s.side===1 || s.side===-1);
+}
+
+export function validSite(s) {
+    return validLocation(s) && Number.isInteger(s.done) && s.done>=1 && s.done<=37;
 }
 
 // u rośnie w głąb wody, v wzdłuż brzegu. Korytarz w kształcie T
@@ -142,13 +147,18 @@ function swimTo(a,w,goal,dt,neighbors) {
 
 // Nie uciekaj wprost przez gracza stojącego w przesmyku. Na otwartym
 // brzegu bóbr może wypłynąć jeszcze kilka metrów poza koniec tamy.
-function shelter(a,w,observer) {
+function endOfChannel(a,w) {
     let outer=a.outer;
     for(let i=5;i<=8;i++) {
         const p=point(a.site,i,1);
         if(!free(w,a,p.x,p.z)) break;
         outer=p;
     }
+    return outer;
+}
+
+function shelter(a,w,observer) {
+    const outer=endOfChannel(a,w);
     let best=null, score=Math.hypot(a.x-observer.x,a.z-observer.z)+.1;
     for(const goal of [outer,a.entrance,a.pickup]) {
         const distance=Math.hypot(goal.x+.5-observer.x,goal.z+.5-observer.z);
@@ -159,6 +169,19 @@ function shelter(a,w,observer) {
         best=goal; score=distance;
     }
     return best;
+}
+
+// Zachowaj drogę powrotną do obu budowli także w trakcie wizyty.
+function visit(a,w,observer,dt,neighbors) {
+    if (a.eating>0 || Math.hypot(a.x-observer.x,a.z-observer.z)<=1.79) return false;
+    const {dx,dz}=a.site;
+    const end=endOfChannel(a,w);
+    const length=Math.abs(end.x-a.pickup.x)+Math.abs(end.z-a.pickup.z);
+    const u=(observer.x-.5-a.pickup.x)*dx+(observer.z-.5-a.pickup.z)*dz;
+    const channel=point(a.site,Math.max(0,Math.min(length,u)),1);
+    const dist=p=>(observer.x-.5-p.x)**2+(observer.z-.5-p.z)**2;
+    const target=dist(channel)<dist(a.entrance) ? channel : a.entrance;
+    return swimTo(a,w,target,dt,neighbors)===false;
 }
 
 function blocked(x,z,to,observer) {
@@ -197,7 +220,13 @@ function disturb(a,w,observer,dt,splash) {
         if(a.recover>0) return;
         a.state='watch';
     }
-    if(level===WATCH) a.state='watch';
+    // Po przywitaniu bóbr wraca do pracy, nawet jeśli gracz nadal
+    // obserwuje budowę. Kolejne jabłko może go ponownie zawołać.
+    if (!a.seeking) a.visitStart=null;
+    else a.visitStart??=a.age;
+    const resume=a.seeking && !a.eating && !likesFood(a.kind,observer.heldItem) &&
+        (a.age-a.visitStart)%24>=9;
+    if(level===WATCH && !resume) a.state='watch';
     else if(a.state==='watch') a.state=a.loaded ? 'carry' : 'return';
 }
 
@@ -216,14 +245,16 @@ export function beaverStep(a,dt,pop,observer) {
     const working=build || gather;
     const carrying=a.loaded;
     a.carry+=.25*((carrying ? 1 : 0)-a.carry);
-    a.work+=.2*((working ? 1 : 0)-a.work);
+    const chewing=watching && a.eating>0;
+    a.work+=.2*((working ? 1 : chewing ? .62 : 0)-a.work);
     a.activity+=.15*(Math.min(1,a.speed*.6+.09)-a.activity);
     a.phase+=dt*(2.5+5*a.activity);
     a.roll=.07*a.turn+.022*Math.sin(a.phase);
     const depth=fleeing && a.alarm>.2 ? .43 : build ? Math.min(s.top-p.y,s.top-walkableFloor(w,a)) : 0;
     a.dive+=.15*((depth>0 ? 1 : 0)-a.dive);
     const pitch=fleeing ? (a.alarm<=.2 ? -.43 : a.alarm<.47 ? .21 : 0) :
-        watching ? .16 : build ? Math.max(-.57,.36*(p.y-a.surface+.6)) : gather ? .13 : 0;
+        chewing ? .08+.21*Math.cos(a.eating*14) : watching ? .16 :
+        build ? Math.max(-.57,.36*(p.y-a.surface+.6)) : gather ? .13 : 0;
     a.pitch+=.17*(pitch-a.pitch);
     a.y+=.16*(a.surface+.013*Math.sin(a.phase*.8)+a.work*.06-Math.max(0,depth)*.85-a.y);
     a.wakeIn-=dt;
@@ -232,6 +263,7 @@ export function beaverStep(a,dt,pop,observer) {
         a.wakeIn=1.1+.45*a.seed;
     }
     if(watching || fleeing) {
+        if(watching && a.seeking && visit(a,w,observer,dt,pop.neighbors)) return true;
         if(fleeing && a.alarm>.24 && a.refuge) {
             const arrived=swimTo(a,w,a.refuge,dt,pop.neighbors);
             if(arrived===false) return true;

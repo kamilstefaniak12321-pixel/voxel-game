@@ -23,7 +23,7 @@ function sampleCurrent(a, dt, world) {
 function riverCourse(a, time) {
     const speed = Math.sqrt(a.flowX * a.flowX + a.flowZ * a.flowZ);
     const calm = 1 - (a.alert || 0);
-    if (a.kind === 'pike') {
+    if (a.kind === 'pike' && !a.seeking) {
         // Samotny szczupak zawisa w zasadzce, po czym zmienia stanowisko.
         const stalk = clamp(1.7 * Math.cos(time * 0.74 + a.seed * TAU), 0, 1) * calm;
         a.pace *= 1 - 0.89 * stalk;
@@ -40,6 +40,16 @@ function riverCourse(a, time) {
     const drift = Math.min(0.82 * a.cruise, speed * 0.74 * shelter);
     a.driftX = ux * drift;
     a.driftZ = uz * drift;
+    if (a.seeking) {
+        // Po podpłynięciu do gracza ryba pracuje ogonem pod prąd,
+        // utrzymując pozycję nawet w poprzek nurtu.
+        const pace = a.pace / Math.max(.01, Math.hypot(a.aimX, a.aimZ));
+        a.aimX = a.aimX * pace - a.driftX;
+        a.aimZ = a.aimZ * pace - a.driftZ;
+        a.pace = Math.hypot(a.aimX, a.aimZ);
+        a.effort = Math.min(1, a.effort + .3 * drift / a.cruise);
+        return;
+    }
     const strength = clamp(speed * 1.45, 0, 1) * calm;
     const upstream = (a.kind === 'trout' ? 2.85 : 2.42) * strength;
     a.aimX -= ux * upstream;
@@ -103,7 +113,9 @@ function crawl(a, dt, time, observer, canSwim, world) {
     a.yaw += a.turn * dt * (escaping ? 7.8 : 2.55);
     const burst = escaping && Math.cos(angle) > 0.72;
     const forage = clamp(0.75 + 0.91 * Math.sin(time * 2.1 + a.seed * TAU), 0, 1);
-    const speed = burst ? -2.35 : escaping || watching ? 0 : a.cruise * forage * Math.max(0, Math.cos(angle));
+    const stride = a.seeking ? clamp((Math.hypot(observer.x - a.x, observer.z - a.z) - 1.5) * 2, 0, 1.4)
+        : watching ? 0 : forage;
+    const speed = burst ? -2.35 : escaping ? 0 : a.cruise * stride * Math.max(0, Math.cos(angle));
     a.speed += (speed - a.speed) * dt * (escaping ? 16 : 8);
     const x = a.x + Math.sin(a.yaw) * a.speed * dt, z = a.z + Math.cos(a.yaw) * a.speed * dt;
     if (supported(world, x, a.y, z) && canSwim(a, x, a.y, z)) {
@@ -115,8 +127,9 @@ function crawl(a, dt, time, observer, canSwim, world) {
         if (escaping) a.alarm = 1.85;
     }
     a.activity = Math.min(1, Math.abs(a.speed) / a.cruise);
-    a.pitch += ((burst ? -0.13 : 0) - a.pitch) * dt * 10;
-    a.phase += dt * TAU * (0.12 + Math.abs(a.speed) * 4);
+    const bite = a.eating > 0;
+    a.pitch += ((burst ? -0.13 : bite ? .13 * Math.sin(15 * a.eating) : 0) - a.pitch) * dt * 10;
+    a.phase += dt * TAU * ((bite ? 1.6 : 0.12) + Math.abs(a.speed) * 4);
 }
 
 // Bufor roboczy na jeden krok, bez tworzenia dwóch list 30 razy na sekundę.

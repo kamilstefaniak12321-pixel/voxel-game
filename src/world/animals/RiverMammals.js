@@ -1,9 +1,9 @@
-import { CHUNK_SIZE as S, WATER_SURFACE } from '../../config.js';
+import { CHUNK_SIZE as S, CHUNK_HEIGHT, WATER_SURFACE } from '../../config.js';
 import { isSolidId, WATER_SOURCE_ID as WATER } from '../../blocks/BlockRegistry.js';
 import { random } from '../terrain/RiverVegetation.js';
 import { seedToNumber } from '../Noise.js';
 import { SWIM_TICK as STEP, remember } from './MarinePopulation.js';
-import { validSite, planSite, startBuilder, beaverStep } from './Beavers.js';
+import { validSite, validLocation, planSite, startBuilder, beaverStep } from './Beavers.js';
 import { otterStep, validOtter } from './Otters.js';
 
 const directions=[[1,0],[0,1],[-1,0],[0,-1]];
@@ -70,6 +70,63 @@ export class RiverMammals {
         snapshot(a);
         this.list.push(a);
         return true;
+    }
+
+    restore(record,low=false,observer) {
+        const {kind,home,site,rank,seed}=record ?? {};
+        if (!home || (kind!=='otter' && kind!=='beaver')) return null;
+        const {x,z,top,dx,dz}=home;
+        const wx=x-.5, wz=z-.5;
+        if (![wx,wz,dx,dz,top].every(Number.isSafeInteger) || Math.abs(dx)+Math.abs(dz)!==1 ||
+            top<0 || top>=CHUNK_HEIGHT) return null;
+        const h=this.home(wx,wz,top,dx,dz);
+        const same=b=>b.home.x===x && b.home.z===z && b.home.top===top &&
+            b.home.dx===dx && b.home.dz===dz && b.kind===kind;
+        const existing=this.list.find(b=>same(b) && b.rank===rank);
+        if (existing) return existing.seed===seed ? existing : null;
+        const priority=observer && record.meals>0 && distance(h,observer)<=13**2;
+        const distant=b=>priority && !b.meals && !b.tamed && !(b.eating>0) &&
+            b.state!=='flee' && distance(b,observer)>19**2;
+        if (kind==='beaver') {
+            if (rank!==0 || seed!==h.seed) return null;
+            const builder=this.list.find(b=>b.kind==='beaver');
+            if (builder && !distant(builder)) return null;
+            // Stan prac w świecie jest nowszy niż wspomnienie karmienia.
+            let s=this.sites.find(p=>p.x===wx && p.z===wz && p.top===top && p.dx===dx && p.dz===dz);
+            if (!s) {
+                if (!site || site.done!==0 || site.x!==wx || site.z!==wz || site.top!==top ||
+                    site.dx!==dx || site.dz!==dz || !validLocation(site) ||
+                    this.sites.some(p=>horizontal(p,h)<48**2)) return null;
+                s={x:wx,z:wz,top,dx,dz,side:site.side,done:0};
+            }
+            // Dopiero po sprawdzeniu całego planu zwolnij miejsce. Poprzednia
+            // kolonia zachowuje wszystkie dostawy w tym samym zapisie świata.
+            if (!this.settle(s,h)) return null;
+            if (builder) this.list.splice(this.list.indexOf(builder),1);
+            return this.list.at(-1);
+        }
+        if ((rank!==0 && rank!==1) || seed!==random(this.seed,wx,wz,2104+rank) ||
+            this.list.some(b=>b.kind==='otter' && horizontal(h,b.home)<11**2)) return null;
+        const otters=this.list.filter(b=>b.kind==='otter'), cap=low ? 2 : 4;
+        if (otters.length>cap) return null;
+        let replace;
+        if (otters.length+2>cap) {
+            // Wydry wracają parami. Jedna znajoma lub bliska wydra chroni
+            // również swojego towarzysza przed ustąpieniem miejsca.
+            for (const b of otters) {
+                if (!distant(b)) continue;
+                const pair=otters.filter(c=>c.home===b.home);
+                if (pair.length===2 && pair.every(distant)) { replace=pair; break; }
+            }
+            if (!replace) return null;
+        }
+        const biome=this.world.biomeAt(wx,wz);
+        if ((biome!=='river' && biome!=='lake') ||
+            !isSolidId(this.world.getBlockId(wx-dx,top,wz-dz)) ||
+            this.world.getBlockId(wx,top,wz)!==WATER) return null;
+        if (!this.otters(h)) return null;
+        if (replace) for (const b of replace) this.list.splice(this.list.indexOf(b),1);
+        return this.list.at(rank-2);
     }
 
     resume(observer,range) {

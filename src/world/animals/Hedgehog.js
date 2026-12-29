@@ -267,7 +267,7 @@ export class Hedgehog {
         this.focus = distance < H.smell ? nearest : null;
 
         const loud = nearest && (nearest.noise > .48 || nearest.sprint);
-        const scared = nearest && !this.trust && (
+        const scared = nearest && !this.trust && (!this.tamed || loud) && (
             (loud && distance < H.scare * 1.4) ||
             (distance < H.scare && nearest.speed > H.scareSpeed && !nearest.quiet) ||
             (distance < H.touch && nearest.speed > 0.4));
@@ -319,7 +319,7 @@ export class Hedgehog {
             return;
         }
 
-        if (nearest?.food && distance < H.smell && nearest.speed <= H.scareSpeed) {
+        if (nearest && (nearest.food || this.tamed) && !loud && distance < H.smell && nearest.speed <= H.scareSpeed) {
             if (distance > H.feedDistance) {
                 if (this.state !== 'approach') this.enter('approach');
                 this.go(nearest.x, nearest.z, H.approach, dt, H.feedDistance);

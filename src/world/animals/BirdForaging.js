@@ -55,14 +55,22 @@ function startMeal(a) {
     a.duration = (a.kind==='swan' ? 3.4 : a.kind==='heron' ? 1.25 : 1.78) * (.91+.18*a.seed);
 }
 
-function heronStep(a,dt,world) {
+function heronStep(a,dt,world,observer,comfort) {
     const h = a.home;
     // Tylko po ciągłym pasie wilgotnej ziemi, z wodą na wyciągnięcie dzioba.
     const busy = a.state==='feed';
     const side = Math.sin(a.age*.45+a.seed*TAU);
-    const target = busy ? a.offset : 2.4 * side;
+    // Rzut na kierunek brzegu. Czapla nie przecina zatoki ani nie
+    // schodzi z półki nawet wtedy, gdy gracz stanie w głębokiej wodzie.
+    let target = busy ? a.offset : 2.4 * side;
+    if (observer) {
+        const dx=observer.x-a.x, dz=observer.z-a.z;
+        target=Math.hypot(dx,dz)<=comfort || a.eating>0 ? a.offset :
+            clamp(a.offset+dx*h.dz-dz*h.dx,-7,7);
+    }
     const remaining = target-a.offset;
-    const offset = a.offset + clamp(remaining,-dt*.41,dt*.41);
+    const stride = dt*(observer ? .82 : .41);
+    const offset = a.offset + clamp(remaining,-stride,stride);
     const x = h.x - h.dx*.69 + h.dz*offset;
     const z = h.z - h.dz*.69 - h.dx*offset;
     const canMove = !busy && Math.abs(remaining)>.07 &&
@@ -73,10 +81,11 @@ function heronStep(a,dt,world) {
         a.x=x; a.z=z;
         a.offset=offset;
     }
-    const heading = Math.atan2(h.dx,h.dz)+(canMove ? Math.sign(remaining)*.84 : 0);
+    const heading = observer ? Math.atan2(observer.x-a.x,observer.z-a.z) :
+        Math.atan2(h.dx,h.dz)+(canMove ? Math.sign(remaining)*.84 : 0);
     a.yaw += clamp(turn(a.yaw,heading),-dt*2,dt*2);
     a.look += (Math.sin(a.age*1.27+a.seed*TAU)*.24*(1-a.feed)-a.look)*dt*8;
-    if (!busy && a.nextFeed<=0) startMeal(a);
+    if (!observer && !busy && a.nextFeed<=0) startMeal(a);
 }
 
 // Wybór kursu jest rzadszy niż animacja. Badamy najpierw zamierzony
@@ -95,7 +104,7 @@ function pickCourse(a,world,birds,observer) {
         dz=sign*(observer.z-a.z);
     }
     const mag = Math.max(.45, Math.hypot(dx,dz));
-    a.pace = Math.min(a.state==='approach' ? .74 : 1,mag*.83);
+    a.pace = Math.min(a.state==='approach' && !a.seeking ? .74 : 1,mag*.83);
     dx/=mag; dz/=mag;
     // Towarzysze wpływają na kurs, ale zachowują odstęp przy skręcie.
     for(const b of birds) {
@@ -122,8 +131,8 @@ function pickCourse(a,world,birds,observer) {
     for (let i=0;i<11;i++) {
         const angle = desired + (i%2 ? 1 : -1)*prefer*Math.ceil(i/2)*.61;
         const x=Math.sin(angle), z=Math.cos(angle);
-        if (observer && sign*((observer.x-a.x)*x+(observer.z-a.z)*z)<-.1) continue;
-        const probe = swan ? 1.03 : .69;
+        if (observer && sign*((observer.x-a.x)*x+(observer.z-a.z)*z)<(a.seeking ? .2 : -.1)) continue;
+        const probe = a.seeking ? .4 : swan ? 1.03 : .69;
         if (!floats(world,a.x+probe*x,a.z+probe*z,h,swan)) continue;
         a.course=angle;
         return;
@@ -199,16 +208,25 @@ function watch(a,dt,observer,comfort,world) {
         a.nextFeed=Math.max(a.nextFeed,heron ? 1.8 : 1);
         a.choiceIn=0;
     }
-    a.feed=Math.max(0,a.feed-dt*3.4);
-    if (!swan && !heron && a.age>=a.watchUntil) {
+    if (a.eating>0) a.feed+=(.36+.24*Math.cos(a.eating*13)-a.feed)*dt*11;
+    else a.feed=Math.max(0,a.feed-dt*3.4);
+    if (heron && comfort && a.age>=a.watchUntil) {
+        heronStep(a,dt,world,observer,comfort);
+        return;
+    }
+    if ((!swan || comfort) && !heron && a.age>=a.watchUntil) {
         // Zachowaj margines do granicy płoszenia i nie prowadź rodziny
         // za graczem z dala od brzegu. Z bliska wystarcza spojrzenie.
         const dx=observer.x-a.x, dz=observer.z-a.z;
         const distance=Math.hypot(dx,dz);
+        // Przy wabieniu pickCourse może wybrać kurs równoległy do brzegu,
+        // nawet jeśli prosta do ręki gracza przebiega już nad lądem.
         const stop=comfort
-            ? distance<=comfort || !floats(world,a.x+.42*dx/distance,a.z+.42*dz/distance,a.home,false)
+            ? a.eating>0 || distance<=comfort || (!a.seeking &&
+                !floats(world,a.x+.42*dx/distance,a.z+.42*dz/distance,a.home,swan))
             : a.calmTime>=1.55 || distance>=(observer.quiet ? 5.8 : 7.25);
-        const limit=Math.hypot(a.home.x-a.x,a.home.z-a.z)>=6.4;
+        const hx=a.x-a.home.x, hz=a.z-a.home.z;
+        const limit=a.seeking ? hx*hx+hz*hz>=9**2 && hx*dx+hz*dz>=0 : Math.hypot(hx,hz)>=6.4;
         const goal=stop || limit ? 'watch' : comfort ? 'approach' : 'withdraw';
         if (a.state!==goal) a.choiceIn=0;
         a.state=goal;

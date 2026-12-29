@@ -43,6 +43,7 @@ export class AnimalObserver {
         this.quiet=player.crouching;
         this.sprint=player.sprinting;
         this.peas=heldItem==='peas' || heldItem==='pea_pod';
+        this.heldItem=heldItem;
 
         // Impuls trwa dłużej niż klatka, żeby także przy 120 Hz dotarł
         // do symulacji zwierząt wykonywanej 30 razy na sekundę.

@@ -107,11 +107,13 @@ export class MarinePopulation {
         const { kind, seed } = group;
         const [size, speed, min, max] = SPECIES[kind];
         const roll = (i, salt) => random(seed, i, 0, salt);
-        const count = Math.min(budget, min + Math.floor(roll(0, 7) * (max - min + 1)));
+        // Przy mniejszym limicie skracamy listę, bez przestawiania ławicy.
+        const total = min + Math.floor(roll(0, 7) * (max - min + 1));
+        const count = Math.min(budget, total);
         if (count < min) return;
         const heading = roll(0, 8) * TAU, sin = Math.sin(heading), cos = Math.cos(heading);
         const turtle = kind === 'turtle', jelly = kind === 'jelly';
-        const spread = turtle ? 1.8 : jelly ? 2.6 : Math.sqrt(count) * size * 0.96;
+        const spread = turtle ? 1.8 : jelly ? 2.6 : Math.sqrt(total) * size * 0.96;
         const start = this.list.length;
         for (let i = 0; i < count * 5 && this.list.length - start < count; i++) {
             const scale = 0.82 + roll(i, 9) * 0.34;
@@ -130,6 +132,8 @@ export class MarinePopulation {
                 down: turtle ? 0.65 * scale : jelly ? 1.03 * scale : length * 0.43
             };
             if (!this.canSwim(a,x,y,z) || this.list.some(b => distance2(a,b) < sq((a.length+b.length) * 0.46))) continue;
+            // Odrzucone miejsca rozstawienia nie zmieniają numeracji ławicy.
+            a.member = this.list.length - start;
             remember(a);
             this.list.push(a);
         }

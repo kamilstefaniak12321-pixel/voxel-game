@@ -15,6 +15,7 @@ import { CHUNK_SIZE, CHUNK_HEIGHT, PLAYER_REACH } from '../config.js';
 import { isChestType } from '../blocks/chest.js';
 import { chestState, isChestEmpty } from '../game/ChestState.js';
 import { Chunk } from '../world/Chunk.js';
+import { cleanFriends, GUEST_FRIEND_LIMIT } from '../world/animals/AnimalFriends.js';
 import { TERRAIN_TYPES } from '../world/terrain/generators.js';
 import { RaftBody } from '../game/RaftPhysics.js';
 import { NetSession, validBlockChange } from './NetSession.js';
@@ -199,9 +200,11 @@ export class NetHost extends NetSession {
             world: {
                 name: info.name, seed: info.seed, terrain: info.terrain, gameMode: game.mode,
                 naturalTrees: info.naturalTrees === true,
+                beaverSites: info.beaverSites,
                 experiments: game.world.experiments, time: game.time.getState(), speed: game.time.speed
             },
-            you: { player: start, inventory: saved?.inventory ?? null, wellbeing: saved?.wellbeing ?? null },
+            you: { player: start, inventory: saved?.inventory ?? null, wellbeing: saved?.wellbeing ?? null,
+                animalFriends: cleanFriends(saved?.animalFriends, GUEST_FRIEND_LIMIT) },
             modified: this.modifiedKeys(),
             state: { chests: this.state.snapshot('chests'), tables: this.state.snapshot('tables'), sewing: this.state.snapshot('sewing'), fires: this.state.snapshot('fires'), drops: this.state.snapshot('drops') },
             rafts: this.raftList(),
@@ -391,6 +394,9 @@ export class NetHost extends NetSession {
             inventory: message.inventory && typeof message.inventory === 'object' ? message.inventory : previous.inventory,
             // Energia i samopoczucie gościa (Wellbeing.load naprawia zły kształt).
             wellbeing: message.wellbeing && typeof message.wellbeing === 'object' ? message.wellbeing : previous.wellbeing,
+            // Edycja skrzyni i starszy klient nie przesyłają oswojonych zwierząt.
+            animalFriends: message.t === MSG.SAVE && Array.isArray(message.animalFriends)
+                ? cleanFriends(message.animalFriends, GUEST_FRIEND_LIMIT) : previous.animalFriends,
             lastSeen: Date.now()
         };
         // Zapis końcowy rozpoznaje stan odebrany podczas trwającej transakcji.

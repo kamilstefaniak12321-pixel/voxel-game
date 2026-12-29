@@ -11,6 +11,17 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.66.0 - Karmienie i oswajanie zwierząt
+
+Wersja robocza. Zmiany względem 1.65.0.
+
+- Każdy gatunek ma ulubiony przysmak. Wyceluj pustą ręką, żeby poznać
+  jego nazwę i sprawdzić, ile zaufania udało Ci się zdobyć.
+- Trzy posiłki wystarczą, by zwierzę Ci zaufało. Gdy wrócisz w pobliże,
+  podejdzie lub podpłynie do Ciebie nawet bez jedzenia.
+- Świat pamięta karmienia każdego osobnika osobno, również w ławicy.
+  Goście mają własny postęp oswajania.
+
 ## 1.65.0 - Jak zwierzęta reagują na gracza
 
 Wersja robocza. Zmiany względem 1.64.0.

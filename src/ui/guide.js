@@ -374,7 +374,10 @@ export const GUIDE = [
         title: 'Co jeszcze warto wiedzieć',
         lines: [
             'Obserwuj zwierzęta z brzegu. Przykucnij i zatrzymaj się na kilka sekund. Bieg, uderzenia i głośny plusk mogą je spłoszyć.',
-            'Trzymaj groch lub strąk grochu w ręku i poczekaj. Zaciekawione kaczki mogą podpłynąć bliżej. Jeżyk po zmroku chętnie podejdzie do owoców.',
+            'Wyceluj pustą ręką w zwierzę, żeby poznać jego przysmak. Kaczkę zwabisz grochem lub strąkiem grochu, wydrę malinami, a jeżyka po zmroku borówkami.',
+            { text: 'Wybierz przysmak na pasku i poczekaj spokojnie. Kiedy zwierzę się zbliży, nakarm je ([use]). Kolejną porcję podaj, gdy skończy jeść.',
+                touch: 'Wybierz przysmak na pasku i poczekaj spokojnie. Stuknij w zwierzę, gdy się zbliży. Kolejną porcję podaj, gdy skończy jeść.' },
+            'Po trzech posiłkach ten sam osobnik zacznie Ci ufać i zbliżać się nawet do pustej ręki. Sprint i nagły hałas wciąż mogą go spłoszyć.',
             'Pochodnia: patyk i żywica (z pnia sosny) albo oliwki → 4 pochodnie. Barwnikiem zmienisz kolor płomienia.',
             { text: 'Tratwa: 2 deski obok siebie. Postaw ją na wodzie i wsiądź ([use]).',
                 touch: 'Tratwa: 2 deski obok siebie. Postaw ją na wodzie i wsiądź stuknięciem.' },

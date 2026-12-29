@@ -13,6 +13,7 @@ import { TorchRenderer } from '../rendering/TorchRenderer.js';
 import { DoorRenderer } from '../rendering/DoorRenderer.js';
 import { Hedgehogs } from './Hedgehogs.js';
 import { AnimalObserver } from './AnimalObserver.js';
+import { AnimalFeeding } from './AnimalFeeding.js';
 import { MarinePopulation } from '../world/animals/MarinePopulation.js';
 import { FreshwaterPopulation } from '../world/animals/FreshwaterPopulation.js';
 import { Waterbirds } from '../world/animals/Waterbirds.js';
@@ -957,6 +958,7 @@ export class Game extends GameInteraction {
             return this.rafts.bodies.some(b=>near(b.pos,3)) || this.waterbirds.list.some(a=>near(a,1.2));
         };
         this.diver = new AnimalObserver(this.world);
+        this.feeding = new AnimalFeeding(this, worldInfo.animalFriends);
 
         // Autozapis.
 
@@ -983,6 +985,7 @@ export class Game extends GameInteraction {
         this.saver.torchBurn = this.torchBurn;
         this.saver.treeTaps = this.treeTaps;
         this.saver.wildfire = this.wildfire;
+        this.saver.feeding = this.feeding;
 
         // Drzewo w locie ląduje, zanim świat zapisze się przy wyjściu.
         this.saver.beforeExitSave = () => this.felling.finishAll();
@@ -1169,6 +1172,7 @@ export class Game extends GameInteraction {
         this.world.updateLightHolds(dt);
         this.doors.update(dt);
         this.diver.update(dt, this.player, this.selectedBlock, breakPressed || !!this.mining);
+        this.feeding.update(dt, this.diver, this.settings.get('potato'));
         this.hedgehogs.update(dt);
         profile?.endStage('effects');
 
@@ -3366,7 +3370,7 @@ export class Game extends GameInteraction {
     updateHud(element) {
 
         const debug = this.settings.get('showDebug');
-        const status = [this.saver.getStatus(), this.rafts?.hint].filter(Boolean).join(' • ');
+        const status = [this.saver.getStatus(), this.feeding?.hint || this.rafts?.hint].filter(Boolean).join(' • ');
         const now = performance.now();
         const hud = this.hudState ??= { element: null, debug: null, status: null, html: null, nextUpdate: 0 };
 

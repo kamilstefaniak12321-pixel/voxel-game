@@ -50,6 +50,11 @@ function behavior(a, dt, observer, water, splash) {
         a.alarmZ = observer.z;
         a.lookAgain = a.age + 7;
         a.left = Math.max(.9, a.left);
+    } else if (a.seeking && a.state !== 'flee') {
+        // Po nurkowaniu wydra wynurza się po drodze. Obie wydry
+        // rozpoznają karmiącego niezależnie od roli w zabawie.
+        if (a.state !== 'curious') begin(a, 'curious', 1);
+        a.left = 1;
     } else if (a.state === 'watch' || a.state === 'curious') {
         // Po spostrzeżeniu człowieka wydra unosi pysk i przypatruje
         // mu się. Śmielsza z pary zbliża się wyłącznie do kogoś, kto
@@ -152,11 +157,20 @@ function chooseCourse(a, world, observer, animals) {
     }
     a.pace = best === -Infinity ? 0 : flee ? 3.25 : play ? .23 : chase ? 2.12 : 1.48;
     if (watching) {
-        a.course = Math.atan2(dx, dz);
-        a.pace = a.state === 'curious' && best > 0 ? clamp((dist - 3.95) * .85, 0, .93) : 0;
+        if (a.seeking) {
+            const x = a.x - h.x, z = a.z - h.z;
+            const limit = x*x + z*z >= 10**2 && x*dx + z*dz >= 0;
+            a.pace = limit || a.eating > 0 || best === -Infinity ? 0 : clamp((dist - 1.72) * 1.4, 0, 1.6);
+            if (!a.pace || Math.sin(a.course)*dx + Math.cos(a.course)*dz <= 0) {
+                a.course = Math.atan2(dx, dz);
+            }
+        } else {
+            a.course = Math.atan2(dx, dz);
+            a.pace = a.state === 'curious' && best > 0 ? clamp((dist - 3.95) * .85, 0, .93) : 0;
+        }
         // Hamowanie w nurcie, żeby nie znosiło zwierzęcia pod nogi gracza.
-        a.waterX *= .12;
-        a.waterZ *= .12;
+        a.waterX *= a.seeking ? 0 : .12;
+        a.waterZ *= a.seeking ? 0 : .12;
     }
     a.chooseIn = .15 + a.seed * .08;
 }
@@ -179,7 +193,8 @@ function pose(a, dt, splash) {
     a.dive = dive;
     a.activity = clamp(.13 + a.speed * .29 + Math.abs(a.vy) * .17, 0, 1);
     a.phase += dt * TAU * (.38 + 1.55 * a.activity);
-    const lift = a.state === 'watch' || a.state === 'curious' ? .19 : 0;
+    const lift = a.seeking && a.eating > 0 ? .13 + .19 * Math.cos(a.eating * 14) :
+        a.state === 'watch' || a.state === 'curious' ? .19 : 0;
     const pitch = Math.atan2(a.vy, .8 + a.speed) + .035 * Math.sin(a.phase) + lift;
     a.pitch += (pitch - a.pitch) * dt * 8;
     a.wakeIn = (a.wakeIn ?? a.seed) - dt;

@@ -1,4 +1,4 @@
-import { CHUNK_SIZE as S, WATER_SURFACE } from '../../config.js';
+import { CHUNK_SIZE as S, CHUNK_HEIGHT, WATER_SURFACE } from '../../config.js';
 import { isSolidId, isWaterSourceId } from '../../blocks/BlockRegistry.js';
 import { random } from '../terrain/RiverVegetation.js';
 import { seedToNumber } from '../Noise.js';
@@ -46,6 +46,22 @@ function spawn(kind,home,x,z,rank,seed) {
     return a;
 }
 
+function swimmer(w,h,kind,rank,seed) {
+    const {x,z,dx,dz}=h;
+    const swan=kind==='swan';
+    const out=(swan ? 2.45 : 1.73)+.64*seed;
+    const side=rank*(swan ? 2.1 : 1.52);
+    // Nie osiedlaj ptaka po drugiej stronie grobli lub pasa trzcin.
+    const bank=swan ? 1.15 : .47;
+    for(let step=0;step<=5;step++) {
+        const t=step/5, d=bank+(out-bank)*t;
+        if (!floats(w,x+dx*d+dz*side*t,z+dz*d-dx*side*t,h,swan)) return null;
+    }
+    return spawn(kind,h,x+dx*out+dz*side,z+dz*out-dx*side,rank,seed);
+}
+
+const group=kind=>kind==='hen' ? 'duck' : kind;
+
 export class Waterbirds {
     constructor(world) {
         this.world=world;
@@ -88,6 +104,65 @@ export class Waterbirds {
         }
     }
 
+    restore(record,low=false,observer) {
+        const {home,kind,rank,seed}=record ?? {};
+        if (!home || !['duck','hen','heron','swan'].includes(kind)) return null;
+        const {x,z,dx,dz,top}=home, w=this.world;
+        const wx=x-.5, wz=z-.5;
+        if (![wx,wz,dx,dz,top].every(Number.isSafeInteger) || Math.abs(dx)+Math.abs(dz)!==1 ||
+            top<0 || top>=CHUNK_HEIGHT ||
+            !Number.isFinite(rank) || !Number.isFinite(home.seed) || home.seed<0 || home.seed>=1) return null;
+        if (kind==='heron') {
+            if (rank!==0 || seed!==home.seed) return null;
+        } else {
+            // Wielkość rodziny zależała od wolnych miejsc przy osiedleniu.
+            const max=kind==='swan' ? 2 : 3;
+            let valid=false;
+            for(let i=0;i<max;i++) {
+                if (kind!=='swan' && (kind==='duck')!==(i===0)) continue;
+                const count=1+2*(i-rank);
+                if (Number.isInteger(count) && count>i && count<=max &&
+                    seed===random(this.seed,wx,wz,8254+i)) valid=true;
+            }
+            if (!valid) return null;
+        }
+        const same=b=>b.home.x===x && b.home.z===z && b.home.top===top &&
+            b.home.dx===dx && b.home.dz===dz;
+        const existing=this.list.find(b=>same(b) && b.kind===kind && b.seed===seed);
+        if (existing) return existing;
+        // Współdzielony brzeg łączy rodzinę także po ponownym wczytaniu.
+        const h=this.list.find(same)?.home ?? {x,z,dx,dz,top,seed:home.seed,y:top+WATER_SURFACE};
+        if (this.resting.some(r=>r.until>this.time && distance2(r,h)<14**2)) return null;
+        const type=group(kind), cap=(type==='duck' ? 3 : 1)*(low ? 1 : 2);
+        const total=low ? 5 : 10, count=this.list.filter(b=>group(b.kind)===type).length;
+        if (this.list.length>total || count>cap) return null;
+        let replace=-1;
+        if (this.list.length===total || count===cap) {
+            if (!observer || !(record.meals>0) || !(distance2(h,observer)<=13**2)) return null;
+            let farthest=19**2;
+            for (const [i,b] of this.list.entries()) {
+                if (group(b.kind)!==type || b.meals || b.tamed || b.eating>0 ||
+                    inFlight(b) || b.state==='alert') continue;
+                const d=distance2(b,observer);
+                if (d>farthest) { replace=i; farthest=d; }
+            }
+            if (replace<0) return null;
+        }
+        const biome=w.biomeAt(wx,wz);
+        if ((biome!=='river' && biome!=='lake') || !isSolidId(w.getBlockId(wx-dx,top,wz-dz)) ||
+            !openWater(w,wx,top,wz,true)) return null;
+        for(let y=top+3;y<=top+7;y++) if (isSolidId(w.getBlockId(wx,y,wz))) return null;
+        let a;
+        if (kind==='heron') {
+            if (!ledge(w,wx-dx,wz-dz,h)) return null;
+            a=spawn(kind,h,x-dx*.69,z-dz*.69,rank,seed);
+        } else a=swimmer(w,h,kind,rank,seed);
+        if (!a || this.list.some(b=>distance2(a,b)<1.5)) return null;
+        if (replace>=0) this.list[replace]=a;
+        else this.list.push(a);
+        return a;
+    }
+
     settle(h,observer,low) {
         const {x,z,dx,dz,top}=h;
         let ducks=low ? 3 : 6, swans=low ? 1 : 2, herons=low ? 1 : 2;
@@ -115,19 +190,8 @@ export class Waterbirds {
         for(let i=0;i<count;i++) {
             const seed=random(this.seed,Math.floor(x),Math.floor(z),8254+i);
             const rank=i-(count-1)*.5;
-            const out=(swan ? 2.45 : 1.73)+.64*seed;
-            const side=rank*(swan ? 2.1 : 1.52);
-            const px=x+dx*out+dz*side, pz=z+dz*out-dx*side;
-            // Nie osiedlaj ptaka po drugiej stronie grobli lub pasa trzcin.
-            const bank=swan ? 1.15 : .47;
-            let clear=true;
-            for(let step=0;step<=5;step++) {
-                const t=step/5, d=bank+(out-bank)*t;
-                if (!floats(w,x+dx*d+dz*side*t,z+dz*d-dx*side*t,h,swan)) { clear=false; break; }
-            }
-            if (!clear) continue;
-            const a=spawn(swan ? 'swan' : i ? 'hen' : 'duck',h,px,pz,rank,seed);
-            if(distance2(a,observer)<9**2 || this.list.some(b=>distance2(a,b)<1.5)) continue;
+            const a=swimmer(w,h,swan ? 'swan' : i ? 'hen' : 'duck',rank,seed);
+            if(!a || distance2(a,observer)<9**2 || this.list.some(b=>distance2(a,b)<1.5)) continue;
             this.list.push(a);
         }
         return this.list.length>before;
@@ -147,6 +211,7 @@ export class Waterbirds {
         let level=sensePlayer(a,observer,STEP,range,eye);
         if ((level || a.calmTime>0) && !observer.visible && !sees(a,observer,this.world,a.y+eye)) {
             level=a.reaction=a.calmTime=0;
+            a.seeking=false;
         }
         // W ślepym zaułku pomiędzy tamą i brzegiem dwa zwierzęta
         // mogą wzajemnie zablokować sobie drogę. Daj im czas na ominięcie.
@@ -160,17 +225,23 @@ export class Waterbirds {
                 }
             }
         }
+        if (obstacle && (a.tamed || a.seeking) && level!==FLEE) {
+            // Zwolnij przesmyk płynąc, bez płoszenia oswojonej rodziny.
+            forageStep(a,STEP,this.world,this.neighbors,this.onSplash);
+            return;
+        }
         if (!obstacle && level!==FLEE) {
             // Groch zainteresuje tylko krzyżówki, gdy gracz da im
             // chwilę na oswojenie się. Alarm ma zawsze pierwszeństwo.
             const peas=!heron && !swan && observer.peas && observer.still>=1.5 && a.calmTime>=1.5;
+            const comfort=a.seeking ? (swan ? 2.05 : 1.65) : peas ? .82*range : 0;
             forageStep(a,STEP,this.world,this.neighbors,this.onSplash,
-                level===WATCH || peas ? observer : null,peas ? .82*range : 0);
+                level===WATCH || peas ? observer : null,comfort);
             return;
         }
         // Stado zauważa alarm w krótkich odstępach, a nie jednocześnie.
         for(const b of this.list) {
-            if (b.home!==a.home || inFlight(b)) continue;
+            if (b.home!==a.home || inFlight(b) || (b!==a && (b.tamed || b.seeking || b.eating>0))) continue;
             b.state='alert';
             b.startledBy=obstacle;
             b.liftAt=this.time+.13+(b===a ? .09 : .21+.27*b.seed);

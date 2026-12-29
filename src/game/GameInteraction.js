@@ -102,11 +102,16 @@ export class GameInteraction {
 
         let breakPressed = input.consumeMousePress(0);
         let placePressed = input.consumeMousePress(2);
+
+        // Z pokładu też można karmić. AnimalTarget uwzględnia inne tratwy na linii wzroku.
+        if (placePressed && !breakPressed && this.feeding?.interact(this.currentHit)) {
+            placePressed = false;
+            this.mining = null;
+        }
         const raftInteraction = this.rafts?.interact({ breakPressed, placePressed, terrainHit: this.currentHit });
         if (raftInteraction) { breakPressed = false; placePressed = false; this.mining = null; }
-
-        // Jeżyk pod celownikiem (1.18.0): LPM - zwija się, PPM z jagodami - je.
-        if (!raftInteraction && this.hedgehogs?.interact({ breakPressed, placePressed, terrainHit: this.currentHit })) {
+        if (!raftInteraction && (breakPressed || !this.feeding) &&
+            this.hedgehogs?.interact({ breakPressed, placePressed, terrainHit: this.currentHit })) {
             breakPressed = false; placePressed = false; this.mining = null;
         }
 

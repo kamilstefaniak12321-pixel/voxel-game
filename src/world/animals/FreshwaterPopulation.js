@@ -97,8 +97,9 @@ export class FreshwaterPopulation {
         const {kind,bottom} = group;
         const [size,speed,min,max] = FRESH_SPECIES[kind];
         const roll = (i,salt) => random(seed,i,0,salt);
-        const n = Math.min(budget,min+Math.floor(roll(0,1)*(max-min+1)));
-        const yaw = roll(0,2)*TAU, spread = size*Math.sqrt(n);
+        const total = min+Math.floor(roll(0,1)*(max-min+1));
+        const n = Math.min(budget,total);
+        const yaw = roll(0,2)*TAU, spread = size*Math.sqrt(total);
         const start = this.list.length;
         for (let i=0; i<n*3 && group.count<n; ++i) {
             const scale = 0.84+roll(i,3)*0.32, length = size*scale;
@@ -112,6 +113,7 @@ export class FreshwaterPopulation {
                 phase:roll(i,9)*TAU,seed:roll(i,10),activity:0.5,age:0,
                 radius:length*0.53,up:length*0.43,down:bottom ? 0 : length*0.43};
             if (!this.canSwim(a,x,y,z) || this.list.some(b => distance2(a,b)<((length+b.length)*0.49)**2)) continue;
+            a.member = group.count;
             remember(a);
             this.list.push(a);
             group.count++;

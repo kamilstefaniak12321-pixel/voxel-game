@@ -21,6 +21,47 @@ Nowe zwierzę = żadnego zdrowia, żadnych łupów z "pokonania", żadnego
 osiągnięcia za krzywdę. Test `sprawdz_jezyka.mjs` pilnuje tego dla
 jeżyka.
 
+## Karmienie i oswajanie (1.66.0)
+
+Wyceluj pustą ręką z odległości do pięciu bloków. Podpowiedź pokaże
+ulubiony przysmak i postęp tego osobnika. Wybierz przysmak na pasku,
+zatrzymaj się i poczekaj. Gdy zwierzę podejdzie, kliknij prawym przyciskiem
+myszy albo stuknij w nie na ekranie dotykowym. Każdą porcję podaj osobno,
+kiedy zwierzę skończy jeść. W trybie przygodowym znika jedna sztuka
+z wybranego stosu. Pomyłka lub zbyt szybkie kliknięcie nic nie kosztują.
+
+| Zwierzę | Przysmak w grze |
+|---|---|
+| Jeżyk | Borówki, przyjmuje też pozostałe owoce z dotychczasowej listy |
+| Krzyżówka | Groch lub strąk grochu |
+| Łabędź | Pestki dyni |
+| Czapla | Żurawina |
+| Bóbr | Jabłko |
+| Wydra | Maliny |
+| Żaba | Poziomki |
+| Rak | Kawałek dyni |
+| Pstrąg | Jeżyny |
+| Okoń | Czerwone porzeczki |
+| Płoć | Strąk grochu |
+| Szczupak | Agrest |
+| Sardynka | Winogrona |
+| Makrela | Czarne porzeczki |
+| Błazenek | Truskawki |
+| Pokolec | Strąk fasoli |
+| Chetonik | Płatki dzikiej róży |
+| Meduza | Kwiat bzu czarnego |
+| Żółw morski | Cukinia |
+
+Po trzeciej porcji zwierzę samo podchodzi lub podpływa, gdy Cię zauważy.
+Może się spłoszyć, ale zaufania nie traci. Pozostaje w swoim środowisku,
+więc odwiedzaj je w pobliżu miejsca spotkania. Jeżyk nadal śpi za dnia
+i zimą, a bóbr po powitaniu wraca do pracy. Zmiana brzegu lub usunięcie
+wody może uniemożliwić ponowne pojawienie się zwierzęcia.
+
+W świecie zapisują się także pojedyncze karmienia. Gospodarz przechowuje
+osobno do 256 ostatnich relacji każdego gościa. Ta funkcja wymaga gry
+w wersji 1.66.0 lub nowszej po obu stronach.
+
 ## Obserwacja zwierząt (1.65.0)
 
 Podejdź w kucki i zatrzymaj się, zanim zwierzę zacznie uciekać.

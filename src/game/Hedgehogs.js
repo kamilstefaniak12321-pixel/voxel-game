@@ -140,6 +140,11 @@ export class Hedgehogs {
         me.speed = dt > 0 ? Math.min(20, moved / dt) : 0;
         me.x = player.x; me.y = player.y; me.z = player.z;
         me.food = HEDGEHOG_FOODS.has(game.selectedBlock);
+        const senses = game.diver;
+        me.visible = senses?.visible;
+        me.quiet = senses?.quiet;
+        me.sprint = senses?.sprint;
+        me.noise = Math.max(senses?.noise ?? 0, senses?.splash ?? 0);
         this.last.copy(player); this.hasLast = true;
         env.players.length = 0;
         env.players.push(me);

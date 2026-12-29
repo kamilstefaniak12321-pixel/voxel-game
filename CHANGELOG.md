@@ -11,6 +11,20 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.65.0 - Jak zwierzęta reagują na gracza
+
+Wersja robocza. Zmiany względem 1.64.0.
+
+- Podejdź w kucki i zatrzymaj się na kilka sekund. Zwierzęta mogą
+  popatrzeć na Ciebie i wrócić do swoich zajęć. Bieg, uderzenia
+  i głośne wejście do wody płoszą je z większej odległości.
+- Zaciekawiona wydra podpływa bliżej. Kaczki możesz zwabić, trzymając
+  groch lub strąk grochu. Łabędzie obracają się ku Tobie, a czaple
+  przerywają polowanie. Jeśli podejdziesz za blisko, ptaki odlatują.
+- Bóbr przerywa pracę, uderza ogonem o wodę i szuka schronienia.
+  Po uspokojeniu wraca do przerwanej budowy. Żaby zastygają przed
+  skokiem, raki odskakują w tył, a spłoszone ławice się rozpraszają.
+
 ## 1.64.0 - Bobry i wydry
 
 Wersja robocza. Zmiany względem 1.63.0.

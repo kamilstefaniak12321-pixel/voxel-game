@@ -21,6 +21,32 @@ Nowe zwierzę = żadnego zdrowia, żadnych łupów z "pokonania", żadnego
 osiągnięcia za krzywdę. Test `sprawdz_jezyka.mjs` pilnuje tego dla
 jeżyka.
 
+## Obserwacja zwierząt (1.65.0)
+
+Podejdź w kucki i zatrzymaj się, zanim zwierzę zacznie uciekać.
+Obserwuj, czy odwraca głowę lub przerywa jedzenie. Po kilku sekundach
+bez ruchu wiele zwierząt wraca do swoich zajęć. Bieg w ich kierunku,
+uderzenia, twarde lądowanie i plusk przy wpadnięciu do wody zwiększają
+dystans, z którego reagują. Pełne, nieprzezroczyste bloki zasłaniają gracza.
+
+- Kaczki początkowo się odsuwają. Jeśli spokojnie stoisz z grochem
+  lub strąkiem w ręku, mogą zawrócić i podpłynąć. Przedmiotu nie ubywa.
+  Łabędź patrzy w Twoją stronę, czapla zastyga. Przy zagrożeniu
+  odlatuje całe stado.
+- Jedna z pary wydr może podpłynąć do spokojnego obserwatora. Bóbr
+  zatrzymuje się z gałęzią, a przy alarmie daje plusk ogonem i odpływa.
+  Po uspokojeniu wraca do tej samej dostawy.
+- Żaba obserwuje gracza przed skokiem. Rak odskakuje w tył, po czym
+  czeka z uniesionymi szczypcami. Ryby rozstępują się łagodnie lub
+  rozpraszają, szczupak dłużej czeka w ukryciu. Żółw omija nurka
+  szerokim łukiem, meduzy nadal dryfują.
+- Jeżyk po chwili spokoju przestaje patrzeć na gracza i wraca do
+  węszenia. Hałas może go spłoszyć. Zaufanie po karmieniu nadal działa.
+
+Reakcje dotyczą lokalnego gracza. Chwilowe oswojenie z jego obecnością
+znika po odejściu zwierzęcia z symulacji. Stan budowy bobra nadal
+zapisuje się ze światem.
+
 ## Bobry i wydry (1.64.0)
 
 Na naturalnej płyciźnie bóbr buduje od strony brzegu. Zaczyna od dna,

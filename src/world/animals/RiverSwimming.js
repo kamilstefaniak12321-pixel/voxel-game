@@ -1,5 +1,6 @@
 import { isSolidId } from '../../blocks/BlockRegistry.js';
 import { swimStep } from './Swimming.js';
+import { sensePlayer, WATCH, FLEE } from './AnimalAwareness.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
@@ -81,24 +82,28 @@ function seekCover(a, time, world, canSwim) {
 }
 
 function crawl(a, dt, time, observer, canSwim, world) {
-    const ox = observer ? observer.x - a.x : 0, oz = observer ? observer.z - a.z : 0;
-    const near = observer && ox * ox + oz * oz + (observer.y - a.y) ** 2 < 2.25 ** 2;
+    const previous = a.reaction;
+    const reaction = sensePlayer(a, observer, dt, 2.46 + .25 * a.seed, .11);
+    const watching = reaction === WATCH || reaction === FLEE;
     a.alarm = Math.max(0, (a.alarm ?? 0) - dt);
-    if (near && a.alarm === 0) {
+    // Po jednym odrzucie rak zastyga ze szczypcami skierowanymi ku
+    // zagrożeniu. Nie uderza raz za razem w tę samą przeszkodę.
+    if (reaction === FLEE && previous !== FLEE && a.alarm === 0) {
         a.alarm = 2.6;
         a.seekIn = 0;
     }
-    // Najpierw obrót szczypcami do zagrożenia, następnie odrzut ogonem.
     const escaping = a.alarm > 1.85;
-    if (escaping && near) a.courseYaw = Math.atan2(ox, oz);
-    if (!escaping && !(a.seekIn > 0)) seekCover(a, time, world, canSwim);
+    if (watching && (!escaping || reaction === FLEE)) {
+        a.courseYaw = Math.atan2(observer.x - a.x, observer.z - a.z);
+        a.seekIn = 0;
+    } else if (!escaping && !(a.seekIn > 0)) seekCover(a, time, world, canSwim);
     a.seekIn -= dt;
     const angle = a.courseYaw - a.yaw;
     a.turn = clamp(Math.atan2(Math.sin(angle), Math.cos(angle)) * 1.9, -1, 1);
     a.yaw += a.turn * dt * (escaping ? 7.8 : 2.55);
     const burst = escaping && Math.cos(angle) > 0.72;
     const forage = clamp(0.75 + 0.91 * Math.sin(time * 2.1 + a.seed * TAU), 0, 1);
-    const speed = escaping ? (burst ? -2.35 : 0) : a.cruise * forage * Math.max(0, Math.cos(angle));
+    const speed = burst ? -2.35 : escaping || watching ? 0 : a.cruise * forage * Math.max(0, Math.cos(angle));
     a.speed += (speed - a.speed) * dt * (escaping ? 16 : 8);
     const x = a.x + Math.sin(a.yaw) * a.speed * dt, z = a.z + Math.cos(a.yaw) * a.speed * dt;
     if (supported(world, x, a.y, z) && canSwim(a, x, a.y, z)) {

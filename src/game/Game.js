@@ -12,6 +12,7 @@ import { Tutorial } from './Tutorial.js';
 import { TorchRenderer } from '../rendering/TorchRenderer.js';
 import { DoorRenderer } from '../rendering/DoorRenderer.js';
 import { Hedgehogs } from './Hedgehogs.js';
+import { AnimalObserver } from './AnimalObserver.js';
 import { MarinePopulation } from '../world/animals/MarinePopulation.js';
 import { FreshwaterPopulation } from '../world/animals/FreshwaterPopulation.js';
 import { Waterbirds } from '../world/animals/Waterbirds.js';
@@ -955,7 +956,7 @@ export class Game extends GameInteraction {
             }
             return this.rafts.bodies.some(b=>near(b.pos,3)) || this.waterbirds.list.some(a=>near(a,1.2));
         };
-        this.diver = {};
+        this.diver = new AnimalObserver(this.world);
 
         // Autozapis.
 
@@ -1167,6 +1168,7 @@ export class Game extends GameInteraction {
         this.torches.update(dt);
         this.world.updateLightHolds(dt);
         this.doors.update(dt);
+        this.diver.update(dt, this.player, this.selectedBlock, breakPressed || !!this.mining);
         this.hedgehogs.update(dt);
         profile?.endStage('effects');
 
@@ -1273,9 +1275,7 @@ export class Game extends GameInteraction {
         this.updateView();
 
         this.water.update(dt);
-        const {pos, vel} = this.player, diver = this.diver;
-        diver.x = pos.x; diver.y = pos.y + 1; diver.z = pos.z;
-        diver.vx = vel.x; diver.vy = vel.y; diver.vz = vel.z;
+        const diver = this.diver;
         const low = this.settings.get('potato');
         this.marine.update(dt, diver, low);
         this.freshwater.update(dt, diver, low);

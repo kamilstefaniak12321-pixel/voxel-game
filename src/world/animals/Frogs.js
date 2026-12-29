@@ -3,6 +3,7 @@ import { WATER_SURFACE } from '../../config.js';
 import { seedToNumber } from '../Noise.js';
 import { random } from '../terrain/RiverVegetation.js';
 import { remember, SWIM_TICK as STEP } from './MarinePopulation.js';
+import { sensePlayer, WATCH, FLEE } from './AnimalAwareness.js';
 
 const TAU = Math.PI * 2;
 const DIRECTIONS = [[1,0], [0,1], [-1,0], [0,-1]];
@@ -62,11 +63,20 @@ function step(a, observer, splash) {
     a.age += STEP;
     a.timer += STEP;
     a.phase += TAU * STEP * (0.51 + a.seed * 0.17 + a.activity * 0.85);
-    if (a.state === 'idle') {
-        // Oddychanie i sporadyczne rozglądanie się przed skokiem.
-        const danger = distance(a, observer) < 3.25 + 1.2 * a.seed;
+    const reaction = sensePlayer(a, observer, STEP, 3.55 + 1.2 * a.seed, .16);
+    if (a.state === 'idle' || a.state === 'watch') {
+        // Po zauważeniu ruchu żaba zastyga. Przy alarmie kończy zwrot
+        // w kierunku wody, także gdy gracz zdążył już przebiec obok.
+        if (reaction === FLEE) a.launching = true;
+        if (!a.launching && reaction === WATCH) {
+            a.state = 'watch';
+            face(a, Math.atan2(observer.x - a.x, observer.z - a.z));
+            return;
+        }
+        a.state = 'idle';
         const glance = Math.sin(a.phase * 0.38) * Math.max(0, Math.sin(a.phase * 0.19));
-        if (face(a, a.heading + (danger ? 0 : glance)) && danger) {
+        if (face(a, a.heading + (a.launching ? 0 : glance)) && a.launching) {
+            a.launching = false;
             a.state = 'leap';
             a.timer = 0;
         }
@@ -75,7 +85,7 @@ function step(a, observer, splash) {
     if (a.state === 'swim') {
         // Po pierwszym zanurzeniu żaba odpływa od brzegu. Wraca dopiero
         // po odejściu gracza, z zapasem dystansu żeby uniknąć pętli skoków.
-        const safe = distance(h, observer) > 6.5 && distance(a, observer) > 5;
+        const safe = reaction !== FLEE && distance(h, observer) > 6.5 && distance(a, observer) > 5;
         const returning = safe && a.timer > 3.8 + a.seed * 2;
         const goal = returning ? a.landing : a.reach;
         const moving = Math.abs(goal - a.offset) > 0.001;

@@ -3,6 +3,7 @@ import { isSolidId, isWaterSourceId } from '../../blocks/BlockRegistry.js';
 import { random } from '../terrain/RiverVegetation.js';
 import { seedToNumber } from '../Noise.js';
 import { SWIM_TICK as STEP, remember } from './MarinePopulation.js';
+import { sensePlayer, WATCH, FLEE } from './AnimalAwareness.js';
 import { startFlight, flyStep } from './BirdFlight.js';
 import { floats, forageStep, ledge, openWater } from './BirdForaging.js';
 
@@ -23,8 +24,7 @@ function snapshot(a) {
 }
 
 // Nie płoszymy ptaków przez ściany, skarpy ani strop jaskini.
-function sees(a,observer,world) {
-    const y = a.y + (a.kind==='heron' ? 1.33 : a.kind==='swan' ? .74 : .39);
+function sees(a,observer,world,y) {
     const dx = observer.x-a.x, dy = observer.y+.48-y, dz = observer.z-a.z;
     const steps = Math.ceil(Math.max(Math.abs(dx),Math.abs(dy),Math.abs(dz))*2);
     for(let i=1;i<steps;i++) {
@@ -41,7 +41,7 @@ function spawn(kind,home,x,z,rank,seed) {
         state:heron ? 'wade' : 'swim',scale:.91+.16*seed,age:0,
         yaw,pitch:0,roll:0,phase:seed*TAU,look:0,walk:0,flight:0,glide:0,feed:0,
         nextFeed:1.55+seed*3.35,offset:0,course:yaw,cruise:(swan ? .87 : 1.07)*(.92+.17*seed),
-        choiceIn:0,wakeIn:seed*1.6,speed:0,currentX:0,currentZ:0,pace:0,checkPlayer:0 };
+        choiceIn:0,wakeIn:seed*1.6,speed:0,currentX:0,currentZ:0,pace:0,checkPassage:0 };
     snapshot(a);
     return a;
 }
@@ -133,28 +133,41 @@ export class Waterbirds {
         return this.list.length>before;
     }
 
-    alert(a,observer) {
+    shoreStep(a,observer) {
         if (a.state==='alert') {
             a.feed=Math.max(0,a.feed-STEP*6);
             a.look*=.79;
             a.walk*=.83;
             if (this.time>=a.liftAt) startFlight(a,a.startledBy ?? observer,this.world);
-            return true;
+            return;
         }
-        if (this.time<a.checkPlayer) return false;
-        a.checkPlayer=this.time+.13+.04*a.seed;
-        const speed=Math.hypot(observer.vx ?? 0,observer.vz ?? 0);
-        const fear=(a.kind==='heron' ? 8.3 : a.kind==='swan' ? 6.7 : 5.4) + a.seed + Math.min(1.7,.26*speed);
+        const heron=a.kind==='heron', swan=a.kind==='swan';
+        const range=(heron ? 7.7 : swan ? 4.35 : 5.25)+.68*a.seed;
+        const eye=heron ? 1.33 : swan ? .74 : .39;
+        let level=sensePlayer(a,observer,STEP,range,eye);
+        if ((level || a.calmTime>0) && !observer.visible && !sees(a,observer,this.world,a.y+eye)) {
+            level=a.reaction=a.calmTime=0;
+        }
         // W ślepym zaułku pomiędzy tamą i brzegiem dwa zwierzęta
         // mogą wzajemnie zablokować sobie drogę. Daj im czas na ominięcie.
         let obstacle=null;
-        for(const b of this.neighbors) {
-            if(b.kind==='beaver' && b.waiting>1.8 && distance2(a,b)<1.4**2) {
-                obstacle=b;
-                break;
+        if (this.time>=a.checkPassage) {
+            a.checkPassage=this.time+.13+.04*a.seed;
+            for(const b of this.neighbors) {
+                if(b.kind==='beaver' && b.waiting>1.8 && distance2(a,b)<1.4**2) {
+                    obstacle=b;
+                    break;
+                }
             }
         }
-        if (!obstacle && (distance2(a,observer)>fear*fear || !sees(a,observer,this.world))) return false;
+        if (!obstacle && level!==FLEE) {
+            // Groch zainteresuje tylko krzyżówki, gdy gracz da im
+            // chwilę na oswojenie się. Alarm ma zawsze pierwszeństwo.
+            const peas=!heron && !swan && observer.peas && observer.still>=1.5 && a.calmTime>=1.5;
+            forageStep(a,STEP,this.world,this.neighbors,this.onSplash,
+                level===WATCH || peas ? observer : null,peas ? .82*range : 0);
+            return;
+        }
         // Stado zauważa alarm w krótkich odstępach, a nie jednocześnie.
         for(const b of this.list) {
             if (b.home!==a.home || inFlight(b)) continue;
@@ -164,7 +177,6 @@ export class Waterbirds {
         }
         a.home.until=this.time+38+18*a.seed;
         this.resting.push(a.home);
-        return true;
     }
 
     update(dt,observer,low=false,mammals=[]) {
@@ -194,7 +206,7 @@ export class Waterbirds {
                     if (distance2(a.home,observer)>(range+10)**2) continue;
                     if (a.kind==='heron' ? !ledge(this.world,Math.floor(a.x),Math.floor(a.z),a.home)
                         : !floats(this.world,a.x,a.z,a.home,a.kind==='swan')) continue;
-                    if (!this.alert(a,observer)) forageStep(a,STEP,this.world,this.neighbors,this.onSplash);
+                    this.shoreStep(a,observer);
                 }
                 this.list[n++]=a;
             }

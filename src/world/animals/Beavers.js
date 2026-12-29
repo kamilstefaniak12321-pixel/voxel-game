@@ -1,5 +1,6 @@
 import { CHUNK_SIZE as S, CHUNK_HEIGHT, WORLD_BORDER } from '../../config.js';
 import { AIR_ID, WATER_SOURCE_ID as WATER, getBlockId } from '../../blocks/BlockRegistry.js';
+import { sensePlayer, WATCH, FLEE } from './AnimalAwareness.js';
 
 const GROUND = new Set(['sand','mud','gravel','dirt','clay','stone','grass'].map(getBlockId).filter(Boolean));
 const wood = new Set(['dam_x','dam_z','crest_x','crest_z','lodge','roof','slope']
@@ -100,18 +101,23 @@ function free(w,a,x,z) {
     return w.getBlockId(x,a.site.top,z)===WATER && w.getBlockId(x,a.site.top+1,z)===AIR_ID;
 }
 
-// Powrót po tym samym przesmyku. Wąskie zakręty bóbr pokonuje
-// wolniej, obracając najpierw głowę i ogon w nowym kierunku.
-function swimTo(a,w,goal,dt,neighbors) {
+function waypoint(a,goal) {
     const {site:s,fork}=a;
     const cross=Math.abs((goal.x-a.x+.5)*s.dz-(goal.z-a.z+.5)*s.dx);
     const along=Math.abs((goal.x-a.x+.5)*s.dx+(goal.z-a.z+.5)*s.dz);
-    const aim=cross>.12 && along>.12 ? fork : goal;
+    return cross>.12 && along>.12 ? fork : goal;
+}
+
+// Powrót po tym samym przesmyku. Wąskie zakręty bóbr pokonuje
+// wolniej, obracając najpierw głowę i ogon w nowym kierunku.
+function swimTo(a,w,goal,dt,neighbors) {
+    const aim=waypoint(a,goal);
     const dx=aim.x+.5-a.x, dz=aim.z+.5-a.z;
     const dist=Math.hypot(dx,dz);
     if(dist<.085 && aim===goal) return true;
     const delta=steer(a,dx,dz,dt);
-    const speed=(1.68+.21*Math.sin(a.phase))*Math.max(0,Math.cos(delta));
+    const pace=a.state==='flee' ? 2.85 : 1.68;
+    const speed=(pace+.21*Math.sin(a.phase))*Math.max(0,Math.cos(delta));
     a.speed+=.21*(speed-a.speed);
     const step=Math.min(dist,dt*a.speed);
     if(dist>.001) {
@@ -134,27 +140,106 @@ function swimTo(a,w,goal,dt,neighbors) {
     return false;
 }
 
+// Nie uciekaj wprost przez gracza stojącego w przesmyku. Na otwartym
+// brzegu bóbr może wypłynąć jeszcze kilka metrów poza koniec tamy.
+function shelter(a,w,observer) {
+    let outer=a.outer;
+    for(let i=5;i<=8;i++) {
+        const p=point(a.site,i,1);
+        if(!free(w,a,p.x,p.z)) break;
+        outer=p;
+    }
+    let best=null, score=Math.hypot(a.x-observer.x,a.z-observer.z)+.1;
+    for(const goal of [outer,a.entrance,a.pickup]) {
+        const distance=Math.hypot(goal.x+.5-observer.x,goal.z+.5-observer.z);
+        if(distance<=score) continue;
+        const via=waypoint(a,goal);
+        if(blocked(a.x,a.z,via,observer) ||
+            (via!==goal && blocked(via.x+.5,via.z+.5,goal,observer))) continue;
+        best=goal; score=distance;
+    }
+    return best;
+}
+
+function blocked(x,z,to,observer) {
+    const dx=to.x+.5-x, dz=to.z+.5-z;
+    const ox=observer.x-x, oz=observer.z-z;
+    const t=Math.min(1,(ox*dx+oz*dz)/Math.max(.001,dx*dx+dz*dz));
+    return t>0 && (ox-t*dx)**2+(oz-t*dz)**2<1;
+}
+
+function disturb(a,w,observer,dt,splash) {
+    const level=sensePlayer(a,observer,dt,4.6+.4*a.seed,.13);
+    if(level===FLEE) {
+        if(a.state!=='flee') {
+            a.state='flee';
+            a.alarm=0;
+            a.escapeIn=0;
+            a.waiting=0;
+            a.recover=2.8+a.seed;
+        }
+        a.recover=Math.max(a.recover,1.5);
+        if(a.escapeIn<=0) {
+            a.refuge=shelter(a,w,observer);
+            a.escapeIn=.5;
+        }
+    }
+    if(a.state==='flee') {
+        a.escapeIn-=dt;
+        a.recover-=dt;
+        a.alarm+=dt;
+        if(a.alarm>=.2 && a.alarm-dt<.2) {
+            const x=a.x-.46*Math.sin(a.yaw), z=a.z-.46*Math.cos(a.yaw);
+            if(free(w,a,x,z)) splash?.(x,a.surface,z,1);
+            else splash?.(a.x,a.surface,a.z,1);
+            a.wakeIn=1;
+        }
+        if(a.recover>0) return;
+        a.state='watch';
+    }
+    if(level===WATCH) a.state='watch';
+    else if(a.state==='watch') a.state=a.loaded ? 'carry' : 'return';
+}
+
 export function beaverStep(a,dt,pop,observer) {
     const {world:w,onSplash:splash}=pop;
     if(!free(w,a,a.x,a.z)) return false;
     const s=a.site, p=pop.canBuild ? a.steps[s.done] : null;
     if(!p && (a.state==='carry' || a.state==='build' || a.state==='gather')) a.state='return';
+    // Po alarmie najpierw wracamy z gałęzią na miejsce tej samej
+    // dostawy. Samo uspokojenie nie pozwala postawić bloku z oddali.
+    if(a.state!=='watch' && a.state!=='flee') a.loaded=a.state==='carry' || a.state==='build';
+    if(!p) a.loaded=false;
+    disturb(a,w,observer,dt,splash);
+    const fleeing=a.state==='flee', watching=a.state==='watch';
     const build=a.state==='build', gather=a.state==='gather';
     const working=build || gather;
-    const carrying=a.state==='carry' || build;
+    const carrying=a.loaded;
     a.carry+=.25*((carrying ? 1 : 0)-a.carry);
     a.work+=.2*((working ? 1 : 0)-a.work);
     a.activity+=.15*(Math.min(1,a.speed*.6+.09)-a.activity);
     a.phase+=dt*(2.5+5*a.activity);
     a.roll=.07*a.turn+.022*Math.sin(a.phase);
-    const depth=build ? Math.min(s.top-p.y,s.top-walkableFloor(w,a)) : 0;
+    const depth=fleeing && a.alarm>.2 ? .43 : build ? Math.min(s.top-p.y,s.top-walkableFloor(w,a)) : 0;
     a.dive+=.15*((depth>0 ? 1 : 0)-a.dive);
-    a.pitch+=.17*((build ? Math.max(-.57,.36*(p.y-a.surface+.6)) : gather ? .13 : 0)-a.pitch);
+    const pitch=fleeing ? (a.alarm<=.2 ? -.43 : a.alarm<.47 ? .21 : 0) :
+        watching ? .16 : build ? Math.max(-.57,.36*(p.y-a.surface+.6)) : gather ? .13 : 0;
+    a.pitch+=.17*(pitch-a.pitch);
     a.y+=.16*(a.surface+.013*Math.sin(a.phase*.8)+a.work*.06-Math.max(0,depth)*.85-a.y);
     a.wakeIn-=dt;
     if (a.wakeIn<=0 && a.speed>.5 && a.dive<.3) {
         splash?.(a.x,a.surface,a.z,.23+.1*a.activity);
         a.wakeIn=1.1+.45*a.seed;
+    }
+    if(watching || fleeing) {
+        if(fleeing && a.alarm>.24 && a.refuge) {
+            const arrived=swimTo(a,w,a.refuge,dt,pop.neighbors);
+            if(arrived===false) return true;
+            a.refuge=null;
+        }
+        a.speed*=.68;
+        if(watching) steer(a,observer.x-a.x,observer.z-a.z,dt);
+        return true;
     }
     if(working) {
         const dx=build ? p.x+.5-a.x : -s.dx;

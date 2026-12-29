@@ -75,29 +75,34 @@ function heronStep(a,dt,world) {
     }
     const heading = Math.atan2(h.dx,h.dz)+(canMove ? Math.sign(remaining)*.84 : 0);
     a.yaw += clamp(turn(a.yaw,heading),-dt*2,dt*2);
-    a.look = Math.sin(a.age*1.27+a.seed*TAU)*.24*(1-a.feed);
+    a.look += (Math.sin(a.age*1.27+a.seed*TAU)*.24*(1-a.feed)-a.look)*dt*8;
     if (!busy && a.nextFeed<=0) startMeal(a);
 }
 
 // Wybór kursu jest rzadszy niż animacja. Badamy najpierw zamierzony
 // kierunek, potem odchylamy go w obie strony przed trzcinami i lądem.
-function pickCourse(a,world,birds) {
+function pickCourse(a,world,birds,observer) {
     const h = a.home, swan = a.kind==='swan';
     const t = a.age * (swan ? .22 : .32) + h.seed*TAU;
-    const towardBank = a.nextFeed < 3.8;
+    const towardBank = !observer && a.nextFeed < 3.8;
     const along = (towardBank ? 1.3 : 3.4)*Math.sin(t) + a.rank*1.34;
     const out = towardBank ? (swan ? 1.38 : .68) : 2.8 + Math.sin(t*1.41)*1.75;
     let dx = h.x + h.dx*out + h.dz*along - a.x;
     let dz = h.z + h.dz*out - h.dx*along - a.z;
+    const sign=a.state==='approach' ? 1 : -1;
+    if (observer) {
+        dx=sign*(observer.x-a.x);
+        dz=sign*(observer.z-a.z);
+    }
     const mag = Math.max(.45, Math.hypot(dx,dz));
-    a.pace = Math.min(1,mag*.83);
+    a.pace = Math.min(a.state==='approach' ? .74 : 1,mag*.83);
     dx/=mag; dz/=mag;
     // Towarzysze wpływają na kurs, ale zachowują odstęp przy skręcie.
     for(const b of birds) {
         if (b===a || b.flight>0 || b.kind==='heron' || Math.abs(b.y-a.y)>.75) continue;
         const x=a.x-b.x, z=a.z-b.z, d2=x*x+z*z;
         if (d2>25) continue;
-        if (a.home===b.home && !towardBank) {
+        if (a.home===b.home && !towardBank && !observer) {
             dx+=.35*Math.sin(b.yaw);
             dz+=.35*Math.cos(b.yaw);
         }
@@ -117,6 +122,7 @@ function pickCourse(a,world,birds) {
     for (let i=0;i<11;i++) {
         const angle = desired + (i%2 ? 1 : -1)*prefer*Math.ceil(i/2)*.61;
         const x=Math.sin(angle), z=Math.cos(angle);
+        if (observer && sign*((observer.x-a.x)*x+(observer.z-a.z)*z)<-.1) continue;
         const probe = swan ? 1.03 : .69;
         if (!floats(world,a.x+probe*x,a.z+probe*z,h,swan)) continue;
         a.course=angle;
@@ -125,12 +131,12 @@ function pickCourse(a,world,birds) {
     a.pace=0;
 }
 
-function swim(a,dt,world,birds,splash) {
+function swim(a,dt,world,birds,splash,observer) {
     const swan = a.kind==='swan', h = a.home;
     const eating = a.state==='feed';
     a.choiceIn-=dt;
     if (!eating && a.choiceIn<=0) {
-        pickCourse(a,world,birds);
+        pickCourse(a,world,birds,observer);
         a.choiceIn=.28+.13*a.seed;
     }
     const limit=dt*(swan ? 1.12 : 1.95);
@@ -164,14 +170,16 @@ function swim(a,dt,world,birds,splash) {
     a.roll += ((.023*Math.sin(a.phase)-steer/limit*.07)-a.roll)*dt*5;
     a.pitch = .014*Math.cos(a.phase*2);
     a.y = a.surface+.018*Math.sin(a.age*2.93+TAU*a.seed)+.008*a.walk*Math.sin(2*a.phase);
-    a.look=(.26*Math.sin(a.age*1.8+a.seed*TAU)+.25*steer/limit)*(1-a.feed);
+    const glance=observer ? clamp(turn(a.yaw,Math.atan2(observer.x-a.x,observer.z-a.z)),-.57,.57)
+        : (.26*Math.sin(a.age*1.8+a.seed*TAU)+.25*steer/limit)*(1-a.feed);
+    a.look+=(glance-a.look)*dt*8;
     a.wakeIn -= dt;
     if (a.wakeIn<=0 && a.speed>.35) {
         const tail=swan ? .52 : .29;
         splash?.(a.x-fx*tail,a.surface,a.z-fz*tail,swan ? .3 : .16);
         a.wakeIn=1.5+a.seed*.65;
     }
-    if (!eating && a.nextFeed<=0) {
+    if (!eating && !observer && a.nextFeed<=0) {
         // Żerowanie tylko przy brzegu. Zanim zanurzy dziób, ptak
         // sprawdza jeszcze, czy przed nim nie ma pomostu lub kamienia.
         const neck=swan ? 1.04 : .42;
@@ -181,9 +189,59 @@ function swim(a,dt,world,birds,splash) {
     }
 }
 
-export function forageStep(a,dt,world,birds,splash) {
+// Czapla przystaje na brzegu, łabędź odwraca się ku człowiekowi.
+// Krzyżówki po krótkim spojrzeniu zwiększają dystans po wodzie.
+function watch(a,dt,observer,comfort,world) {
+    const heron=a.kind==='heron', swan=a.kind==='swan';
+    if (a.state!=='watch' && a.state!=='withdraw' && a.state!=='approach') {
+        a.state='watch';
+        a.watchUntil=a.age+.36+.31*a.seed;
+        a.nextFeed=Math.max(a.nextFeed,heron ? 1.8 : 1);
+        a.choiceIn=0;
+    }
+    a.feed=Math.max(0,a.feed-dt*3.4);
+    if (!swan && !heron && a.age>=a.watchUntil) {
+        // Zachowaj margines do granicy płoszenia i nie prowadź rodziny
+        // za graczem z dala od brzegu. Z bliska wystarcza spojrzenie.
+        const dx=observer.x-a.x, dz=observer.z-a.z;
+        const distance=Math.hypot(dx,dz);
+        const stop=comfort
+            ? distance<=comfort || !floats(world,a.x+.42*dx/distance,a.z+.42*dz/distance,a.home,false)
+            : a.calmTime>=1.55 || distance>=(observer.quiet ? 5.8 : 7.25);
+        const limit=Math.hypot(a.home.x-a.x,a.home.z-a.z)>=6.4;
+        const goal=stop || limit ? 'watch' : comfort ? 'approach' : 'withdraw';
+        if (a.state!==goal) a.choiceIn=0;
+        a.state=goal;
+        if (goal!=='watch') return;
+    }
+    const bearing=Math.atan2(observer.x-a.x,observer.z-a.z);
+    const limit=dt*(heron ? 1.55 : swan ? 1.18 : .58);
+    const swivel=clamp(turn(a.yaw,bearing),-limit,limit);
+    a.yaw+=swivel;
+    a.look+=(clamp(turn(a.yaw,bearing),-1.09,1.09)-a.look)*dt*8;
+    a.walk+=((heron ? 0 : .3*Math.abs(swivel)/limit)-a.walk)*dt*7;
+    a.speed*=1-dt*5;
+    if (!heron) {
+        a.phase+=dt*TAU*(.34+a.walk);
+        a.roll*=1-dt*5;
+        a.pitch=.014*Math.cos(a.phase*2);
+        a.y=a.surface+.018*Math.sin(a.age*2.93+TAU*a.seed);
+    }
+}
+
+export function forageStep(a,dt,world,birds,splash,observer,comfort=0) {
+    if (observer) {
+        watch(a,dt,observer,comfort,world);
+        if (a.state!=='watch') swim(a,dt,world,birds,splash,observer);
+        return;
+    }
+    if (a.state==='watch' || a.state==='withdraw' || a.state==='approach') {
+        a.state=a.kind==='heron' ? 'wade' : 'swim';
+        a.choiceIn=0;
+    }
     a.nextFeed-=dt;
     if (a.kind==='heron') heronStep(a,dt,world);
     else swim(a,dt,world,birds,splash);
     if (a.state==='feed') feedPose(a,dt,splash);
+    else if (a.feed>0) a.feed=Math.max(0,a.feed-dt*3.4);
 }

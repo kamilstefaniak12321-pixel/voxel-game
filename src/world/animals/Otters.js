@@ -1,4 +1,5 @@
 import { AIR_ID, isWaterSourceId } from '../../blocks/BlockRegistry.js';
+import { sensePlayer, WATCH, FLEE } from './AnimalAwareness.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -38,15 +39,31 @@ function behavior(a, dt, observer, water, splash) {
     a.left ??= 2.7 + 1.6 * a.seed;
     a.left -= dt;
     const h = a.home;
-    const near = observer && (observer.x - a.x) ** 2 + (observer.z - a.z) ** 2 +
-        (observer.y - a.y) ** 2 < 3.6 ** 2;
+    const level = sensePlayer(a, observer, dt, 3.65 + .4 * a.seed, .1);
     const variation = .5 + .5 * Math.sin(a.age * .73 + a.seed * TAU);
-    if (near) {
+    if (level === FLEE) {
         if (a.state !== 'flee') {
             if (a.dive < .4) splash?.(a.x, a.surface, a.z, .89);
             begin(a, 'flee', 2.1 + variation);
         }
+        a.alarmX = observer.x;
+        a.alarmZ = observer.z;
+        a.lookAgain = a.age + 7;
         a.left = Math.max(.9, a.left);
+    } else if (a.state === 'watch' || a.state === 'curious') {
+        // Po spostrzeżeniu człowieka wydra unosi pysk i przypatruje
+        // mu się. Śmielsza z pary zbliża się wyłącznie do kogoś, kto
+        // stoi spokojnie. Potem wraca do swoich zajęć.
+        const quiet = a.calmTime >= 1.15;
+        if (level !== WATCH || (a.state === 'curious' && !quiet)) {
+            begin(a, 'swim', 2.5);
+        } else if (a.state === 'watch' && !a.rank && quiet && a.left < .75) {
+            begin(a, 'curious', 2.3 + .7 * a.seed);
+        } else if (a.left <= 0) begin(a, 'swim', 2.5);
+    } else if (level === WATCH && a.age >= (a.lookAgain ?? 0) &&
+        (a.state === 'swim' || a.state === 'chase') && a.dive < .1) {
+        begin(a, 'watch', 1.65 + .45 * a.seed);
+        a.lookAgain = a.age + 12;
     }
     if (a.state === 'surface' && a.dive < .04) {
         begin(a, 'chase', 3.2 + 1.1 * variation);
@@ -78,7 +95,8 @@ function behavior(a, dt, observer, water, splash) {
 // Po wynurzeniu wracają ku brzegowi, na otwartej wodzie szukają głębi.
 function chooseCourse(a, world, observer, animals) {
     const h = a.home, chase = a.state === 'chase', play = a.state === 'play';
-    const flee = a.state === 'flee' && observer;
+    const flee = a.state === 'flee';
+    const watching = a.state === 'watch' || a.state === 'curious';
     const out = a.state === 'swim' || a.state === 'dive';
     const wave = Math.sin(.78 * a.age + TAU * a.seed);
     const side = (a.rank ? -1 : 1) * (out ? 3.2 * wave : 2.1 * wave);
@@ -86,8 +104,11 @@ function chooseCourse(a, world, observer, animals) {
     let dx = h.x + h.dx * forward + h.dz * side - a.x;
     let dz = h.z + h.dz * forward - h.dx * side - a.z;
     if (flee) {
-        dx = a.x - observer.x;
-        dz = a.z - observer.z;
+        dx = a.x - a.alarmX;
+        dz = a.z - a.alarmZ;
+    } else if (watching) {
+        dx = observer.x - a.x;
+        dz = observer.z - a.z;
     }
     let repelX = 0, repelZ = 0;
     for (const b of animals) {
@@ -130,6 +151,13 @@ function chooseCourse(a, world, observer, animals) {
         }
     }
     a.pace = best === -Infinity ? 0 : flee ? 3.25 : play ? .23 : chase ? 2.12 : 1.48;
+    if (watching) {
+        a.course = Math.atan2(dx, dz);
+        a.pace = a.state === 'curious' && best > 0 ? clamp((dist - 3.95) * .85, 0, .93) : 0;
+        // Hamowanie w nurcie, żeby nie znosiło zwierzęcia pod nogi gracza.
+        a.waterX *= .12;
+        a.waterZ *= .12;
+    }
     a.chooseIn = .15 + a.seed * .08;
 }
 
@@ -151,7 +179,8 @@ function pose(a, dt, splash) {
     a.dive = dive;
     a.activity = clamp(.13 + a.speed * .29 + Math.abs(a.vy) * .17, 0, 1);
     a.phase += dt * TAU * (.38 + 1.55 * a.activity);
-    const pitch = Math.atan2(a.vy, .8 + a.speed) + .035 * Math.sin(a.phase);
+    const lift = a.state === 'watch' || a.state === 'curious' ? .19 : 0;
+    const pitch = Math.atan2(a.vy, .8 + a.speed) + .035 * Math.sin(a.phase) + lift;
     a.pitch += (pitch - a.pitch) * dt * 8;
     a.wakeIn = (a.wakeIn ?? a.seed) - dt;
     if (a.wakeIn <= 0 && a.dive < .12) {

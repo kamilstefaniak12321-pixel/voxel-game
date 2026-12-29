@@ -117,6 +117,7 @@ export class Hedgehog {
 
         this.hibernating = false;
         this.calm = 0;
+        this.observing = 0;
         this.trust = 0;
         this.fed = 0;
         this.stuck = 0;
@@ -257,12 +258,21 @@ export class Hedgehog {
         let nearest = null, distance = Infinity;
         for (const player of env.players ?? []) {
             const d = Math.hypot(player.x - this.x, player.z - this.z, (player.y - this.y) * 0.5);
-            if (d < distance) { distance = d; nearest = player; }
+            if (d < distance && d < H.smell &&
+                (!player.visible || player.visible(this.x, this.y + .26, this.z))) {
+                distance = d;
+                nearest = player;
+            }
         }
         this.focus = distance < H.smell ? nearest : null;
 
+        const loud = nearest && (nearest.noise > .48 || nearest.sprint);
         const scared = nearest && !this.trust && (
-            (distance < H.scare && nearest.speed > H.scareSpeed) || (distance < H.touch && nearest.speed > 0.4));
+            (loud && distance < H.scare * 1.4) ||
+            (distance < H.scare && nearest.speed > H.scareSpeed && !nearest.quiet) ||
+            (distance < H.touch && nearest.speed > 0.4));
+        this.observing = !loud && distance < H.notice && nearest.speed < .17
+            ? this.observing + dt : 0;
 
         // --- Sen -----------------------------------------------------------
         if (this.state === 'sleep') {
@@ -325,7 +335,7 @@ export class Hedgehog {
         if (this.state === 'approach' || this.state === 'beg') this.enter('idle', 1);
 
         // --- Człowiek blisko, ale spokojny: przystaje i patrzy -------------
-        if (nearest && distance < H.notice && !this.trust) {
+        if (nearest && distance < H.notice && !this.trust && this.observing < 4) {
             if (this.state !== 'watch') this.enter('watch', 1.8 + this.random() * 2);
             this.face(nearest.x, nearest.z, dt);
             this.settle(dt);

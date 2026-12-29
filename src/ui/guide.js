@@ -373,6 +373,8 @@ export const GUIDE = [
         id: 'more',
         title: 'Co jeszcze warto wiedzieć',
         lines: [
+            'Obserwuj zwierzęta z brzegu. Przykucnij i zatrzymaj się na kilka sekund. Bieg, uderzenia i głośny plusk mogą je spłoszyć.',
+            'Trzymaj groch lub strąk grochu w ręku i poczekaj. Zaciekawione kaczki mogą podpłynąć bliżej. Jeżyk po zmroku chętnie podejdzie do owoców.',
             'Pochodnia: patyk i żywica (z pnia sosny) albo oliwki → 4 pochodnie. Barwnikiem zmienisz kolor płomienia.',
             { text: 'Tratwa: 2 deski obok siebie. Postaw ją na wodzie i wsiądź ([use]).',
                 touch: 'Tratwa: 2 deski obok siebie. Postaw ją na wodzie i wsiądź stuknięciem.' },

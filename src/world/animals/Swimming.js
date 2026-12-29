@@ -1,3 +1,5 @@
+import { sensePlayer, WATCH, FLEE } from './AnimalAwareness.js';
+
 // Kierunki świata takie jak w modelach: +Z to przód, dodatni yaw skręca
 // do +X. Kąty i faza nie zawijają się, także przy interpolacji klatek.
 const TAU = Math.PI * 2;
@@ -100,23 +102,30 @@ function course(a, animals, time, observer, dt) {
             }
         }
 
-        // Przewidujemy ruch nurka, więc szybszy nurek wcześniej płoszy ryby.
-        // Po minięciu człowieka impuls zanika, a sąsiedzi pomagają wrócić.
-        if (observer) {
+        // Szczupak dłużej zostaje w zasadzce. Żółw wcześniej odchodzi
+        // szerokim łukiem, ale w drodze po oddech nie daje się zepchnąć na dno.
+        const range = (turtle ? 3.25 : a.kind === 'pike' ? 1.94 : 2.45) + .36 * a.seed;
+        const reaction = sensePlayer(a, observer, dt, range);
+        a.alert = Math.max(0, (a.alert ?? 0) - dt * .82);
+        if (reaction === WATCH || reaction === FLEE) {
+            // Wyprzedź tor ruchu gracza, najwyżej do połowy odległości.
+            // Dzięki temu tuż przed nosem nie zmienia się strona uniku.
             const vx = observer.vx ?? 0, vy = observer.vy ?? 0, vz = observer.vz ?? 0;
-            const ox = a.x - observer.x - vx * 0.25, oy = a.y - observer.y - vy * 0.25;
-            const oz = a.z - observer.z - vz * 0.25;
+            const ox = a.x - observer.x, oy = a.y - observer.y, oz = a.z - observer.z;
             const gap = Math.sqrt(ox * ox + oy * oy + oz * oz);
-            const reach = 2.05 + Math.min(2.9, Math.sqrt(vx * vx + vy * vy + vz * vz) * 0.86);
-            const avoid = clamp(1 - gap / reach, 0, 1);
-            const strength = avoid * (turtle ? 2.6 : 6.7) / Math.max(0.10, gap);
-            x += ox * strength;
-            z += oz * strength;
-            y += oy * strength;
-            a.alert = Math.max(avoid, (a.alert ?? 0) - dt * 0.82);
-            speed *= 1 + a.alert * (turtle ? 0.52 : 1.72);
-            activity += 1.16 * a.alert;
+            const lead = Math.min(.25, .5 * gap / Math.max(.01, Math.sqrt(vx * vx + vy * vy + vz * vz)));
+            // Przyglądając się, ryba łagodnie omija człowieka. Dopiero
+            // alarm rozprasza ławicę i przyspiesza uderzenia ogonów.
+            const burst = reaction === FLEE;
+            if (burst) a.alert = Math.max(a.alert, clamp(1 - .63 * gap / range, .45, 1));
+            const strength = (burst ? (turtle ? 4.1 : 7.3) * a.alert : .75) / Math.max(.1, gap);
+            x += (ox - vx * lead) * strength;
+            z += (oz - vz * lead) * strength;
+            if (!(turtle && a.diveTime <= 0)) y += (oy - vy * lead) * strength;
+            if (!burst && !a.alert) speed *= .83;
         }
+        speed *= 1 + a.alert * (turtle ? .65 : 1.72);
+        activity += 1.16 * a.alert;
     }
 
     // Stopniowy powrót również po ucieczce poza ławicę.

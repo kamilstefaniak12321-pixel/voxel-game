@@ -6,6 +6,7 @@ import { HEDGEHOG, HEDGEHOG_FOODS } from '../world/animals/Hedgehog.js';
 import { getFood } from '../items/foods.js';
 import { getItemLabel } from '../items/ItemRegistry.js';
 import { plainKeys } from '../input/bindings.js';
+import { familyHint } from '../world/animals/FamilyRecords.js';
 
 const snacks = new Set([...Object.values(ANIMAL_FOODS).flatMap(entry => entry.slice(1)), ...HEDGEHOG_FOODS]);
 const offered = item => !item || snacks.has(item) || getFood(item);
@@ -46,7 +47,7 @@ export class AnimalFeeding {
         const trust = a.tamed ? '♥ Ufa Ci' : 'Zaufanie ' + a.meals + '/' + TRUST_MEALS;
         const action = likes(a,item) ? waitFor(a) || (this.game.touchMode ? 'Stuknij, by nakarmić' : plainKeys('PPM • Nakarm'))
             : 'Przysmak – ' + getItemLabel(favorite).toLowerCase();
-        return [name,trust,action].join(' · ');
+        return [name,familyHint(a),trust,action].filter(Boolean).join(' · ');
     }
 
     interact(terrainHit) {

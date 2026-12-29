@@ -5,6 +5,7 @@ import { seedToNumber } from '../Noise.js';
 import { SWIM_TICK as STEP, remember } from './MarinePopulation.js';
 import { validSite, validLocation, planSite, startBuilder, beaverStep } from './Beavers.js';
 import { otterStep, validOtter } from './Otters.js';
+import { shoreParentStep } from './ShoreFamily.js';
 
 const directions=[[1,0],[0,1],[-1,0],[0,-1]];
 const nearby=[];
@@ -40,7 +41,8 @@ export class RiverMammals {
 
     occupied(p,observer) {
         const near=a=>Math.abs(p.y-a.y)<2.6 && (p.x+.5-a.x)**2+(p.z+.5-a.z)**2<1.6**2;
-        return near(observer) || this.list.some(a=>a.kind==='otter' && near(a)) || this.busy?.(p);
+        return near(observer) || this.list.some(a=>a.kind==='otter' && near(a)) ||
+            this.kin?.some(a=>a.visible!==false && Math.floor(a.x)===p.x && Math.floor(a.z)===p.z) || this.busy?.(p);
     }
 
     deliver(a,p) {
@@ -84,8 +86,8 @@ export class RiverMammals {
             b.home.dx===dx && b.home.dz===dz && b.kind===kind;
         const existing=this.list.find(b=>same(b) && b.rank===rank);
         if (existing) return existing.seed===seed ? existing : null;
-        const priority=observer && record.meals>0 && distance(h,observer)<=13**2;
-        const distant=b=>priority && !b.meals && !b.tamed && !(b.eating>0) &&
+        const priority=observer && (record.meals>0 || record.returningFamily) && distance(h,observer)<=13**2;
+        const distant=b=>priority && !b.meals && !b.tamed && !b.family && !(b.eating>0) &&
             b.state!=='flee' && distance(b,observer)>19**2;
         if (kind==='beaver') {
             if (rank!==0 || seed!==h.seed) return null;
@@ -207,7 +209,8 @@ export class RiverMammals {
                     if(!beaverStep(a,STEP,this,observer)) continue;
                     beaver=true;
                 } else {
-                    if((low && count>=2) || !otterStep(a,STEP,this.world,observer,this.neighbors,this.onSplash)) continue;
+                    if((low && count>=2) || (!shoreParentStep(a,STEP,this,observer) &&
+                        !otterStep(a,STEP,this.world,observer,this.neighbors,this.onSplash))) continue;
                     count++;
                 }
                 this.list[n++]=a;

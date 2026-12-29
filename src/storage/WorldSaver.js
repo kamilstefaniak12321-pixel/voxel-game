@@ -89,6 +89,8 @@ export class WorldSaver {
         this.savedWildfireVersion = -1;
         this.feeding = null;
         this.savedFeedingVersion = -1;
+        this.families = null;
+        this.savedFamilyVersion = -1;
 
 
         // Czas od ostatniego zapisu i od pierwszej niezapisanej zmiany.
@@ -262,6 +264,8 @@ export class WorldSaver {
             if (this.wildfire) this.worldInfo.wildfire = this.wildfire.getState();
             const feedingVersion = this.feeding?.version ?? 0;
             if (this.feeding) this.worldInfo.animalFriends = this.feeding.getState();
+            const familyVersion = this.families?.version ?? 0;
+            if (this.families) this.worldInfo.animalFamilies = this.families.getState();
             const guests = this.worldInfo.guests;
             if (this.tables) this.worldInfo.carpenterTables = this.tables.getState();
             this.worldInfo.player = this.player.getState();
@@ -289,6 +293,7 @@ export class WorldSaver {
             this.savedTapVersion = tapVersion;
             this.savedWildfireVersion = wildfireVersion;
             this.savedFeedingVersion = feedingVersion;
+            this.savedFamilyVersion = familyVersion;
             this.savedGuests = guests;
             this.diagnostic('info', 'world.saved', 'Zakończono zapis świata.', {
                 chunks: chunks.length, immediate, wallMs: performance.now() - diagnosticStart
@@ -344,6 +349,7 @@ export class WorldSaver {
             (this.torchBurn && this.savedTorchVersion !== (this.torchBurn.version ?? 0)) ||
             (this.treeTaps && this.savedTapVersion !== (this.treeTaps.version ?? 0)) ||
             (this.feeding && this.savedFeedingVersion !== this.feeding.version) ||
+            (this.families && this.savedFamilyVersion !== this.families.version) ||
             (this.wildfire && this.savedWildfireVersion !== (this.wildfire.settingsVersion ?? 0));
     }
 

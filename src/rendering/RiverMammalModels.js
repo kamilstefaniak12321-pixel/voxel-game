@@ -229,7 +229,8 @@ export function poseRiverMammal(kind,pose,m) {
     const neck=-.105*lift+.52*play+.25*work+.056*bite;
     const tilt=.026*breath-.047*lift+.59*play+.28*work+.095*bite;
     place(m[2],m[0],0,3,r.neck,neck,.58*look);
-    place(m[3],m[2],0,7,r.skull,tilt,look,-.24*look+.113*play*Math.sin(phase));
+    const youth=pose.youth ?? 0;
+    place(m[3],m[2],0,7,r.skull,tilt,look,-.24*look+.113*play*Math.sin(phase),1+.2*youth);
     place(m[4],null,0,2,r.jaw,.3*bite+.17*carry+.12*play);
     m[4].premultiply(m[3]);
     const flick=Math.pow(Math.max(0,Math.sin(time*3.4+seed*5)),24);
@@ -251,7 +252,7 @@ export function poseRiverMammal(kind,pose,m) {
         const bend=-(1-swim)*drag
             +swim*(-.11+.08*dive)+push*flex*Math.sin(beat);
         const yaw=-(.22+.073*i)*turn+(.07*walk+push*flex*.5)*Math.cos(beat);
-        place(m[5+i],i ? m[4+i] : m[1],0,r.height,r.tail[i],bend,yaw);
+        place(m[5+i],i ? m[4+i] : m[1],0,r.height,r.tail[i],bend,yaw,0,1-.13*youth);
     }
 
     for(let i=0;i<4;i++) {

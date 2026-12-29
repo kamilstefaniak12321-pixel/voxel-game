@@ -11,6 +11,18 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.67.0 - Rodziny zwierząt
+
+Wersja robocza. Zmiany względem 1.66.0.
+
+- Dzikie i oswojone zwierzęta same dobierają się w pary. Nad wodą
+  spotkasz rodziny z młodymi, a po zmroku także małe jeżyki.
+- Kaczątka trzymają się kaczki, młode wydry uczą się nurkować,
+  a kijankom wyrastają łapki. Dorastające zwierzęta stopniowo
+  stają się samodzielne.
+- Wyceluj pustą ręką, żeby sprawdzić, jak rośnie młode. Po powrocie
+  do świata gra pamięta rodziny i zaufanie każdego osobnika.
+
 ## 1.66.0 - Karmienie i oswajanie zwierząt
 
 Wersja robocza. Zmiany względem 1.65.0.

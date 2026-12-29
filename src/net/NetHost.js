@@ -16,6 +16,7 @@ import { isChestType } from '../blocks/chest.js';
 import { chestState, isChestEmpty } from '../game/ChestState.js';
 import { Chunk } from '../world/Chunk.js';
 import { cleanFriends, GUEST_FRIEND_LIMIT } from '../world/animals/AnimalFriends.js';
+import { cleanFamilies, GUEST_FAMILY_LIMIT } from '../world/animals/FamilyRecords.js';
 import { TERRAIN_TYPES } from '../world/terrain/generators.js';
 import { RaftBody } from '../game/RaftPhysics.js';
 import { NetSession, validBlockChange } from './NetSession.js';
@@ -204,7 +205,8 @@ export class NetHost extends NetSession {
                 experiments: game.world.experiments, time: game.time.getState(), speed: game.time.speed
             },
             you: { player: start, inventory: saved?.inventory ?? null, wellbeing: saved?.wellbeing ?? null,
-                animalFriends: cleanFriends(saved?.animalFriends, GUEST_FRIEND_LIMIT) },
+                animalFriends: cleanFriends(saved?.animalFriends, GUEST_FRIEND_LIMIT),
+                animalFamilies: cleanFamilies(saved?.animalFamilies, GUEST_FAMILY_LIMIT) },
             modified: this.modifiedKeys(),
             state: { chests: this.state.snapshot('chests'), tables: this.state.snapshot('tables'), sewing: this.state.snapshot('sewing'), fires: this.state.snapshot('fires'), drops: this.state.snapshot('drops') },
             rafts: this.raftList(),
@@ -397,6 +399,8 @@ export class NetHost extends NetSession {
             // Edycja skrzyni i starszy klient nie przesyłają oswojonych zwierząt.
             animalFriends: message.t === MSG.SAVE && Array.isArray(message.animalFriends)
                 ? cleanFriends(message.animalFriends, GUEST_FRIEND_LIMIT) : previous.animalFriends,
+            animalFamilies: message.t === MSG.SAVE && Array.isArray(message.animalFamilies?.entries)
+                ? cleanFamilies(message.animalFamilies, GUEST_FAMILY_LIMIT) : previous.animalFamilies,
             lastSeen: Date.now()
         };
         // Zapis końcowy rozpoznaje stan odebrany podczas trwającej transakcji.

@@ -3,7 +3,10 @@ import { MARINE_LIMIT, SWIM_TICK } from '../world/animals/MarinePopulation.js';
 import { viewUniforms } from './viewUniforms.js';
 import { buildFish, FISH_SWIM_GLSL } from './FishModels.js';
 import { buildOceanAnimal, OCEAN_SWIM_GLSL } from './OceanModels.js';
-import { buildPondAnimal, POND_SWIM_GLSL } from './PondModels.js';
+import { buildPondAnimal, spawnCluster, tadpoleTail, POND_SWIM_GLSL } from './PondModels.js';
+
+// Nawet przy pełnej ławicy mieszczą się dodatkowi partnerzy i narybek.
+const CAPACITY = MARINE_LIMIT + 12;
 
 // Jedna geometria i jedno wywołanie rysowania na widoczny gatunek.
 // Punkty obrotu i części szkieletu są wspólne, faza ruchu jest osobna.
@@ -23,9 +26,11 @@ export function marineGeometry(kind) {
         normals.push(...cube.attributes.normal.array);
         for (const index of cube.index.array) indices.push(first + index);
     };
-    if (kind === 'jelly' || kind === 'turtle') buildOceanAnimal(kind, box);
+    if (kind === 'roe') spawnCluster(box);
+    else if (kind === 'jelly' || kind === 'turtle') buildOceanAnimal(kind, box);
     else if (kind === 'frog' || kind === 'crayfish') buildPondAnimal(kind, box);
     else buildFish(kind, box);
+    if (kind === 'frog') tadpoleTail(box);
     cube.dispose();
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
@@ -33,9 +38,9 @@ export function marineGeometry(kind) {
     geometry.setAttribute('pigment', new THREE.Float32BufferAttribute(colors, 4));
     geometry.setAttribute('joint', new THREE.Float32BufferAttribute(parts, 4));
     geometry.setIndex(indices);
-    const motion = new THREE.InstancedBufferAttribute(new Float32Array(MARINE_LIMIT * 4), 4);
+    const motion = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4);
     geometry.setAttribute('motion', motion.setUsage(THREE.DynamicDrawUsage));
-    const state = new THREE.InstancedBufferAttribute(new Float32Array(MARINE_LIMIT * 3), 3);
+    const state = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4);
     geometry.setAttribute('swimState', state.setUsage(THREE.DynamicDrawUsage));
     return geometry;
 }
@@ -44,7 +49,7 @@ const vertex = /* glsl */ `
     attribute vec4 joint;
     attribute vec4 pigment;
     attribute vec4 motion;
-    attribute vec3 swimState; // wiek, oddech lub wyprost nóg, lokalny poziom wody
+    attribute vec4 swimState; // wiek, oddech lub wyprost nóg, tafla, dojrzałość
     uniform float swimTime;
     uniform vec3 lightDir;
     uniform float daylight;
@@ -68,7 +73,7 @@ const vertex = /* glsl */ `
             swimFrog(p,n,joint.w,joint.xyz,motion,swimTime);
         #elif defined(CRAYFISH)
             swimCrayfish(p,n,joint.w,joint.xyz,motion,swimTime);
-        #else
+        #elif !defined(ROE)
             swimFish(p,n,joint.w,joint.xyz,motion,swimTime);
         #endif
         vec4 world = instanceMatrix * vec4(p,1.0);
@@ -87,6 +92,9 @@ const vertex = /* glsl */ `
         float edge = 1.0 - abs(dot(n,normalize(eye)));
         float glint = max(0.0,dot(n,normalize(normalize(eye)+lightDir)));
         vec3 albedo = pigment.rgb * (0.90 + 0.18 * motion.w);
+        #ifdef FROG
+            albedo *= mix(vec3(0.37,0.27,0.38),vec3(1.0),smoothstep(0.28,0.8,swimState.w));
+        #endif
         vec3 rgb = albedo * light;
         #ifdef JELLY
             float pulse = 0.5 + 0.5 * sin(motion.x);
@@ -152,10 +160,10 @@ export class MarineRenderer {
         const jelly = kind === 'jelly';
         const material = new THREE.ShaderMaterial({
             uniforms: this.uniforms, vertexShader: vertex, fragmentShader: fragment,
-            defines: ['jelly','turtle','frog','crayfish'].includes(kind) ? { [kind.toUpperCase()]:1 } : {},
+            defines: ['jelly','turtle','frog','crayfish','roe'].includes(kind) ? { [kind.toUpperCase()]:1 } : {},
             transparent: jelly, depthWrite: !jelly
         });
-        const mesh = new THREE.InstancedMesh(marineGeometry(kind), material, MARINE_LIMIT);
+        const mesh = new THREE.InstancedMesh(marineGeometry(kind), material, CAPACITY);
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.name = 'Marine/' + kind;
         mesh.count = 0;
@@ -177,7 +185,8 @@ export class MarineRenderer {
         model.updateMatrix();
         mesh.setMatrixAt(i,model.matrix);
         mesh.geometry.attributes.motion.setXYZW(i,mix(a.lastPhase,a.phase,t),a.turn,a.activity,a.seed);
-        mesh.geometry.attributes.swimState.setXYZ(i,a.age,a.stretch ?? breath,a.group?.surface ?? a.surface);
+        mesh.geometry.attributes.swimState.setXYZW(i,a.age,a.stretch ?? breath,a.group?.surface ?? a.surface,
+            a.tadpole ? a.family.growth : 1);
     }
 
     update(population, camera, sky, low, freshwater) {
@@ -214,7 +223,21 @@ export class MarineRenderer {
 
     collect(population, camera, range) {
         const t = population.accumulator / SWIM_TICK;
-        for (const a of population.list) {
+        const {list,kin} = population;
+        for (let i=0;i<list.length+(kin?.length ?? 0);i++) {
+            const a = i<list.length ? list[i] : kin[i-list.length];
+            if (a.visible===false) continue;
+            const f=a.family;
+            if (f?.parent === a && f.roe && f.stage==='nest') {
+                const eggs=this.batch('roe'), j=eggs.count++, m=this.transform;
+                m.position.copy(f.roe);
+                m.rotation.set(0,6.28*f.seed,0);
+                m.scale.setScalar(a.kind==='frog' ? 1 : .83);
+                m.updateMatrix();
+                eggs.setMatrixAt(j,m.matrix);
+                eggs.geometry.attributes.motion.setXYZW(j,0,0,0,f.seed);
+                eggs.geometry.attributes.swimState.setXYZW(j,f.elapsed,0,a.group?.surface ?? a.surface,1);
+            }
             this.bounds.center.set(a.x,a.y,a.z);
             this.bounds.radius = a.length;
             a.distance2 = this.bounds.center.distanceToSquared(camera.position);

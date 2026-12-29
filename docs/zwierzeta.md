@@ -21,6 +21,40 @@ Nowe zwierzę = żadnego zdrowia, żadnych łupów z "pokonania", żadnego
 osiągnięcia za krzywdę. Test `sprawdz_jezyka.mjs` pilnuje tego dla
 jeżyka.
 
+## Rodziny zwierząt (1.67.0)
+
+Zatrzymaj się nad wodą i obserwuj z dystansu. Dorosłe zwierzęta tego
+samego gatunku dobierają się w pary także bez karmienia. Gdy w sąsiedztwie
+brakuje partnera, może się pojawić drugi dorosły osobnik. Zwierzęta
+potrzebują spokojnego spotkania. Sprint i hałas mogą przerwać zaloty.
+Pierwsze młode zwykle widać po mniej więcej minucie.
+
+| Rodzina | Co można zaobserwować |
+|---|---|
+| Krzyżówki, łabędzie i czaple | Dorosłe prowadzą pisklęta, czekają na te, które zostały w tyle, i reagują na zagrożenie. Wraz ze wzrostem zmienia się upierzenie. |
+| Bobry i wydry | Drugi bóbr zostaje z młodymi podczas budowy. Młode wydry z wiekiem nurkują głębiej. |
+| Jeżyki | Po zmroku matka wyprowadza młode na żer. O świcie wracają do krzewu, zimą śpią. |
+| Ryby i raki | Na dnie można znaleźć ikrę. Narybek trzyma się blisko dorosłych, małe raki podążają za samicą. |
+| Żaby | Przy brzegu pojawia się skrzek. Kijankom wyrastają łapki, stopniowo zanika ogon. |
+| Żółwie morskie i meduzy | Młode od początku poruszają się samodzielnie. Żółwie zaczynają przy powierzchni, małe meduzy dryfują. |
+
+Wyceluj pustą ręką w młode. Procent obok nazwy pokazuje, jak blisko
+jest dorosłości. W zwykłym tempie zajmuje to od dwóch do pięciu minut.
+Czas płynie też podczas snu gracza i poza zasięgiem wzroku. Młode
+można karmić i oswajać oddzielnie. Zaufanie zostaje po dorastaniu.
+
+Gra zapisuje parę, etap życia i upływ czasu. Po powrocie do okolicy
+odtwarza rodzinę, jeśli siedlisko nadal jest bezpieczne. Po usamodzielnieniu
+dzikie młode rozpraszają się poza zasięgiem obserwacji, a rodzice mają
+przerwę przed kolejnymi zalotami. Rodziny z karmionymi młodymi można
+ponownie spotkać. W jednej rodzinie gra pokazuje od jednego do trzech
+młodych. Liczba rodzin w okolicy jest ograniczona, szczególnie przy
+obniżonych ustawieniach grafiki.
+
+W grze ze znajomymi każdy gracz obserwuje własne zwierzęta. Gra zachowuje
+do 96 zapisów rodzin gospodarza i do 32 na gościa. Zapis rodzin gości
+wymaga wersji 1.67.0 lub nowszej po obu stronach.
+
 ## Karmienie i oswajanie (1.66.0)
 
 Wyceluj pustą ręką z odległości do pięciu bloków. Podpowiedź pokaże
@@ -223,7 +257,8 @@ celować w nie, zbierać z nich owoce, zatrzymują światło jak dotąd.
 - `src/game/Hedgehogs.js` - kto gdzie mieszka. Dom wynika z ziarna
   krzewu (`hedgehogHome`), więc ten sam krzew ma zawsze tego samego
   lokatora w tym samym kolorze. Jeżyki pojawiają się do 44 bloków od
-  gracza, znikają dalej niż 60, naraz jest ich najwyżej 10.
+  gracza, znikają dalej niż 60. Oprócz najwyżej 10 lokatorów w okolicy
+  może pojawić się partner i młode.
 - `src/rendering/HedgehogRenderer.js` + `HedgehogModelData.js` - model
   z sześciu części i pozy (chód, węszenie, jedzenie, oddech, kulka)
   według animacji z pliku Blockbencha. Dane modelu i tekstury wariantów
@@ -234,8 +269,8 @@ celować w nie, zbierać z nich owoce, zatrzymują światło jak dotąd.
 
 ## Czego nie ma (luki)
 
-- **Jeżyki nie są zapisywane**: po wczytaniu świata lokator wraca do
-  swojego krzewu, a zaufanie po karmieniu przepada.
+- Po wczytaniu świata jeżyk wraca do swojego krzewu. Gra zachowuje
+  rodzinę i zaufanie, ale nie odtwarza ostatniego kroku zwierzęcia.
 - **Gra wieloosobowa**: każdy gracz widzi własne jeżyki (te same domy
   i kolory, ale ruch nie jest uzgadniany); jeżyk reaguje tylko na
   gracza przy tym komputerze.

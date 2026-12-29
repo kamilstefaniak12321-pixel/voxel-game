@@ -378,6 +378,8 @@ export const GUIDE = [
             { text: 'Wybierz przysmak na pasku i poczekaj spokojnie. Kiedy zwierzę się zbliży, nakarm je ([use]). Kolejną porcję podaj, gdy skończy jeść.',
                 touch: 'Wybierz przysmak na pasku i poczekaj spokojnie. Stuknij w zwierzę, gdy się zbliży. Kolejną porcję podaj, gdy skończy jeść.' },
             'Po trzech posiłkach ten sam osobnik zacznie Ci ufać i zbliżać się nawet do pustej ręki. Sprint i nagły hałas wciąż mogą go spłoszyć.',
+            'Zwierzęta same dobierają się w pary. Obserwuj je z dystansu. Przy brzegu wypatruj skrzeku i kijanek, a po zmroku rodziny jeżyków wędrującej od krzewu.',
+            'Wyceluj pustą ręką w młode, żeby zobaczyć, jak blisko jest dorosłości. Dorasta przez kilka minut i zdobywa zaufanie do Ciebie osobno.',
             'Pochodnia: patyk i żywica (z pnia sosny) albo oliwki → 4 pochodnie. Barwnikiem zmienisz kolor płomienia.',
             { text: 'Tratwa: 2 deski obok siebie. Postaw ją na wodzie i wsiądź ([use]).',
                 touch: 'Tratwa: 2 deski obok siebie. Postaw ją na wodzie i wsiądź stuknięciem.' },

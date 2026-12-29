@@ -23,7 +23,7 @@ function sampleCurrent(a, dt, world) {
 function riverCourse(a, time) {
     const speed = Math.sqrt(a.flowX * a.flowX + a.flowZ * a.flowZ);
     const calm = 1 - (a.alert || 0);
-    if (a.kind === 'pike' && !a.seeking) {
+    if (a.kind === 'pike' && !a.seeking && !a.escorting) {
         // Samotny szczupak zawisa w zasadzce, po czym zmienia stanowisko.
         const stalk = clamp(1.7 * Math.cos(time * 0.74 + a.seed * TAU), 0, 1) * calm;
         a.pace *= 1 - 0.89 * stalk;
@@ -40,7 +40,7 @@ function riverCourse(a, time) {
     const drift = Math.min(0.82 * a.cruise, speed * 0.74 * shelter);
     a.driftX = ux * drift;
     a.driftZ = uz * drift;
-    if (a.seeking) {
+    if (a.seeking || a.escorting) {
         // Po podpłynięciu do gracza ryba pracuje ogonem pod prąd,
         // utrzymując pozycję nawet w poprzek nurtu.
         const pace = a.pace / Math.max(.01, Math.hypot(a.aimX, a.aimZ));
@@ -103,7 +103,11 @@ function crawl(a, dt, time, observer, canSwim, world) {
         a.seekIn = 0;
     }
     const escaping = a.alarm > 1.85;
-    if (watching && (!escaping || reaction === FLEE)) {
+    const goal = !escaping && !watching && a.family && a.kinGoal;
+    if (goal) {
+        a.courseYaw = Math.atan2(goal.x - a.x, goal.z - a.z);
+        a.seekIn = 0;
+    } else if (watching && (!escaping || reaction === FLEE)) {
         a.courseYaw = Math.atan2(observer.x - a.x, observer.z - a.z);
         a.seekIn = 0;
     } else if (!escaping && !(a.seekIn > 0)) seekCover(a, time, world, canSwim);
@@ -114,7 +118,7 @@ function crawl(a, dt, time, observer, canSwim, world) {
     const burst = escaping && Math.cos(angle) > 0.72;
     const forage = clamp(0.75 + 0.91 * Math.sin(time * 2.1 + a.seed * TAU), 0, 1);
     const stride = a.seeking ? clamp((Math.hypot(observer.x - a.x, observer.z - a.z) - 1.5) * 2, 0, 1.4)
-        : watching ? 0 : forage;
+        : watching ? 0 : goal ? clamp(Math.hypot(goal.x-a.x,goal.z-a.z)*5,0,goal.pace/a.cruise) : forage;
     const speed = burst ? -2.35 : escaping ? 0 : a.cruise * stride * Math.max(0, Math.cos(angle));
     a.speed += (speed - a.speed) * dt * (escaping ? 16 : 8);
     const x = a.x + Math.sin(a.yaw) * a.speed * dt, z = a.z + Math.cos(a.yaw) * a.speed * dt;

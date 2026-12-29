@@ -236,20 +236,23 @@ function leg(piece,r,s) {
 // Przeniesienie punktu zawiasu do końca poprzedniej kości. Obrót
 // podajemy w osiach całego ptaka, dzięki czemu dziób łatwo poziomować.
 const angles = new THREE.Euler(), pivot = new THREE.Vector3();
-function place(m,parent,x,y,z,pitch,yaw=0,roll=0) {
+function place(m,parent,x,y,z,pitch,yaw=0,roll=0,scale=1) {
     pivot.set(x,y,z);
     if (parent) pivot.applyMatrix4(parent);
     m.makeRotationFromEuler(angles.set(pitch,yaw,roll,'YZX'));
+    if (scale!==1) m.scale(pivotScale.setScalar(scale));
     const e = m.elements;
     m.setPosition(pivot.x-e[0]*x-e[4]*y-e[8]*z,
         pivot.y-e[1]*x-e[5]*y-e[9]*z, pivot.z-e[2]*x-e[6]*y-e[10]*z);
 }
+const pivotScale=new THREE.Vector3();
 const mix = (a,b,t) => a+(b-a)*t;
 
 export function poseWaterbird(kind, pose, m) {
     const r = rigs[kind];
     if (!r) throw new RangeError('Nieznany ptak wodny: ' + kind);
     const {phase,time,seed,flight,walk,glide} = pose;
+    const youth=pose.youth ?? 0;
     const feed = pose.feed * (1-flight);
     const quiet = (1-feed)*(1-flight);
     const u = r.unit, hip = r.hip*u;
@@ -261,11 +264,11 @@ export function poseWaterbird(kind, pose, m) {
         const t = (i+1)/r.rest.length;
         const bend = r.rest[i] + (r.dive[i]-r.rest[i])*feed + (r.fly[i]-r.rest[i])*flight;
         const sway = quiet*(0.029*breath+0.065*walk*Math.cos(phase*2-t));
-        place(m[i+1],m[i],0,(r.neckY+i*r.step)*u,r.neckZ*u,bend+sway,look*t*0.72,-0.19*look*t);
+        place(m[i+1],m[i],0,(r.neckY+i*r.step)*u,r.neckZ*u,bend+sway,look*t*0.72,-0.19*look*t,1-.16*youth);
     }
     const n = r.rest.length;
     const tilt = r.billDip*feed + quiet*(0.032+0.053*Math.sin(time*1.47+seed*21));
-    place(m[7],m[n],0,(r.neckY+n*r.step)*u,r.neckZ*u,tilt,look);
+    place(m[7],m[n],0,(r.neckY+n*r.step)*u,r.neckZ*u,tilt,look,0,1+.23*youth);
     const folded = 1-flight, flap = (1-glide)*flight;
     for (let side=0; side<2; side++) {
         const s = 2*side-1;

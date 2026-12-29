@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { CHUNK_HEIGHT, CHUNK_SIZE } from '../config.js';
 import { TERRAIN_TYPES } from '../world/terrain/generators.js';
 import { GUEST_FRIEND_LIMIT } from '../world/animals/AnimalFriends.js';
+import { cleanFamilies, GUEST_FAMILY_LIMIT } from '../world/animals/FamilyRecords.js';
 import { RaftBody } from '../game/RaftPhysics.js';
 import { isForagedId } from '../game/Drops.js';
 import { chestState } from '../game/ChestState.js';
@@ -107,6 +108,7 @@ export class NetClient extends NetSession {
             inventory: you?.inventory ?? undefined,
             wellbeing: you?.wellbeing ?? undefined,
             animalFriends: Array.isArray(you?.animalFriends) ? you.animalFriends.slice(-GUEST_FRIEND_LIMIT) : [],
+            animalFamilies: cleanFamilies(you?.animalFamilies, GUEST_FAMILY_LIMIT),
             remote: true
         };
     }
@@ -490,7 +492,8 @@ export class NetClient extends NetSession {
         if (!game || this.closed) return false;
         if (this.editingChest && !this.syncChest(game.chests.chests.get(this.editingChest))) return false;
         return this.connection.send({ t: MSG.SAVE, request, player: game.player.getState(), inventory: game.inventory.data,
-            wellbeing: game.wellbeing.data, animalFriends: game.feeding?.getState().slice(-GUEST_FRIEND_LIMIT) });
+            wellbeing: game.wellbeing.data, animalFriends: game.feeding?.getState().slice(-GUEST_FRIEND_LIMIT),
+            animalFamilies: game.families?.getState() });
     }
 
     async saveBeforeExit(timeout = 7000) {

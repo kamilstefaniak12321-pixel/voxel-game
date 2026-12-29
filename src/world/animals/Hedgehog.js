@@ -167,7 +167,8 @@ export class Hedgehog {
             this.ground = ground;
         }
         this.x = nx; this.z = nz;
-        this.stride += speed * dt;
+        // Mniejsze łapki stawiają więcej kroków na tym samym odcinku.
+        this.stride += speed * dt / (this.scale ?? 1);
         this.moving = true;
         return true;
     }
@@ -197,8 +198,11 @@ export class Hedgehog {
 
     pickTarget() {
         const r = this.random;
+        const family = this.family;
+        const range = family?.stage === 'care' && family.parent === this
+            ? 2.6 + 4 * family.growth : HEDGEHOG.range;
         for (let tries = 0; tries < 6; tries++) {
-            const angle = r() * TAU, distance = 1.5 + r() * (HEDGEHOG.range - 1.5);
+            const angle = r() * TAU, distance = 1.5 + r() * (range - 1.5);
             const x = this.home.x + 0.5 + Math.sin(angle) * distance, z = this.home.z + 0.5 + Math.cos(angle) * distance;
             if (Math.hypot(x - this.x, z - this.z) > 1) return { x, z };
         }
@@ -246,6 +250,10 @@ export class Hedgehog {
     update(dt, env) {
 
         const H = HEDGEHOG;
+        // Wskazówka jest ważna na jeden krok. Po wyjściu rodziny z zasięgu
+        // jeżyk sam wraca do zwykłego żerowania.
+        const guide = this.familyGoal;
+        this.familyGoal = null;
         this.clock += dt;
         this.moving = false;
         this.trust = Math.max(0, this.trust - dt);
@@ -301,11 +309,13 @@ export class Hedgehog {
         if (!night && this.state !== 'eat') {
             if (this.state !== 'home') { this.enter('home'); this.homeTime = 0; }
             this.homeTime += dt;
-            const result = this.go(this.home.x + 0.5, this.home.z + 0.5, H.hurry, dt, 0.3);
+            const x = this.bed?.x ?? this.home.x + 0.5;
+            const z = this.bed?.z ?? this.home.z + 0.5;
+            const result = this.go(x, z, H.hurry, dt, 0.3);
             this.settle(dt);
             // Dotarł albo utknął na dobre i nikt nie patrzy z bliska.
             if (result === 'there' || (this.homeTime > 45 && distance > 14)) {
-                this.x = this.home.x + 0.5; this.z = this.home.z + 0.5; this.y = this.home.y; this.ground = this.home.y;
+                this.x = x; this.z = z; this.y = this.home.y; this.ground = this.home.y;
                 this.enter('sleep');
             }
             return;
@@ -319,7 +329,24 @@ export class Hedgehog {
             return;
         }
 
-        if (nearest && (nearest.food || this.tamed) && !loud && distance < H.smell && nearest.speed <= H.scareSpeed) {
+        const tempted = nearest && (nearest.food || this.tamed) && !loud && distance < H.smell && nearest.speed <= H.scareSpeed;
+        if (guide && !(guide.allowFood && tempted)) {
+            const dx = guide.x - this.x, dz = guide.z - this.z;
+            if (Math.hypot(dx, dz) <= guide.near) {
+                if (this.state !== 'sniff') this.enter('sniff');
+                this.face(guide.lookX, guide.lookZ, dt);
+            } else {
+                this.enter('walk', .25);
+                this.target = null;
+                // Najpierw obróć się do rodziny, żeby nie krążyć tuż przy celu.
+                if (dx * Math.sin(this.yaw) + dz * Math.cos(this.yaw) < 0) this.face(guide.x, guide.z, dt);
+                else this.go(guide.x, guide.z, guide.speed, dt, guide.near);
+            }
+            this.settle(dt);
+            return;
+        }
+
+        if (tempted) {
             if (distance > H.feedDistance) {
                 if (this.state !== 'approach') this.enter('approach');
                 this.go(nearest.x, nearest.z, H.approach, dt, H.feedDistance);

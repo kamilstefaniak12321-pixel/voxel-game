@@ -11,8 +11,9 @@ const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
 
 // Pozycja z bieżącej klatki nie identyfikuje zwierzęcia. Liczy się jego
 // stałe siedlisko oraz miejsce w stawie, ławicy, parze lub stadzie.
-function identity(a) {
+export function identity(a) {
     const {kind = 'hedgehog', home: h, seed, rank, member} = a;
+    if (a.kinKey) return {kind,kinKey:a.kinKey};
     if (kind === 'hedgehog') return {kind, shrub:a.key ?? a.shrub ?? [h.x,h.z].join(',')};
     if (kind === 'frog') {
         const {x,y,z,dx,dz,waterY,cells} = h;
@@ -28,15 +29,16 @@ function identity(a) {
     return record;
 }
 
-function keyOf(r) {
+export function keyOf(r) {
+    if (r.kinKey) return r.kind + ':kin:' + r.kinKey;
     const h = r.home;
     if (!h) return r.kind + ':' + (r.shrub ?? r.school + ':' + r.member);
     return [r.kind,h.x,h.z,h.top ?? h.y,h.dx,h.dz,r.seed].join(':');
 }
 
 function valid(r) {
-    if (!r || typeof r.kind !== 'string' || !Object.hasOwn(ANIMAL_FOODS,r.kind) ||
-        !Number.isInteger(r.meals) || r.meals < 1 || r.meals > TRUST_MEALS) return false;
+    if (!r || typeof r.kind !== 'string' || !Object.hasOwn(ANIMAL_FOODS,r.kind)) return false;
+    if (r.kinKey !== undefined) return typeof r.kinKey === 'string' && /^[1-9]\d{0,9}:[0-3]$/.test(r.kinKey);
     const {kind,home:h} = r;
     if (kind === 'hedgehog') return typeof r.shrub === 'string' && /^-?\d{1,5},-?\d{1,5}$/.test(r.shrub);
     if (!bird(kind) && !mammal(kind) && kind !== 'frog') {
@@ -52,14 +54,21 @@ function valid(r) {
         (kind !== 'beaver' || !r.site || (r.site.done === 0 && [1,-1].includes(r.site.side)));
 }
 
+export function cleanIdentity(r) {
+    if (!valid(r)) return null;
+    return identity({kind:r.kind,seed:r.seed,rank:r.rank,home:r.home,site:r.site,
+        shrub:r.shrub,school:r.school,member:r.member,kinKey:r.kinKey});
+}
+
 // Odbudowujemy tylko znane pola, również dla zapisów gości z sieci.
 export function cleanFriends(saved, limit = Infinity) {
     const result = new Map();
     if (Array.isArray(saved)) for (let i=Math.max(0,saved.length-limit); i<saved.length; i++) {
         const r = saved[i];
-        if (!valid(r)) continue;
-        const clean = {...identity({kind:r.kind,seed:r.seed,rank:r.rank,home:r.home,site:r.site,
-            shrub:r.shrub,school:r.school,member:r.member}), meals:r.meals};
+        if (!Number.isInteger(r?.meals) || r.meals < 1 || r.meals > TRUST_MEALS) continue;
+        const clean = cleanIdentity(r);
+        if (!clean) continue;
+        clean.meals = r.meals;
         result.set(keyOf(clean),clean);
     }
     return [...result.values()];
@@ -101,6 +110,9 @@ export class AnimalFriends {
         for (const pop of [game.hedgehogs,game.waterbirds,game.mammals,game.freshwater.frogs,game.freshwater,game.marine]) {
             for (const a of pop.list) {
                 this.recognize(a);
+                if (a.eating > 0) a.eating = Math.max(0,a.eating-dt);
+            }
+            if (pop.kin) for (const a of pop.kin) {
                 if (a.eating > 0) a.eating = Math.max(0,a.eating-dt);
             }
         }

@@ -58,7 +58,7 @@ function join(id) {
     client.connection.send({t:MSG.HELLO, id, name:client.name, protocol:PROTOCOL_VERSION, registry:registryFingerprint()});
     const info = client.worldInfo();
     client.game = {worldInfo:info, player, inventory:{data:{}}, wellbeing:{data:{}},
-        feeding:{getState:()=>info.animalFriends}};
+        feeding:{getState:()=>info.animalFriends},families:{getState:()=>info.animalFamilies}};
     return {client, guest, info};
 }
 
@@ -67,6 +67,10 @@ const a = join(id);
 assert.deepEqual(a.info.animalFriends, []);
 assert.ok(!JSON.stringify(a.client.welcome).includes(owner.shrub));
 a.info.animalFriends.push(duck);
+const juvenile = {kind:'hen',kinKey:'3:1',meals:2};
+const {meals,...parent} = duck;
+const family = {id:3,first:parent,second:null,stage:'care',elapsed:65,time:120};
+a.info.animalFamilies = {next:4,entries:[family]};
 assert.ok(a.client.saveNow());
 assert.deepEqual(worldInfo.guests[id].animalFriends, [duck]);
 assert.deepEqual(worldInfo.animalFriends, [owner]);
@@ -83,6 +87,11 @@ assert.deepEqual(saved.guests[id].animalFriends, [duck]);
 host.leave(a.guest);
 const back = join(id);
 assert.deepEqual(back.info.animalFriends, [duck]);
+assert.deepEqual(back.info.animalFamilies, {next:4,entries:[family]});
+assert.deepEqual(b.info.animalFamilies.entries, []);
+host.receive(b.guest,{t:MSG.SAVE,animalFamilies:{entries:[null,{...family,stage:'oops'}]},animalFriends:[juvenile]});
+assert.deepEqual(worldInfo.guests[otherId].animalFamilies.entries, []);
+assert.deepEqual(worldInfo.guests[otherId].animalFriends, [juvenile]);
 delete back.client.game.feeding;
 assert.ok(back.client.saveNow());
 assert.deepEqual(worldInfo.guests[id].animalFriends, [duck]);

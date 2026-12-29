@@ -8,17 +8,44 @@ import { warmupObject, COLORED_MODEL_ATTRIBUTES } from './ShaderWarmup.js';
 import { buildWaterbird, poseWaterbird, JOINT_COUNT } from './WaterbirdModels.js';
 import { buildRiverMammal, poseRiverMammal } from './RiverMammalModels.js';
 
+// Barwy puchu przechodzą w upierzenie dorosłego bez wymiany siatki.
+// Zachowaj źrenice, błyski w oczach i oddzielny rysunek dzioba.
+function juvenileColor(kind,joint,y,z,color) {
+    if (kind==='duck' || kind==='hen') {
+        if (joint>=14 || color===0x13181b || color===0xfffaeb) return color;
+        if (joint===7) {
+            if (z>.23) return 0x695247;
+            if (y>.314 || color===0x503225 || color===0x165542) return 0x5c4331;
+            return y>.25 ? 0xf0cd69 : 0xfce29a;
+        }
+        if (joint>=8) return color===0x4053a9 || color===0x365ac5 ? 0xe7c27a : 0x89613b;
+        if (joint>0 || z>.08 || y<.018) return 0xf8d987;
+        return y>.13 ? 0x64482e : 0xc49854;
+    }
+    if (kind==='swan') {
+        if (joint>=14 || color===0xfaf8f1 || color<0x302d28) return color;
+        if (joint===7 && z>.44) return 0x6a6561;
+        return joint>=8 ? 0x8e847a : y<0 ? 0xdad7cf : 0xafa79e;
+    }
+    if (kind==='heron' && joint<7) return joint ? 0xc5c5b8 : 0x949696;
+    return color;
+}
+
 // Jeden rysunek na całego ptaka, wspólne bufory dla osobników o tym
 // samym upierzeniu. Przy ruchu wysyłamy tylko macierze kości.
 function geometryFor(kind,build) {
     const cube=new THREE.BoxGeometry(), rgb=new THREE.Color();
-    const points=[], normals=[], colors=[], bones=[], indices=[];
+    const points=[], normals=[], colors=[], down=[], bones=[], indices=[];
+    const baby=new THREE.Color();
     build(kind,(joint,x,y,z,w,h,d,color)=>{
         const start=points.length/3, p=cube.attributes.position;
         rgb.setHex(color);
+        baby.setHex(juvenileColor(kind,joint,y,z,color));
+        if ((kind==='otter' || kind==='beaver') && joint<3) baby.multiplyScalar(.69);
         for (let i=0;i<p.count;i++) {
             points.push(x+w*p.getX(i),y+h*p.getY(i),z+d*p.getZ(i));
             colors.push(rgb.r,rgb.g,rgb.b);
+            down.push(baby.r,baby.g,baby.b);
             bones.push(joint);
         }
         normals.push(...cube.attributes.normal.array);
@@ -29,6 +56,7 @@ function geometryFor(kind,build) {
     g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
     g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
     g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    g.setAttribute('juvenileColor',new THREE.Float32BufferAttribute(down,3));
     g.setAttribute('birdJoint',new THREE.Float32BufferAttribute(bones,1));
     g.setIndex(indices);
     // Pełna rozpiętość w locie i szyja wyciągnięta podczas żerowania.
@@ -41,7 +69,7 @@ function birdMaterial() {
         uModelSky:{value:1},uModelBlock:{value:new THREE.Vector3()},uModelSun:{value:1},
         uModelAmbient:{value:1},uModelDistantShadows:{value:1},uModelBounce:{value:new THREE.Vector3()},
         uBirdJoints:{value:Array.from({length:JOINT_COUNT},()=>new THREE.Matrix4())},
-        uBirdPresence:{value:1}
+        uBirdPresence:{value:1},uYouth:{value:0}
     };
     const material=createModelMaterial({vertexColors:true,lighting});
     const install=material.onBeforeCompile;
@@ -50,7 +78,11 @@ function birdMaterial() {
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>',`#include <common>
                 attribute float birdJoint;
+                attribute vec3 juvenileColor;
+                uniform float uYouth;
                 uniform mat4 uBirdJoints[${JOINT_COUNT}];`)
+            .replace('#include <color_vertex>',`#include <color_vertex>
+                vColor.rgb=mix(vColor.rgb,juvenileColor,uYouth);`)
             .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
                 mat4 bonePose = uBirdJoints[int(birdJoint)];
                 objectNormal = mat3(bonePose)*objectNormal;`)
@@ -63,7 +95,7 @@ function birdMaterial() {
                 if (uBirdPresence < 1.0 && uBirdPresence <=
                     fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(0.06711,0.00584))))) discard;`);
     };
-    material.customProgramCacheKey=()=> 'waterbird-v1';
+    material.customProgramCacheKey=()=> 'waterbird-v2';
     return {material,lighting};
 }
 
@@ -104,16 +136,21 @@ class ShoreAnimalRenderer {
     shaderPrototypes() {
         if (!this.prototypeMesh) {
             const {material}=birdMaterial();
-            this.prototypeMesh=warmupObject(material,{...COLORED_MODEL_ATTRIBUTES,birdJoint:1});
+            this.prototypeMesh=warmupObject(material,{...COLORED_MODEL_ATTRIBUTES,birdJoint:1,juvenileColor:3});
         }
         return [this.prototypeMesh];
     }
 
     update(population,camera,low=false) {
-        const t=population.accumulator/SWIM_TICK, pose=this.pose;
+        const alpha=population.accumulator/SWIM_TICK, pose=this.pose;
         const range=low ? 42 : 60;
         let n=0;
-        for (const a of population.list) {
+        const count=population.list.length;
+        for (let i=0;i<count+(population.kin?.length ?? 0);i++) {
+            const a=i<count ? population.list[i] : population.kin[i-count];
+            if (a.visible===false) continue;
+            // Młode i dobrani partnerzy poruszają się raz na klatkę.
+            const t=i<count ? alpha : 1;
             const d=camera.position.distanceTo(a);
             if (d>=range) continue;
             const kind=a.kind;
@@ -133,9 +170,11 @@ class ShoreAnimalRenderer {
             mesh.rotation.set(-mix(a.lastPitch,a.pitch,t),mix(a.lastYaw,a.yaw,t),mix(a.lastRoll,a.roll,t),'YXZ');
             mesh.scale.setScalar(a.scale);
             pose.phase=mix(a.lastPhase,a.phase,t);
-            for(const [key,last] of this.fields) pose[key]=mix(a[last],a[key],t);
+            for(const [key,last] of this.fields) pose[key]=i<count ? mix(a[last],a[key],t) : a[key];
             pose.time=population.time+population.accumulator;
             pose.seed=a.seed;
+            pose.youth=a.youth ?? 0;
+            lighting.uYouth.value=THREE.MathUtils.smoothstep(pose.youth,.06,.65);
             this.animate(kind,pose,lighting.uBirdJoints.value);
             const end=a.state==='fly'||a.state==='takeoff' ? range : range-10;
             lighting.uBirdPresence.value=THREE.MathUtils.smoothstep(a.age,0,.62)*

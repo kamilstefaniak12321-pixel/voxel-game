@@ -50,6 +50,14 @@ for (const kind of ['duck','hen','swan','heron'])
 for (const kind of ['otter','beaver']) expect(game.mammals, animal(kind));
 expect(game.hedgehogs, animal(undefined), .22);
 
+const pup = {...animal(undefined),scale:.45};
+game.hedgehogs.kin = [pup];
+aim(pup.x,pup.y+.13);
+assert.equal(hit()?.animal, pup);
+aim(pup.x,pup.y+.38);
+assert.equal(hit(),null,'ponad głową młodego jeża');
+game.hedgehogs.kin = [];
+
 aim();
 const far = animal('turtle',.5), near = animal('trout',2.4);
 game.marine.list = [far];

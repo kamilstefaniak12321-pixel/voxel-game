@@ -6,6 +6,7 @@ import { SWIM_TICK as STEP, remember } from './MarinePopulation.js';
 import { sensePlayer, WATCH, FLEE } from './AnimalAwareness.js';
 import { startFlight, flyStep } from './BirdFlight.js';
 import { floats, forageStep, ledge, openWater } from './BirdForaging.js';
+import { shoreParentStep } from './ShoreFamily.js';
 
 const TAU = Math.PI*2;
 const DIRECTIONS = [[1,0],[0,1],[-1,0],[0,-1]];
@@ -138,10 +139,10 @@ export class Waterbirds {
         if (this.list.length>total || count>cap) return null;
         let replace=-1;
         if (this.list.length===total || count===cap) {
-            if (!observer || !(record.meals>0) || !(distance2(h,observer)<=13**2)) return null;
+            if (!observer || !(record.meals>0 || record.returningFamily) || !(distance2(h,observer)<=13**2)) return null;
             let farthest=19**2;
             for (const [i,b] of this.list.entries()) {
-                if (group(b.kind)!==type || b.meals || b.tamed || b.eating>0 ||
+                if (group(b.kind)!==type || b.meals || b.tamed || b.eating>0 || b.family ||
                     inFlight(b) || b.state==='alert') continue;
                 const d=distance2(b,observer);
                 if (d>farthest) { replace=i; farthest=d; }
@@ -213,6 +214,7 @@ export class Waterbirds {
             level=a.reaction=a.calmTime=0;
             a.seeking=false;
         }
+        if (shoreParentStep(a,STEP,this,observer)) return;
         // W ślepym zaułku pomiędzy tamą i brzegiem dwa zwierzęta
         // mogą wzajemnie zablokować sobie drogę. Daj im czas na ominięcie.
         let obstacle=null;
@@ -241,7 +243,8 @@ export class Waterbirds {
         }
         // Stado zauważa alarm w krótkich odstępach, a nie jednocześnie.
         for(const b of this.list) {
-            if (b.home!==a.home || inFlight(b) || (b!==a && (b.tamed || b.seeking || b.eating>0))) continue;
+            if (b.home!==a.home || inFlight(b) || (b!==a && (b.tamed || b.seeking || b.eating>0 ||
+                b.family?.stage==='nest' || b.family?.stage==='care'))) continue;
             b.state='alert';
             b.startledBy=obstacle;
             b.liftAt=this.time+.13+(b===a ? .09 : .21+.27*b.seed);
@@ -260,7 +263,7 @@ export class Waterbirds {
             for(const h of this.resting) if(h.until>this.time && distance2(h,observer)<85**2) this.resting[n++]=h;
             this.resting.length=n;
             if (low && this.list.length>5) {
-                this.list.sort((a,b)=>distance2(a,observer)-distance2(b,observer));
+                this.list.sort((a,b)=>Number(!!b.family)-Number(!!a.family) || distance2(a,observer)-distance2(b,observer));
                 this.list.length=5;
             }
             this.neighbors.length=0;

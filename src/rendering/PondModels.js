@@ -3,6 +3,27 @@
 const frogUnit = 0.36 / 24;
 const crayUnit = 0.55 / 44;
 
+// Łagodnie zwężający się ogon kijanki. Wspólna geometria z żabą,
+// wycofywana w miarę wzrostu tylnych i przednich łapek.
+export function tadpoleTail(box) {
+    for (let i=0;i<5;i++) {
+        const z=-.083-.044*i;
+        const w=.051-.009*i;
+        box(0,.063,z,w,.071-.012*i,.051,0x353825,5);
+        box(0,.073,z,w*.42,.094-.012*i,.048,0x8c894e,5);
+    }
+}
+
+export function spawnCluster(box) {
+    for (let i=0;i<14;i++) {
+        const angle=i*2.4, r=.048*Math.sqrt(i);
+        const x=r*Math.sin(angle), z=r*Math.cos(angle), y=.015*Math.sin(i*3.7);
+        const size=.059+.008*Math.cos(angle);
+        box(x,y,z,size,size*.8,size,i%3 ? 0xbdb975 : 0xe7d59a);
+        box(x+.004,y+size*.36,z,size*.54,size*.26,size*.5,0x514135);
+    }
+}
+
 export function buildPondAnimal(kind, box) {
     const u = kind === 'frog' ? frogUnit : crayUnit;
     const piece = (part = 0, px = 0, py = 0, pz = 0) =>
@@ -111,6 +132,21 @@ export const POND_SWIM_GLSL = /* glsl */ `
     }
 
     void swimFrog(inout vec3 p, inout vec3 n, float part, vec3 pivot, vec4 motion, float clock) {
+        float growth = swimState.w;
+        if (part > 4.5) {
+            float tail = 1.0 - smoothstep(0.52,0.8,growth);
+            vec3 root = vec3(0.0,0.063,-0.055);
+            p = root + (p-root)*tail;
+            float t = max(0.0,-0.055-p.z);
+            mat2 bend = pondRotate(sin(motion.x-11.0*t)*t*2.8);
+            p.xz = root.xz + bend*(p.xz-root.xz);
+            n.xz = bend*n.xz;
+            return;
+        }
+        if (part > 1.5 && growth < 0.8) {
+            float limb = part > 3.5 ? smoothstep(0.49,0.8,growth) : smoothstep(0.25,0.69,growth);
+            p = pivot + (p-pivot)*limb;
+        }
         if (part < 0.5) return;
         float jump = swimState.y;
         if (part < 1.5) {

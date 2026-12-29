@@ -132,7 +132,21 @@ function course(a, animals, time, observer, dt) {
         activity += 1.16 * a.alert;
     }
 
-    if (a.seeking) {
+    // Podczas zalotów i opieki cel podaje rodzina. Wciąż działają
+    // odstępy w ławicy, uniki, prąd, wynurzenia i pierwszeństwo karmienia.
+    const goal = a.family && a.kinGoal;
+    a.escorting = !!goal && !a.seeking && !a.alert && a.reaction !== FLEE;
+    if (a.escorting) {
+        const tx = goal.x - a.x, tz = goal.z - a.z;
+        const gap = Math.max(.01, Math.hypot(tx,tz));
+        x = tx / gap + .34*sx;
+        z = tz / gap + .34*sz;
+        if (!(turtle && a.diveTime <= 0)) {
+            y = goal.y - a.y + .31*sy;
+            speed = Math.min(goal.pace, gap * 1.65) * clamp((tx*a.forwardX+tz*a.forwardZ)/gap,.16,1);
+            activity = .24 + .42 * clamp(speed / a.cruise,0,1);
+        }
+    } else if (a.seeking) {
         // Hamowanie przed dłonią i odstęp od sąsiadów, nawet gdy z tej
         // samej ławicy podpływa kilka ryb. Żółw nadal może wziąć oddech.
         const ox = observer.x - a.x, oz = observer.z - a.z;
@@ -212,7 +226,7 @@ function advance(a, dt, canSwim) {
         const thrust = pulse < 1.6 ? 0.68 * Math.sin(pulse * Math.PI / 1.6) : 0;
         a.lift = (a.lift ?? 0) + (thrust - 0.11 + clamp(0.26 * a.aimY, -0.26, 0.26) - (a.lift ?? 0)) * dt * 5;
         vertical = a.lift;
-    } else if (a.seeking) {
+    } else if (a.seeking || a.escorting) {
         // Nawet po wyhamowaniu pod graczem ryba może się wynurzyć.
         vertical += clamp(a.aimY * .64, -.42, .42);
     }

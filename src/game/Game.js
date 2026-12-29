@@ -14,6 +14,7 @@ import { DoorRenderer } from '../rendering/DoorRenderer.js';
 import { Hedgehogs } from './Hedgehogs.js';
 import { AnimalObserver } from './AnimalObserver.js';
 import { AnimalFeeding } from './AnimalFeeding.js';
+import { AnimalFamilies } from '../world/animals/AnimalFamilies.js';
 import { MarinePopulation } from '../world/animals/MarinePopulation.js';
 import { FreshwaterPopulation } from '../world/animals/FreshwaterPopulation.js';
 import { Waterbirds } from '../world/animals/Waterbirds.js';
@@ -955,10 +956,13 @@ export class Game extends GameInteraction {
             for (const guest of this.net?.players?.players?.values() ?? []) {
                 if (near(guest.state,1.8)) return true;
             }
-            return this.rafts.bodies.some(b=>near(b.pos,3)) || this.waterbirds.list.some(a=>near(a,1.2));
+            const animal=a=>near(a,1.2);
+            return this.rafts.bodies.some(b=>near(b.pos,3)) || this.waterbirds.list.some(animal) ||
+                this.waterbirds.kin?.some(animal);
         };
         this.diver = new AnimalObserver(this.world);
         this.feeding = new AnimalFeeding(this, worldInfo.animalFriends);
+        this.families = new AnimalFamilies(this, worldInfo.animalFamilies);
 
         // Autozapis.
 
@@ -986,6 +990,7 @@ export class Game extends GameInteraction {
         this.saver.treeTaps = this.treeTaps;
         this.saver.wildfire = this.wildfire;
         this.saver.feeding = this.feeding;
+        this.saver.families = this.families;
 
         // Drzewo w locie ląduje, zanim świat zapisze się przy wyjściu.
         this.saver.beforeExitSave = () => this.felling.finishAll();
@@ -1172,8 +1177,10 @@ export class Game extends GameInteraction {
         this.world.updateLightHolds(dt);
         this.doors.update(dt);
         this.diver.update(dt, this.player, this.selectedBlock, breakPressed || !!this.mining);
-        this.feeding.update(dt, this.diver, this.settings.get('potato'));
-        this.hedgehogs.update(dt);
+        const low = this.settings.get('potato');
+        this.feeding.update(dt, this.diver, low);
+        this.families.advance(dt);
+        this.hedgehogs.update(dt, () => this.families.update(this.hedgehogs, dt, this.diver, low));
         profile?.endStage('effects');
 
         // Autozapis co jakiś czas.
@@ -1280,13 +1287,17 @@ export class Game extends GameInteraction {
 
         this.water.update(dt);
         const diver = this.diver;
-        const low = this.settings.get('potato');
         this.marine.update(dt, diver, low);
         this.freshwater.update(dt, diver, low);
+        this.families.update(this.marine, dt, diver, low);
+        this.families.update(this.freshwater, dt, diver, low);
+        this.families.update(this.freshwater.frogs, dt, diver, low);
         this.marineRenderer.update(this.marine, this.camera, this.sky, low, this.freshwater);
         this.waterbirds.update(dt, diver, low, this.mammals.list);
+        this.families.update(this.waterbirds, dt, diver, low);
         this.birdRenderer.update(this.waterbirds, this.camera, low);
         this.mammals.update(dt, diver, low, !this.net?.isClient, this.waterbirds.list);
+        this.families.update(this.mammals, dt, diver, low);
         this.mammalRenderer.update(this.mammals, this.camera, low);
 
         this.updateFovBoost(dt);
@@ -2998,6 +3009,7 @@ export class Game extends GameInteraction {
         }
 
         this.campfires.advance(seconds);
+        this.families?.advance(seconds);
         // Mielerze i dymarki (1.51.0) tlą się też, gdy gracz śpi.
         this.woodpiles?.advance(seconds);
         this.bloomeries?.advance(seconds);

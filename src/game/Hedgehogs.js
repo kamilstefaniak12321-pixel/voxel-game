@@ -9,7 +9,7 @@ import { HedgehogRenderer } from '../rendering/HedgehogRenderer.js';
 // ------------------------------------------------------------
 // JEŻYKI W ŚWIECIE (1.18.0)
 //
-// Jeżyków gra nie zapisuje. Każdy ma DOM - blok liści dzikiego krzewu
+// Dorosły jeżyk ma DOM - blok liści dzikiego krzewu
 // jagodowego - wyliczany z ziarna świata (jak same krzewy): co któryś
 // krzew ma lokatora, zawsze tego samego i w tym samym kolorze. Jeżyk
 // pojawia się, gdy gracz jest w pobliżu domu (śpi w liściach albo żeruje
@@ -68,6 +68,7 @@ export class Hedgehogs {
     constructor(game) {
         this.game = game;
         this.list = [];
+        this.kin = [];
         this.byHome = new Map();
         this.renderer = game.scene ? new HedgehogRenderer(game) : null;
         this.scanWait = 0;
@@ -123,7 +124,7 @@ export class Hedgehogs {
         });
     }
 
-    update(dt) {
+    update(dt, afterAdults) {
 
         if (this.disposed) return;
 
@@ -168,7 +169,9 @@ export class Hedgehogs {
             this.afterUpdate(hedgehog, player);
         }
 
-        this.renderer?.sync(this.list, dt);
+        afterAdults?.();
+        for (const relative of this.kin) this.afterUpdate(relative, player);
+        this.renderer?.sync(this.kin.length ? this.list.concat(this.kin) : this.list, dt);
 
     }
 
@@ -200,11 +203,12 @@ export class Hedgehogs {
         this.ray.set(camera.position, this.direction);
         const limit = Math.min(PLAYER_REACH, terrainHit?.hit ? terrainHit.distance : PLAYER_REACH);
         const [w, h, l] = HEDGEHOG.size;
-        const half = Math.max(w, l) / 2 + 0.06;
         let best = null;
-        for (const hedgehog of this.list) {
+        for (const hedgehog of this.kin.length ? this.list.concat(this.kin) : this.list) {
+            const scale = hedgehog.scale ?? 1;
+            const half = (Math.max(w, l) / 2 + 0.06) * scale;
             this.box.min.set(hedgehog.x - half, hedgehog.y, hedgehog.z - half);
-            this.box.max.set(hedgehog.x + half, hedgehog.y + h + 0.06, hedgehog.z + half);
+            this.box.max.set(hedgehog.x + half, hedgehog.y + (h + 0.06) * scale, hedgehog.z + half);
             const point = this.ray.intersectBox(this.box, this.point);
             if (!point) continue;
             const distance = point.distanceTo(camera.position);
@@ -215,7 +219,7 @@ export class Hedgehogs {
 
     // LPM / PPM. Zwraca true, gdy kliknięcie trafiło w jeżyka.
     interact({ breakPressed, placePressed, terrainHit }) {
-        if ((!breakPressed && !placePressed) || !this.list.length) return false;
+        if ((!breakPressed && !placePressed) || (!this.list.length && !this.kin.length)) return false;
         const game = this.game;
         const hit = this.hit(game.camera, terrainHit);
         if (!hit) return false;
@@ -246,6 +250,7 @@ export class Hedgehogs {
         this.disposed = true;
         this.renderer?.dispose();
         this.list.length = 0;
+        this.kin.length = 0;
         this.byHome.clear();
     }
 

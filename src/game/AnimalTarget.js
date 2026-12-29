@@ -82,21 +82,22 @@ export class AnimalTarget {
     }
 
     hedgehogs(group) {
-        if (!group?.list?.length) return;
+        if (!group?.list?.length && !group?.kin?.length) return;
         // Taki sam obrys jak w Hedgehogs.hit, również dla zwiniętego jeża.
         const [w,h,l] = HEDGEHOG.size, half = Math.max(w,l)/2+.06;
         const views = group.renderer?.views;
-        for (const a of group.list) {
+        for (const a of group.kin?.length ? group.list.concat(group.kin) : group.list) {
             if (!this.candidate(a, 1) || (views && !views.get(a.id)?.root.visible)) continue;
-            this.box.min.set(a.x-half,a.y,a.z-half);
-            this.box.max.set(a.x+half,a.y+h+.06,a.z+half);
+            const scale=a.scale ?? 1, r=half*scale;
+            this.box.min.set(a.x-r,a.y,a.z-r);
+            this.box.max.set(a.x+r,a.y+(h+.06)*scale,a.z+r);
             this.test(a, this.ray, this.box, 1);
         }
     }
 
     scan(population, renderer, build) {
         if (!population?.list?.length) return;
-        for (const a of population.list) {
+        for (const a of population.kin?.length ? population.list.concat(population.kin) : population.list) {
             const scale = a.scale ?? 1;
             if (!this.candidate(a, (build ? 2 : 1.4)*scale)) continue;
             let model, joints;

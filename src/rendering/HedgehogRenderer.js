@@ -92,6 +92,9 @@ export function hedgehogPose(hedgehog, out = { body: {}, nose: {}, legs: [{}, {}
         for (const leg of out.legs) { leg.scaleY = 1 - 0.96 * smooth; leg.rotX *= 1 - smooth; }
     }
 
+    // U młodych pyszczek jest proporcjonalnie większy. W kulce nadal
+    // musi się cały schować pod korpusem.
+    nose.scale *= 1 + .2 * (1 - (hedgehog.scale ?? 1)) * (1 - smooth);
     return out;
 
 }
@@ -179,6 +182,7 @@ export class HedgehogRenderer {
             const pose = hedgehogPose(hedgehog, this.pose);
             const P = HEDGEHOG_PARTS;
             view.root.position.set(hedgehog.x, hedgehog.y, hedgehog.z);
+            view.root.scale.setScalar(hedgehog.scale ?? 1);
             view.root.rotation.y = hedgehog.yaw;
             view.body.position.y = P.body.pivot[1] + pose.body.y;
             view.body.rotation.set(pose.body.rotX, pose.body.rotY, pose.body.rotZ);

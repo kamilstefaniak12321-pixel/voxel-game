@@ -33,7 +33,16 @@ function valid(world, h) {
     return true;
 }
 
-function spawn(home, seed) {
+export function usableBank(world, a) {
+    if (!valid(world, a.home)) return false;
+    if (a.hop && (!dry(world, a.hop.x, a.home.y, a.hop.z) ||
+        !dry(world, a.hop.target.x, a.home.y, a.hop.target.z))) return false;
+    if (a.trail?.length && !a.hop && !dry(world,Math.floor(a.x),a.home.y,Math.floor(a.z))) return false;
+    return !(a.offset > a.reach) || wet(world,Math.floor(a.x),a.home.waterY,
+        Math.floor(a.z),a.home.waterY+1);
+}
+
+export function spawnFrog(home, seed) {
     const { x, y, z, dx, dz } = home;
     const scale = 0.88 + 0.24 * seed;
     const yaw = Math.atan2(dx, dz);
@@ -99,7 +108,7 @@ function swimGoal(a, world, forward) {
     return Math.min(goal, reach);
 }
 
-function step(a, observer, splash, world) {
+export function stepFrog(a, observer, splash, world) {
     remember(a);
     const h = a.home;
     a.age += STEP;
@@ -122,13 +131,16 @@ function step(a, observer, splash, world) {
         return;
     }
     const forward = a.seeking ? (observer.x - h.x - .5) * h.dx + (observer.z - h.z - .5) * h.dz : 0;
+    const f = a.family;
+    const nearby = f && (a === f.parent || a === f.mate || a === f.partner) &&
+        (f.stage === 'nest' || (f.stage === 'care' && f.growth < .46));
     const bite = a.eating > 0 ? .16 * Math.sin(15 * a.eating) : 0;
     if (a.state === 'idle' || a.state === 'watch') {
         a.pitch = bite;
         // Po zauważeniu ruchu żaba zastyga. Przy alarmie kończy zwrot
         // w kierunku wody, także gdy gracz zdążył już przebiec obok.
         if (reaction === FLEE) a.launching = true;
-        const toWater = forward > 1.55 + .5 * a.landing;
+        const toWater = (!a.seeking && nearby) || forward > 1.55 + .5 * a.landing;
         if (a.trail?.length && (a.launching || !a.seeking || toWater)) {
             hop(a, world, observer, true);
             return;
@@ -152,8 +164,9 @@ function step(a, observer, splash, world) {
         // Po pierwszym zanurzeniu żaba odpływa od brzegu. Wraca dopiero
         // po odejściu gracza, z zapasem dystansu żeby uniknąć pętli skoków.
         const safe = reaction !== FLEE && distance(h, observer) > 6.5 && distance(a, observer) > 5;
-        const returning = a.seeking ? forward < .5 * a.landing : safe && a.timer > 3.8 + a.seed * 2;
-        const goal = returning ? a.landing : a.seeking ? swimGoal(a, world, forward) : a.reach;
+        const returning = a.seeking ? forward < .5 * a.landing : !nearby && safe && a.timer > 3.8 + a.seed * 2;
+        const goal = returning ? a.landing : a.seeking ? swimGoal(a, world, forward)
+            : nearby && reaction !== FLEE ? a.landing : a.reach;
         const moving = Math.abs(goal - a.offset) > 0.001;
         const ready = face(a, a.seeking && !returning && !moving
             ? Math.atan2(observer.x - a.x, observer.z - a.z)
@@ -214,7 +227,7 @@ export class Frogs {
         let far = -1;
         for (let i=0; i<this.list.length; i++) {
             const a = this.list[i];
-            if (a.meals) continue;
+            if (a.meals || a.family) continue;
             const d = Math.min(distance(a.home,observer),distance(a,observer));
             if (d > minDistance) { far = i; minDistance = d; }
         }
@@ -233,7 +246,7 @@ export class Frogs {
             !isOpaqueId(this.world.getBlockId(h.x, h.waterY, h.z)) ||
             this.list.some(a => distance(h, a.home) < 4.5) || !valid(this.world, h)) return;
         if (!this.makeRoom(observer,low ? 6 : 12,observer ? Math.max(12,distance(h,observer)+4) : 0)) return;
-        const a = spawn({...h}, record.seed);
+        const a = spawnFrog({...h}, record.seed);
         this.list.push(a);
         return a;
     }
@@ -257,7 +270,7 @@ export class Frogs {
             for (let i = 1; i <= 3 && wet(w,bx+dx*i,waterY,bz+dz*i,y+1); i++) h.cells++;
             if (!h.cells || (y > waterY + 1 && h.cells < 2)) continue;
             if (!this.makeRoom(observer,limit,d+4)) continue;
-            this.list.push(spawn(h, random(this.seed,bx,bz,8437)));
+            this.list.push(spawnFrog(h, random(this.seed,bx,bz,8437)));
             return;
         }
     }
@@ -270,13 +283,8 @@ export class Frogs {
             this.time += STEP;
             let n = 0;
             for (const a of this.list) {
-                if (n >= limit || distance(a.home, observer) > range + 6 || !valid(this.world, a.home)) continue;
-                if (a.hop && (!dry(this.world, a.hop.x, a.home.y, a.hop.z) ||
-                    !dry(this.world, a.hop.target.x, a.home.y, a.hop.target.z))) continue;
-                if (a.trail?.length && !a.hop && !dry(this.world, Math.floor(a.x), a.home.y, Math.floor(a.z))) continue;
-                if (a.offset > a.reach && !wet(this.world, Math.floor(a.x), a.home.waterY,
-                    Math.floor(a.z), a.home.waterY + 1)) continue;
-                step(a, observer, this.onSplash, this.world);
+                if (n >= limit || distance(a.home,observer) > range + 6 || !usableBank(this.world,a)) continue;
+                stepFrog(a, observer, this.onSplash, this.world);
                 this.list[n++] = a;
             }
             this.list.length = n;

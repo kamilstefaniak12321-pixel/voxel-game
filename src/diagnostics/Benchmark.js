@@ -58,7 +58,8 @@ function sceneLine(result) {
 
     const { draws, terrain } = result;
 
-    return `Rysowania: świat ${draws.world}, daleki teren ${draws.far}, cienie ${draws.shadows} | ` +
+    const reflections = draws.reflections == null ? '' : `, odbicia ${draws.reflections}`;
+    return `Rysowania: świat ${draws.world}, daleki teren ${draws.far}, cienie ${draws.shadows}${reflections} | ` +
         `teren: ${terrain.objects} obiektów w ${terrain.sectors} sektorach, w kadrze średnio ${terrain.visible} sektorów\n`;
 
 }

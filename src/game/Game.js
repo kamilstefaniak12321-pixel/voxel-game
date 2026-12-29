@@ -359,6 +359,9 @@ export class Game extends GameInteraction {
         try {
             waterTarget = game.sky.lightingLook === 'natural' ? game.worldOutput.prepareTarget() : null;
             await prewarmWaterMaterial(renderer, game.scene, game.camera, true, waterTarget);
+            // Importy generatora i shaderów mogą trwać równolegle. Nie czekaj na
+            // worker i nie twórz próbnego chunka (również przy wczytaniu zapisu).
+            game.world.generation?.start();
             // Wszystkie pozostałe programy cieniujące - też teraz, pod
             // ekranem wczytywania, a nie w pierwszej klatce i przy pierwszej
             // pochodni czy deszczu (rendering/ShaderWarmup.js).
@@ -370,6 +373,10 @@ export class Game extends GameInteraction {
             try {
                 game.player.updateCamera();
                 game.updateView();
+                // Przygotuj tylko mapę. Pierwszy krok nadal ustala stan lokalny
+                // z pozycji gracza, bez dodatkowego tyknięcia zegara ani efektów.
+                const eye = game.camera.position;
+                game.weather.map.update(eye.x, eye.z, game.time.days);
                 game.shadows.update(0, game.sky, game.camera.position);
                 game.render();
                 markShadersReady(renderer);
@@ -598,7 +605,7 @@ export class Game extends GameInteraction {
         // Daleki teren za zasięgiem widzenia (własna scena, oświetlona
         // tym samym niebem).
 
-        this.farTerrain = new FarTerrain(this.world);
+        this.farTerrain = new FarTerrain(this.world, this.time.days);
 
         this.sky.attachLights(this.farTerrain.scene);
 
@@ -1120,11 +1127,14 @@ export class Game extends GameInteraction {
         this.world.perfDiagnostics = profile;
         profile?.beginStage('stream');
         const loadBudget = this.settings.get('loadBudget');
+        const nearBudget = this.waterReflections?.streamBudget(this.camera, loadBudget) ?? loadBudget;
+        const streamDeadline = performance.now() + nearBudget;
+        this.mirrorDue = nearBudget < loadBudget;
         this.world.update(
             this.player.pos.x,
             this.player.pos.z,
             this.getLoadRadius(),
-            this.waterReflections?.streamBudget(this.camera, loadBudget) ?? loadBudget,
+            nearBudget,
             dt
         );
         profile?.endStage('stream');
@@ -1136,7 +1146,7 @@ export class Game extends GameInteraction {
         profile?.beginStage('far');
         this.updateFarRange();
 
-        this.farTerrain.update(this.camera.position);
+        this.farTerrain.update(this.camera.position, streamDeadline, this.mirrorDue);
         profile?.endStage('far');
 
 
@@ -1886,7 +1896,8 @@ export class Game extends GameInteraction {
         let callsBefore = calls.calls;
 
         profile?.beginStage('shadows');
-        this.shadows.render(this.world, this.camera.position, this.model, this.scene, this.viewDistance, this.farTerrain);
+        this.shadows.render(this.world, this.camera.position, this.model, this.scene, this.viewDistance, this.farTerrain,
+            this.mirrorDue && this.world.loadQueue?.length > 0);
         this.campfires.renderer.renderShadows();
         profile?.endStage('shadows');
 
@@ -1975,9 +1986,14 @@ export class Game extends GameInteraction {
         // Kamera w niskiej chmurze - mgła chmury na bliskim terenie.
 
         if (this.weather) this.updateCloudFog(camera);
+        callsBefore = calls.calls;
+        profile?.beginStage('reflections');
         this.waterReflections?.update(renderer, this.scene, camera, this.world, waterMaterial,
             !this.water.underwater && !('POTATO' in waterMaterial.defines) && !lightingUniforms.uLightingDebug.value,
             this.farTerrain);
+        profile?.endStage('reflections');
+        this.reflectionDraws = calls.calls - callsBefore;
+        if (drawn) drawn.reflections = (drawn.reflections ?? 0) + this.reflectionDraws;
 
 
         // Pod wodą zamiast nieba i dalekiego terenu - tło w kolorze wody
@@ -2279,7 +2295,7 @@ export class Game extends GameInteraction {
             queue: 0,
             // Polecenia rysowania według przebiegu (Game.render) i sektory
             // terenu w kadrze.
-            draws: { shadows: 0, far: 0, world: 0 },
+            draws: { shadows: 0, far: 0, world: 0, reflections: 0 },
             sectorsVisible: 0
         };
 
@@ -2380,6 +2396,7 @@ export class Game extends GameInteraction {
             draws: {
                 shadows: Math.round(test.draws.shadows / test.samples),
                 far: Math.round(test.draws.far / test.samples),
+                reflections: Math.round(test.draws.reflections / test.samples),
                 world: Math.round(test.draws.world / test.samples)
             },
             terrain: { ...this.world.sectors.stats(), visible: Math.round(test.sectorsVisible / test.samples) },

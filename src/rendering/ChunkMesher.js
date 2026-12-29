@@ -2728,12 +2728,20 @@ function* buildChunkGeometrySteps(chunk, world, { terrain, plants: includePlants
         // Three bytes per vertex, only for geometry touching a canopy. Bounded
         // slices preserve the existing meshing deadline and job cancellation.
         const canopy = createCanopySampler(world, undefined, chunk);
+        // Pudełko świata liczymy podczas istniejącej pętli po wierzchołkach,
+        // także gdy zadanie jest wznawiane w kolejnych klatkach. Kula Three
+        // pozostaje bez zmian, bo jej środek wyznacza kolejność rysowania wody.
+        let minX = Infinity, minY = Infinity, minZ = Infinity;
+        let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
         let canopyColors = null;
         for (let vertex = 0; vertex < vertexCount; vertex++) {
             const offset = vertex * 3;
-            const color = canopy.sample(chunk.cx * S + positionBuffer[offset] + normalBuffer[offset] * .01,
-                positionBuffer[offset + 1] + normalBuffer[offset + 1] * .01,
-                chunk.cz * S + positionBuffer[offset + 2] + normalBuffer[offset + 2] * .01);
+            const x = baseX + positionBuffer[offset], y = positionBuffer[offset + 1], z = baseZ + positionBuffer[offset + 2];
+            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+            minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+            minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+            const color = canopy.sample(x + normalBuffer[offset] * .01, y + normalBuffer[offset + 1] * .01,
+                z + normalBuffer[offset + 2] * .01);
             if (color[0] < .999 || color[1] < .999 || color[2] < .999) {
                 canopyColors ??= new Uint8Array(vertexCount * 3).fill(255);
                 for (let c = 0; c < 3; c++) canopyColors[offset + c] = Math.round(color[c] * 255);
@@ -2741,6 +2749,10 @@ function* buildChunkGeometrySteps(chunk, world, { terrain, plants: includePlants
             if ((vertex & 511) === 511) yield;
         }
         if (canopyColors) geometry.setAttribute('canopyTint', new THREE.BufferAttribute(canopyColors, 3, true));
+        // Zapas na ugięcie drzewa, wiatr w trawach, fale i drgania przy ścince.
+        geometry.userData.terrainBounds = new THREE.Box3(
+            new THREE.Vector3(minX, minY, minZ), new THREE.Vector3(maxX, maxY, maxZ)
+        ).expandByScalar(2);
 
         geometry.setIndex(
             new THREE.BufferAttribute(indices, 1)

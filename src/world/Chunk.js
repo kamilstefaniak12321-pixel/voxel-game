@@ -39,7 +39,7 @@ export const NO_COLOR = new Uint8Array(CHUNK_SIZE * CHUNK_HEIGHT * CHUNK_SIZE);
 
 export class Chunk {
 
-    constructor(cx, cz, blocks) {
+    constructor(cx, cz, blocks, { generationOnly = false } = {}) {
 
         // Pozycja chunka w siatce chunków (nie w blokach).
 
@@ -92,16 +92,18 @@ export class Chunk {
         // osiągnięcia nie muszą ponownie przygotowywać rzek w klatce gry.
         this.biomes = null;
 
-        this.skyLight = new Uint8Array(this.blocks.length);
+        // Wątek generuje tylko dane terenu. Obie tablice światła są
+        // potrzebne dopiero po odebraniu bloków w świecie gracza.
+        this.skyLight = generationOnly ? null : new Uint8Array(this.blocks.length);
         // Direct vertical sky (including filtered canopy light), never saved.
         // Kept apart from lateral flood light so roofs/leaf edits can remove
         // dependent light and restore only sources that still see the sky.
-        this.skySources = new Uint8Array(this.blocks.length);
+        this.skySources = generationOnly ? null : new Uint8Array(this.blocks.length);
         // Te same tablice pod numerami kanałów z Light.js
         // (SKY = 0, RED = 1, GREEN = 2, BLUE = 3). Kolorowe - wspólne zera
         // do pierwszego kolorowego światła (NO_COLOR wyżej).
 
-        this.lightChannels = [
+        this.lightChannels = generationOnly ? null : [
             this.skyLight,
             NO_COLOR,
             NO_COLOR,

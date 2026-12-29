@@ -15,8 +15,8 @@ registerHooks({
 });
 const { Chunk } = await import('../src/world/Chunk.js');
 const { CHUNK_HEIGHT } = await import('../src/config.js');
-const { LightEngine } = await import('../src/world/Light.js');
-const { getBlockId } = await import('../src/blocks/BlockRegistry.js');
+const { LightEngine, FACE_BLOCK } = await import('../src/world/Light.js');
+const { getBlockId, MAX_BLOCK_ID, isLeavesId, isOpaqueId } = await import('../src/blocks/BlockRegistry.js');
 const { CANOPY_SKY_LEVELS, canopyTransmission } = await import('../src/world/CanopyPolicy.js');
 const { createCanopySampler, leafCanopyColor } = await import('../src/rendering/CanopyLighting.js');
 const { atmosphericLightToBrightness } = await import('../src/rendering/LightPolicy.js');
@@ -60,6 +60,26 @@ function verifyFresh(world, label) {
         for (const channel of ['lightR', 'lightG', 'lightB']) {
             assert.deepEqual(chunk[channel], fresh.chunks.get(key)[channel], label + ': ' + channel); checks++;
         }
+    }
+}
+// Porównaj bezpośrednie źródła z osobnymi regułami rejestru dla każdej
+// występującej kombinacji filtrowania, pełnego bloku i maski drzwi/klapy.
+{
+    const cases = new Map();
+    for (let id = 0; id <= MAX_BLOCK_ID; id++) {
+        cases.set(FACE_BLOCK[id] | (isOpaqueId(id) ? 64 : 0) | (isLeavesId(id) ? 128 : 0), id);
+    }
+    const chunk = new Chunk(0, 0);
+    chunk.maxY = 3;
+    const ids = [...cases.values()];
+    check(ids.length <= LAYER, 'One column per distinct lighting rule');
+    chunk.blocks.set(ids, LAYER);
+    new LightEngine({getChunk: () => chunk}).initChunk(chunk);
+    for (const [i, id] of ids.entries()) {
+        const closed = isOpaqueId(id) || (FACE_BLOCK[id] & 16) !== 0;
+        const below = closed || (FACE_BLOCK[id] & 32) ? 0 : CANOPY_SKY_LEVELS[isLeavesId(id) ? 1 : 0];
+        check(chunk.skySources[LAYER + i] === (closed ? 0 : 15) && chunk.skySources[i] === below,
+            'Direct light inside and below block ' + id);
     }
 }
 const world = makeWorld();

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE, CHUNK_HEIGHT, WATER_SURFACE } from '../config.js';
 import { getWaterLevel } from '../blocks/BlockRegistry.js';
+import { renderFarTiles } from './FarTileVisibility.js';
 
 export const waterReflectionUniforms = {
     uWaterMirror: { value: null },
@@ -17,6 +18,7 @@ export class WaterReflections {
         this.vp = new THREE.Matrix4();
         this.point = new THREE.Vector3();
         this.weights = new Float32Array(CHUNK_HEIGHT);
+        this.row = [];
         this.plane = new THREE.Plane();
         this.clip = new THREE.Vector4();
         this.corner = new THREE.Vector4();
@@ -35,10 +37,21 @@ export class WaterReflections {
         weights.fill(0);
         this.frustum.setFromProjectionMatrix(this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
         const size = CHUNK_SIZE;
+        const x0 = Math.floor(x / 3) * 3 - 48;
+        const first = Math.floor(x0 / size), last = Math.floor((x + 48) / size);
+        // Zachowaj kolejność sumowania próbek. Jeden odczyt z mapy świata
+        // na chunk zamiast tworzenia nowego klucza dla każdej kolumny.
+        const row = this.row;
+        let current;
         for (let wz = Math.floor(z / 3) * 3 - 48; wz <= z + 48; wz += 3) {
-            for (let wx = Math.floor(x / 3) * 3 - 48; wx <= x + 48; wx += 3) {
-                const cx = Math.floor(wx / size), cz = Math.floor(wz / size);
-                const chunk = world.getChunk(cx, cz);
+            const cz = Math.floor(wz / size);
+            if (cz !== current) {
+                for (let cx = first; cx <= last; cx++) row[cx - first] = world.getChunk(cx, cz);
+                current = cz;
+            }
+            for (let wx = x0; wx <= x + 48; wx += 3) {
+                const cx = Math.floor(wx / size);
+                const chunk = row[cx - first];
                 if (!chunk?.waterBounds) continue;
                 const lx = wx - cx * size, lz = wz - cz * size;
                 const top = chunk.waterBounds[size * size + lz * size + lx] - 1;
@@ -50,6 +63,7 @@ export class WaterReflections {
                 weights[top] += 1 / (32 + this.point.distanceToSquared(camera.position));
             }
         }
+        row.fill(null);
         let best = -1, score = 0;
         for (let i = 0; i < weights.length; ++i) {
             const w = weights[i] * (i === this.level ? 1.25 : 1);
@@ -163,7 +177,7 @@ export class WaterReflections {
             renderer.setClearColor(0, 0);
             renderer.clear();
             if (distant) {
-                renderer.render(far.scene, this.mirror);
+                renderFarTiles(renderer, far, this.mirror);
                 renderer.clearDepth();
             }
             world.sectors?.cull(this.mirror);

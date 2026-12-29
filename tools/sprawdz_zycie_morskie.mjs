@@ -82,6 +82,30 @@ const reef = {
     biomeAt(x,z){return BIOME_KEYS[at(x,z)?.biomes[(z & 15)*S+(x & 15)]];},
     getBlockId(x,y,z){return at(x,z)?.getId(x & 15,y,z & 15) ?? 0;}
 };
+// Bezpośredni odczyt kolumny z chunka musi dawać te same grupy co
+// getBlockId, również przy ujemnych współrzędnych i na granicy zasięgu.
+{
+    const reference = new MarinePopulation(reef);
+    let columns = 0, biomes = 0;
+    const direct = new MarinePopulation({
+        ...reef,
+        biomeAt(x, z) { biomes++; return reef.biomeAt(x, z); },
+        getChunk(cx, cz) { columns++; return loaded.get(cx * 65536 + cz); }
+    });
+    for (const low of [false, true]) {
+        for (const [dx, y] of [[0, 92], [-0.5, 96], [12, 72], [-16, 50], [0, 152], [0, 92]]) {
+            const pos = { ...observer, x: observer.x + dx, y };
+            reference.scan(pos, low);
+            direct.scan(pos, low);
+            assert.deepEqual(direct.groups, reference.groups);
+            assert.deepEqual(direct.list, reference.list);
+        }
+    }
+    assert.ok(columns > 0 && columns <= biomes);
+    biomes = 0;
+    assert.equal(direct.habitat(0, 0, 12, 0, observer, 29), null);
+    assert.equal(biomes, 0, 'Odległe siedlisko nie odczytuje nawet biomu');
+}
 const actual = simulate(30, reef);
 assert.deepEqual(new Set(actual.list.map(a=>a.kind)),new Set(Object.keys(SPECIES)));
 let breathing = false, diving = false;

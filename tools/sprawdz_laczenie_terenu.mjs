@@ -341,7 +341,7 @@ check(REGION_SIZE === 2 && FOLD_DELAY > 0.2 && FOLD_DELAY <= 2 && FOLDS_PER_FRAM
     check((world.match(/this\.regionBatches\?\.changed\(chunk\)/g) ?? []).length === 4, 'World: cztery miejsca zmiany mesha terenu zgłaszają ją do łączenia');
     check(/chunk\.mesh = null;\s*this\.regionBatches\?\.changed\(chunk\);/.test(world), 'World: usunięty mesh znika z regionu od razu');
     check(/if \(!plants\) this\.regionBatches\?\.changed\(chunk\);/.test(world), 'World: rośliny nie ruszają sklejonego terenu');
-    check((world.match(/this\.regionBatches\?\.update\(dt, this\.centerCx, this\.centerCz\)/g) ?? []).length === 2, 'World: sklejanie w obu ścieżkach aktualizacji');
+    check((world.match(/this\.regionBatches\?\.update\(dt, this\.centerCx, this\.centerCz, deadline\)/g) ?? []).length === 2, 'World: budżet sklejania w obu ścieżkach aktualizacji');
     check(/this\.regionBatches\?\.dispose\(\);/.test(world), 'World: sprzątanie przy wyjściu ze świata');
     const game = source('src/game/Game.js');
     check(/this\.world\.setRegionBatching\?\.\(settings\.get\('terrainBatching'\)\)/.test(game), 'Gra włącza łączenie według ustawienia');

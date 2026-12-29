@@ -11,6 +11,19 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.67.1 - Płynniejsze wczytywanie i rysowanie świata
+
+Wersja robocza. Zmiany względem 1.67.0.
+
+- Podczas ładowania przygotowujemy pogodę, barwy roślin dla aktualnej
+  pory roku i wątek doczytujący teren po rozpoczęciu wędrówki.
+- Gra pomija więcej niewidocznych fragmentów krajobrazu w widoku gracza
+  i odbiciach wody. Zasięg widzenia i rozdzielczość pozostają takie same.
+- Budowa i łączenie siatek terenu lepiej dzielą czas między klatkami.
+  Wątki robocze zużywają mniej pamięci. Przyspieszono obliczanie
+  światła pod koronami drzew i szukanie siedlisk ryb.
+- Test wydajności pokazuje osobno koszt rysowania odbić.
+
 ## 1.67.0 - Rodziny zwierząt
 
 Wersja robocza. Zmiany względem 1.66.0.

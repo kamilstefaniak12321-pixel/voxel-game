@@ -42,6 +42,16 @@ const MARGIN = 8;
 const frustum = new THREE.Frustum();
 const projection = new THREE.Matrix4();
 
+// Widocznością zarządzają także sklejanie regionów i zasięg roślin.
+// Dlatego nie zmieniamy mesh.visible. Tymczasowo wyłączamy tylko zwykłą
+// warstwę terenu, niezależnie dla każdego przebiegu (odbicie / widok gracza).
+function restoreLayer(mesh) {
+    if (mesh.userData.terrainCulled) {
+        mesh.layers.enable(0);
+        mesh.userData.terrainCulled = false;
+    }
+}
+
 export class TerrainSectors {
 
     constructor(scene) {
@@ -124,6 +134,7 @@ export class TerrainSectors {
             return;
         }
 
+        restoreLayer(mesh);
         group.remove(mesh);
 
         if (group.children.length === 0 && this.sectors.get(group.userData.key) === group) {
@@ -150,7 +161,25 @@ export class TerrainSectors {
 
             group.visible = inside;
 
-            if (inside) visible++;
+            if (!inside) continue;
+            visible++;
+
+            for (const mesh of group.children) {
+                if (!mesh.visible) continue;
+                const geometry = mesh.geometry;
+                const box = geometry.userData.terrainBounds;
+                // Po nadpisaniu wierzchołków przez animację wracamy do
+                // standardowej kuli Three aż do wymiany geometrii.
+                if (box && mesh.frustumCulled && geometry.attributes.position.version === 0 &&
+                    !frustum.intersectsBox(box)) {
+                    if (mesh.layers.mask === 1) {
+                        mesh.layers.disable(0);
+                        mesh.userData.terrainCulled = true;
+                    }
+                } else {
+                    restoreLayer(mesh);
+                }
+            }
 
         }
 
@@ -164,7 +193,10 @@ export class TerrainSectors {
     // Wszystko widoczne (kamera inna niż ta z cull(): zrzuty, podglądy).
     showAll() {
 
-        for (const group of this.sectors.values()) group.visible = true;
+        for (const group of this.sectors.values()) {
+            group.visible = true;
+            for (const mesh of group.children) restoreLayer(mesh);
+        }
 
         this.visible = this.sectors.size;
         this.culled = false;
@@ -183,6 +215,7 @@ export class TerrainSectors {
 
     dispose() {
 
+        this.showAll();
         this.scene.remove(this.root);
         this.root.clear();
         this.sectors.clear();

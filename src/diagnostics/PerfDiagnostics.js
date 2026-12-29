@@ -11,7 +11,7 @@ export const PERF_STAGES = Object.freeze([
     ['weather', 'Pogoda (mapa chmur, wiatr)'],
     ['render', 'Przygotowanie renderowania (CPU)'], ['shadows', 'Wysyłanie cieni (CPU)'],
     ['sky', 'Wysyłanie nieba (CPU)'], ['farDraw', 'Wysyłanie dalekiego terenu (CPU)'],
-    ['world', 'Wysyłanie świata (CPU)'],
+    ['world', 'Wysyłanie świata (CPU)'], ['reflections', 'Odbicia na wodzie (CPU)'],
     ['post', 'Promienie i obraz końcowy (CPU)'], ['ui', 'Interfejs i dźwięk'],
 ]);
 const STAGES = PERF_STAGES.length, CAPACITY = 2048;
@@ -262,6 +262,13 @@ export class PerfDiagnostics {
             shaftDepthSource: game.lightShafts?.lastDepthSource ?? 'unknown',
             meshJobs: { terrain: Boolean(world?.meshJobs?.terrain), plants: Boolean(world?.meshJobs?.plants) },
             generation: world?.generation?.getStats?.() ?? null,
+            terrainBuffers: {
+                nearBytes: world?.meshBufferBytes ?? 0, farBytes: far?.meshBufferBytes ?? 0,
+                mergedBytes: world?.regionBatches?.stats?.generatedBytes ?? 0,
+                deferredMerges: world?.regionBatches?.stats?.delayedFrames ?? 0,
+                scope: 'cumulative geometry buffers prepared since world start'
+            },
+            reflectionDraws: game.reflectionDraws ?? 0,
             savedChunks: world?.savedChunks?.stats?.() ?? null,
             water: world?.fluids?.stats?.() ?? null,
             waterfallRipples: game.waterfalls?.ripples?.stats?.() ?? null,

@@ -1,4 +1,4 @@
-import { WATER_SURFACE } from '../../config.js';
+import { CHUNK_SIZE, WATER_SURFACE } from '../../config.js';
 import { getBlockId, isSolidId, isWaterSourceId } from '../../blocks/BlockRegistry.js';
 import { seedToNumber } from '../Noise.js';
 import { random } from '../terrain/RiverVegetation.js';
@@ -64,16 +64,25 @@ export class MarinePopulation {
     // Dwa niezależne rozstawy siedlisk: ławice i rzadsi mieszkańcy morza.
     // Próbkujemy tylko odczytane kolumny. Bez generowania terenu ani
     // wyszukiwania bloków w całym zasięgu wzroku.
-    habitat(i, j, spacing, layer) {
+    habitat(i, j, spacing, layer, observer, range) {
         const salt = spacing * 100 + layer * 31, seed = this.seed;
         const roll = k => random(seed, i, j, salt + k);
         const x = Math.floor((i + 0.12 + 0.76 * roll(1)) * spacing);
         const z = Math.floor((j + 0.12 + 0.76 * roll(2)) * spacing);
+        // Jeśli już w poziomie jest zbyt daleko, głębokość tego nie zmieni.
+        if (observer && sq(x + 0.5 - observer.x) + sq(z + 0.5 - observer.z) > range * range) return null;
+        const key = [spacing, i, j, layer].join(',');
+        if (observer && this.groups.has(key)) return null;
         const world = this.world, sea = world.generator.seaLevel;
-        if (world.biomeAt(x,z) !== 'sea') return null;
+        if (world.biomeAt(x, z) !== 'sea') return null;
+        // Cała pionowa kolumna leży w jednym chunku. Nadal czytamy bieżące
+        // bloki, w tym dno i przeszkody przebudowane przez gracza.
+        const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
+        const chunk = world.getChunk?.(cx, cz);
+        const lx = x - cx * CHUNK_SIZE, lz = z - cz * CHUNK_SIZE;
         let y = sea, coral = false, forest = false;
         while (y > 0) {
-            const id = world.getBlockId(x, y, z);
+            const id = chunk ? chunk.getId(lx, y, lz) : world.getBlockId(x, y, z);
             if (!isWaterSourceId(id)) break;
             if (reef.has(id)) coral = true;
             if (id === kelp) forest = true;
@@ -82,7 +91,7 @@ export class MarinePopulation {
         const depth = sea - y;
         if (depth < 3 || (layer && depth < 21 * layer + 6)) return null;
         const surface = sea + WATER_SURFACE;
-        const reefFlat = coral || (depth <= 22 && world.getBlockId(x, y, z) === limestone);
+        const reefFlat = coral || (depth <= 22 && (chunk ? chunk.getId(lx, y, lz) : world.getBlockId(x, y, z)) === limestone);
         const r = roll(3);
         let kind;
         if (spacing === 19) {
@@ -99,8 +108,8 @@ export class MarinePopulation {
         const immersion = nearBed ? depth - (1.7 + 2.1 * roll(5)) :
             layer * 21 + 1.4 + (kind === 'turtle' ? 3.8 : 8) * roll(5);
         const level = Math.max(y + 2.05, surface - Math.max(1.05, immersion));
-        return { x: x + 0.5, y: level, z: z + 0.5, surface, kind,
-            key: [spacing, i, j, layer].join(','), seed: Math.floor(roll(6) * 4294967296) };
+        return { x: x + 0.5, y: level, z: z + 0.5, surface, kind, key,
+            seed: Math.floor(roll(6) * 4294967296) };
     }
 
     populate(group, budget) {
@@ -157,9 +166,7 @@ export class MarinePopulation {
                 for (let j = cz - radius; j <= cz + radius; j++) {
                     for (let layer = 0; layer <= 4; layer++) {
                         if (Math.abs(sea - 21 * layer - observer.y - 5) > range + 10) continue;
-                        const key = [spacing,i,j,layer].join(',');
-                        if (this.groups.has(key)) continue;
-                        const home = this.habitat(i, j, spacing, layer);
+                        const home = this.habitat(i, j, spacing, layer, observer, range);
                         if (home && distance2(home,observer) <= range * range) candidates.push(home);
                     }
                 }

@@ -88,5 +88,28 @@ export function meshFarSources(raw, tile, colors, albedo, scratch, sources) {
     const samples = sources ? overlaySamples(raw, tile, sources, vegetation) : raw;
     const base = meshFarTile(samples.heights, samples.kinds, tile.cells, tile.spacing,
         colors, scratch, samples.materialIds, albedo, samples.columns, samples.waterDepths);
-    return appendFarVegetation(base, vegetation, tile.x0, tile.z0, colors, albedo, null, null, tile.spacing * tile.cells);
+    const mesh = appendFarVegetation(base, vegetation, tile.x0, tile.z0, colors, albedo, null, null, tile.spacing * tile.cells);
+    mesh.bounds = farMeshBounds(mesh);
+    return mesh;
+}
+
+// Dokładnie ten sam środek i promień co w BufferGeometry.computeBoundingSphere.
+// Pomiary gotowych buforów (także koron drzew) wykonuje wątek składający kafel.
+export function farMeshBounds({ positions, colors }) {
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity, dryMaxY = -Infinity;
+    for (let p = 0; p < positions.length; p += 4) {
+        const x = positions[p], y = positions[p + 1], z = positions[p + 2];
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+        minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+        if (colors[p + 3] >= 75) dryMaxY = Math.max(dryMaxY, y);
+    }
+    const cx = (minX + maxX) * .5, cy = (minY + maxY) * .5, cz = (minZ + maxZ) * .5;
+    let radiusSq = 0;
+    for (let p = 0; p < positions.length; p += 4) {
+        const dx = positions[p] - cx, dy = positions[p + 1] - cy, dz = positions[p + 2] - cz;
+        radiusSq = Math.max(radiusSq, dx * dx + dy * dy + dz * dz);
+    }
+    return { minX, minY, minZ, maxX, maxY, maxZ, dryMaxY, radius: Math.sqrt(radiusSq) };
 }

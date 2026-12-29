@@ -107,7 +107,17 @@ self.onmessage({data:{type:'init',terrain:'realistic',seed:'test'}});
 self.onmessage({data:{type:'palette',colors:palette,albedo}});
 self.onmessage({data:{type:'tile',id:55,x0,z0,spacing,cells,vegetation:true}});
 equal(packet.message.vegetation,raw,'Real worker uses the same deterministic vegetation');
-equal(packet.message.mesh,mesh,'Real worker and fallback publish identical merged buffers');
+const { bounds, ...buffers } = packet.message.mesh;
+equal(buffers,mesh,'Real worker and fallback publish identical merged buffers');
+const original = new THREE.BufferGeometry();
+original.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 4));
+original.computeBoundingBox();
+original.computeBoundingSphere();
+const {min,max}=original.boundingBox;
+equal([bounds.minX,bounds.minY,bounds.minZ,bounds.maxX,bounds.maxY,bounds.maxZ], [...min,...max],
+    'Bounds sent by the worker include all tree and terrain vertices');
+equal(bounds.radius,original.boundingSphere.radius,'The worker preserves the exact Three sphere');
+original.dispose();
 check(packet.transfer.includes(packet.message.vegetation.buffer),'Vegetation source transferred without cloning');
 delete globalThis.self;
 
@@ -116,6 +126,8 @@ delete globalThis.self;
 const assembly=Object.assign(Object.create(FarTerrain.prototype),{modifiedChunksIn:()=>new Map(),shown:new Set(),shadowRevision:0});
 const assembled={x0,z0,cells,spacing,size:cells*spacing,workerMesh:structuredClone(mesh)};
 assembly.buildMesh(assembled);
+equal(assembled.mesh.geometry.boundingBox, original.boundingBox, 'Local fallback keeps the worker bounds');
+equal(assembled.mesh.geometry.boundingSphere, original.boundingSphere, 'Local fallback keeps the same sphere');
 const attributes=assembled.mesh.geometry.attributes,shadowAttributes=assembled.geometryBundle.shadowGeometry.attributes;
 check(attributes.normal.isInterleavedBufferAttribute,'Far normal is an interleaved view');
 check(attributes.normal.data===attributes.canopyLow.data,'Canopy shares the normal GPU allocation');

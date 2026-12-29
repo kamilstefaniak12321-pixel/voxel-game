@@ -149,7 +149,10 @@ self.onmessage({data:{type:'palette', colors:palette, albedo:albedoPalette}});
 self.onmessage({data:{type:'tile', id:1, x0:-29, z0:-31, spacing:1, cells:8}});
 const worker = messages.at(-1);
 for (const key of ['heights', 'kinds', 'materialIds']) assert.deepEqual(worker.message[key], raw[key]);
-assert.deepEqual(worker.message.mesh, mesh(raw, 8));
+const { bounds: workerBounds, ...workerBuffers } = worker.message.mesh;
+assert.deepEqual(workerBuffers, mesh(raw, 8));
+assert.deepEqual(workerBounds, { minX: 0, minY: 11, minZ: 0, maxX: 8, maxY: 17, maxZ: 8,
+    dryMaxY: 17, radius: Math.sqrt(41) });
 assert.ok(worker.transfer.includes(worker.message.materialIds.buffer));
 assert.ok(worker.transfer.includes(worker.message.mesh.surfaceAlbedo.buffer));
 assert.ok(worker.transfer.includes(worker.message.mesh.shadowIndices.buffer), 'Worker musi przekazać indeks cieni');

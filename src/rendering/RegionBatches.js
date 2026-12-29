@@ -42,6 +42,9 @@ export const FOLD_DELAY = 0.6;
 
 // Ile regionów najwyżej sklejamy w jednej klatce.
 export const FOLDS_PER_FRAME = 1;
+// Gdy prace wczytywania zjadają cały budżet, mimo to obsługujemy co
+// najmniej jeden gotowy region na dziewięć klatek.
+const MAX_FOLD_DEFERRALS = 8;
 
 // Kolejność materiałów w sklejonej geometrii (indeksy z ChunkMesher.js:
 // 0 - bloki, 1 - rośliny, 3 - liście i płaskie dekoracje, 2 - woda).
@@ -76,7 +79,9 @@ export class RegionBatches {
         this.clock = 0;
         this.enabled = true;
 
-        this.stats = { folds: 0, lastFoldMs: 0, maxFoldMs: 0 };
+        this.deferredFrames = 0;
+        this.stats = { folds: 0, lastFoldMs: 0, maxFoldMs: 0,
+            lastFoldBytes: 0, generatedBytes: 0, delayedFrames: 0 };
 
     }
 
@@ -207,7 +212,7 @@ export class RegionBatches {
     }
 
     // Co klatkę: dt - sekundy, centerCx/centerCz - chunk gracza.
-    update(dt, centerCx, centerCz) {
+    update(dt, centerCx, centerCz, deadline = Infinity) {
 
         this.clock += dt;
 
@@ -239,8 +244,20 @@ export class RegionBatches {
 
             }
 
-            if (!best) break;
+            if (!best) {
+                this.deferredFrames = 0;
+                break;
+            }
 
+            // Stare grupy i osobne chunki nadal dają kompletny obraz.
+            // Nie zaczynaj kopiowania dużych buforów tuż przed końcem budżetu.
+            if (deadline !== Infinity && this.deferredFrames < MAX_FOLD_DEFERRALS &&
+                performance.now() + Math.min(1, this.stats.lastFoldMs) >= deadline) {
+                this.deferredFrames++;
+                this.stats.delayedFrames++;
+                return;
+            }
+            this.deferredFrames = 0;
             this.fold(best);
             folds++;
 
@@ -280,11 +297,13 @@ export class RegionBatches {
         }
 
         const merged = new THREE.BufferGeometry();
+        let bytes = 0;
 
         // Atrybuty: kopie jedna za drugą; pozycja przesunięta do regionu.
         for (const [name, sample] of names) {
 
             const array = new sample.array.constructor(vertexCount * sample.itemSize);
+            bytes += array.byteLength;
             let offset = 0;
 
             for (const chunk of chunks) {
@@ -317,6 +336,7 @@ export class RegionBatches {
 
         // Indeksy: materiał po materiale, w każdym chunk po chunku.
         const index = new (vertexCount > 65535 ? Uint32Array : Uint16Array)(indexCount);
+        bytes += index.byteLength;
         const layout = [];
         const bases = new Map();
 
@@ -356,10 +376,17 @@ export class RegionBatches {
         // zapasem) i kulę wokół niego - ciaśniejszą niż kula z kul, więc
         // karta dostaje mniej trójkątów spoza kadru.
         const box = new THREE.Box3();
+        // Pudełka widoczności są już w przestrzeni świata. Zachowujemy
+        // ich sumę także po zwolnieniu kopii atrybutów z pamięci CPU.
+        let terrainBounds = new THREE.Box3();
         const half = CHUNK_SIZE / 2;
 
         for (const chunk of chunks) {
-            const sphere = chunk.mesh.geometry.boundingSphere;
+            const geometry = chunk.mesh.geometry;
+            const bounds = geometry.userData.terrainBounds;
+            if (!bounds || geometry.attributes.position.version !== 0) terrainBounds = null;
+            else terrainBounds?.union(bounds);
+            const sphere = geometry.boundingSphere;
             const height = sphere.center.y * 2;
             const margin = Math.max(0, sphere.radius - Math.sqrt(half * half * 2 + sphere.center.y * sphere.center.y));
             const x = chunk.cx * CHUNK_SIZE - originX, z = chunk.cz * CHUNK_SIZE - originZ;
@@ -368,6 +395,7 @@ export class RegionBatches {
         }
 
         merged.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+        if (terrainBounds) merged.userData.terrainBounds = terrainBounds;
 
         this.releaseMesh(region);
 
@@ -396,6 +424,8 @@ export class RegionBatches {
 
         const ms = performance.now() - started;
         this.stats.folds++;
+        this.stats.lastFoldBytes = bytes;
+        this.stats.generatedBytes += bytes;
         this.stats.lastFoldMs = ms;
         this.stats.maxFoldMs = Math.max(this.stats.maxFoldMs, ms);
 

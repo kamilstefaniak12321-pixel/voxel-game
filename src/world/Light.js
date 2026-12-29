@@ -218,39 +218,27 @@ for (let channel = 0; channel < CHANNEL_COUNT; channel++) {
 const EMITS = new Uint8Array(MAX_BLOCK_ID + 1);
 
 
-// Bloki, przez które pełne światło nieba nie spływa dalej w dół (liście).
-
-const FILTERS = new Uint8Array(MAX_BLOCK_ID + 1);
-
-for (let id = 1; id <= MAX_BLOCK_ID; id++) {
-    FILTERS[id] = isLeavesId(id) ? 1 : 0;
-}
-
-
 // Ściany komórki zasłonięte płytą drzwi albo klapy (maska bitów: numer
 // sąsiada z getNeighbors - 0 zachód, 1 wschód, 2 północ, 3 południe,
 // 4 góra, 5 dół). Zero - zwykły blok.
 
 export const FACE_BLOCK = new Uint8Array(MAX_BLOCK_ID + 1);
 
+// Jeden odczyt na blok przy wyznaczaniu pionowego światła. Sześć dolnych
+// bitów ma układ FACE_BLOCK, dwa pozostałe opisują liście i pełne bloki.
+const FACE_UP = 16, FACE_DOWN = 32, FACE_BITS = 63, SKY_LEAVES = 64, SKY_OPAQUE = 128;
+const SKY_FLAGS = new Uint8Array(MAX_BLOCK_ID + 1);
+
 for (let id = 1; id <= MAX_BLOCK_ID; id++) {
     FACE_BLOCK[id] = lightFaceMask(id);
+    SKY_FLAGS[id] = FACE_BLOCK[id] | (isLeavesId(id) ? SKY_LEAVES : 0) | (isOpaqueId(id) ? SKY_OPAQUE : 0);
 }
 
-const FACE_UP = 16, FACE_DOWN = 32;
-
-// Maska ścian komórki: przytrzymana (holdFaces) albo z numeru bloku.
-
-function facesAt(chunk, index) {
-
-    const mask = FACE_BLOCK[chunk.blocks[index]];
-
-    if (mask === 0 || !chunk.faceHold) {
-        return mask;
-    }
-
-    return chunk.faceHold.get(index) ?? mask;
-
+// Animowane drzwi i klapy mogą chwilowo zachować poprzednią maskę ścian.
+function flagsAt(chunk, index) {
+    const flags = SKY_FLAGS[chunk.blocks[index]];
+    if (!(flags & FACE_BITS) || !chunk.faceHold) return flags;
+    return (flags & ~FACE_BITS) | (chunk.faceHold.get(index) ?? flags);
 }
 
 for (let id = 1; id <= MAX_BLOCK_ID; id++) {
@@ -463,8 +451,8 @@ export class LightEngine {
         const heights = this.skyHeights;
 
         const top = chunk.maxY;
-        sky.fill(0);
-        chunk.skySources.fill(0);
+        sky.fill(0, 0, top * LAYER);
+        chunk.skySources.fill(0, 0, top * LAYER);
 
 
         // 1. Direct vertical sources. Foliage filters the column, while an
@@ -483,13 +471,11 @@ export class LightEngine {
 
                 const i = y * LAYER + column;
 
-                const id = blocks[i];
+                const flags = SKY_FLAGS[blocks[i]];
 
                 // (Klapa pod sufitem komórki nie wpuszcza nieba do środka,
                 // klapa na dnie - nie wypuszcza go niżej.)
-                const faces = FACE_BLOCK[id];
-
-                if (isOpaqueId(id) || (faces & FACE_UP)) {
+                if (flags & (SKY_OPAQUE | FACE_UP)) {
                     break;
                 }
 
@@ -497,12 +483,12 @@ export class LightEngine {
 
                 y--;
 
-                if (FILTERS[id]) {
+                if (flags & SKY_LEAVES) {
                     if (firstFilter < 0) firstFilter = y + 1;
                     layers++;
                 }
 
-                if (faces & FACE_DOWN) {
+                if (flags & FACE_DOWN) {
                     break;
                 }
 
@@ -728,9 +714,9 @@ export class LightEngine {
         const column = editedIndex % LAYER;
         let layers = 0, blocked = false;
         for (let y = H - 1; y >= 0; y--) {
-            const index = y * LAYER + column, id = chunk.blocks[index];
-            const faces = FACE_BLOCK[id] ? facesAt(chunk, index) : 0;
-            blocked ||= isOpaqueId(id) || (faces & FACE_UP) !== 0;
+            const index = y * LAYER + column;
+            const flags = flagsAt(chunk, index);
+            blocked ||= (flags & (SKY_OPAQUE | FACE_UP)) !== 0;
             const source = blocked ? 0 : CANOPY_SKY_LEVELS[layers];
             const previous = chunk.skySources[index];
             chunk.skySources[index] = source;
@@ -739,8 +725,8 @@ export class LightEngine {
                 this.setLevel(chunk, index, 0, SKY);
                 this.addToRemove(chunk, index, oldLevel);
             }
-            if (FILTERS[id]) layers++;
-            if (faces & FACE_DOWN) blocked = true;
+            if (flags & SKY_LEAVES) layers++;
+            if (flags & FACE_DOWN) blocked = true;
         }
         this.remove(SKY);
         for (let y = 0; y < H; y++) {
@@ -867,7 +853,8 @@ export class LightEngine {
             // Pełne światło nieba idzie w dół bez osłabienia
             // (ale nie dalej niż do pierwszych liści).
 
-            const fullSkyDown = isSky && level === MAX_LIGHT && FILTERS[chunk.blocks[index]] === 0;
+            const flags = flagsAt(chunk, index);
+            const fullSkyDown = isSky && level === MAX_LIGHT && !(flags & SKY_LEAVES);
 
             if (weaker === 0 && !fullSkyDown) {
                 continue;
@@ -875,9 +862,6 @@ export class LightEngine {
 
 
             this.getNeighbors(chunk, index);
-
-            // Ściany tej komórki zasłonięte płytą drzwi albo klapy.
-            const faces = facesAt(chunk, index);
 
             for (let k = 0; k < 6; k++) {
 
@@ -893,28 +877,18 @@ export class LightEngine {
                         ? MAX_LIGHT
                         : weaker;
 
-                if (newLevel === 0) {
+                if (newLevel === 0 || (flags & (1 << k))) {
                     continue;
                 }
 
                 const neighborIndex = this.neighborIndices[k];
 
-                const neighborId = neighbor.blocks[neighborIndex];
-
-                if (isOpaqueId(neighborId)) {
-                    continue;
-                }
-
-                // Płyta po naszej stronie ściany albo po stronie sąsiada.
-                if (faces & (1 << k)) {
-                    continue;
-                }
-
-                if (FACE_BLOCK[neighborId] !== 0 && (facesAt(neighbor, neighborIndex) & (1 << (k ^ 1)))) {
-                    continue;
-                }
-
+                // Oświetlony sąsiad nie wymaga odczytu bloku ani maski.
                 if (neighbor.lightChannels[channel][neighborIndex] >= newLevel) {
+                    continue;
+                }
+
+                if (flagsAt(neighbor, neighborIndex) & (SKY_OPAQUE | (1 << (k ^ 1)))) {
                     continue;
                 }
 

@@ -1461,6 +1461,11 @@ export class World {
         const meshKey = plants ? 'plantMesh' : 'mesh';
         const shadowKey = plants ? 'plantShadowMesh' : 'shadowMesh';
         const old = chunk[meshKey];
+        if (geometry?.attributes) {
+            let bytes = geometry.index?.array?.byteLength ?? 0;
+            for (const key in geometry.attributes) bytes += geometry.attributes[key].array?.byteLength ?? 0;
+            this.meshBufferBytes = (this.meshBufferBytes ?? 0) + bytes;
+        }
         if (!plants) {
             chunk.combinedGeometry = false; chunk.terrainReady = true;
             this.missingTerrain.delete(chunk);
@@ -1650,7 +1655,7 @@ export class World {
     // --------------------------------------------------------
 
     // Testy mogą wstrzyknąć ten sam protokół przez worker_threads.
-    // Zwykła gra uruchamia jeden modułowy Worker dopiero przy streamingu.
+    // Gra przygotowuje ten sam wątek podczas wczytywania programów GPU.
     enableChunkStreaming(options) {
         this.generation?.dispose();
         this.generation = new ChunkGeneration(this.terrain, this.seed, { ...options, naturalTrees: this.naturalTrees });
@@ -1902,7 +1907,7 @@ export class World {
             this.perfDiagnostics?.endStage('generation');
             this.perfDiagnostics?.beginStage('mesh');
             this.updateMeshes(deadline);
-            this.regionBatches?.update(dt, this.centerCx, this.centerCz);
+            this.regionBatches?.update(dt, this.centerCx, this.centerCz, deadline);
             this.perfDiagnostics?.endStage('mesh');
             return;
         }
@@ -1916,7 +1921,7 @@ export class World {
         this.perfDiagnostics?.endStage('generation');
         this.perfDiagnostics?.beginStage('mesh');
         this.updateMeshes(deadline);
-        this.regionBatches?.update(dt, this.centerCx, this.centerCz);
+        this.regionBatches?.update(dt, this.centerCx, this.centerCz, deadline);
         this.perfDiagnostics?.endStage('mesh');
         this.perfDiagnostics?.beginStage('generation');
         while (this.loadQueue.length > 0 && performance.now() < deadline) {

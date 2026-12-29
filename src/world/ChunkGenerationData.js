@@ -5,9 +5,9 @@ import { TerrainGenerationCache, generationCacheStats } from './terrain/Generati
 export class ChunkGenerationData extends TerrainGenerationCache {
 
     generate(cx, cz, saved, withFarLayers = false) {
-        this.prepare();
         const started = performance.now();
-        const chunk = new Chunk(cx, cz);
+        this.prepare();
+        const chunk = new Chunk(cx, cz, undefined, { generationOnly: true });
         const loaded = saved !== undefined && chunk.loadBlocks(saved);
         if (loaded) {
             this.generator.fillFlow?.(chunk);

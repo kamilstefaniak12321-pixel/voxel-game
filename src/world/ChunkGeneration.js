@@ -49,6 +49,8 @@ export class ChunkGeneration {
                 const job = this.jobs.get(message.id);
                 if (!job) return;
                 this.stats.completed++;
+                this.stats.roundTripMs = performance.now() - job.started;
+                this.stats.maxRoundTripMs = Math.max(this.stats.maxRoundTripMs ?? 0, this.stats.roundTripMs);
                 this.stats.resets = message.data.resets;
                 this.stats.cache = message.data.cache;
                 this.stats.workerMs = message.data.workerMs;
@@ -119,7 +121,9 @@ export class ChunkGeneration {
     }
 
     readyChunks() {
-        return [...this.jobs.values()].filter(job => !job.cancelled && job.data);
+        const ready = [];
+        for (const job of this.jobs.values()) if (!job.cancelled && job.data) ready.push(job);
+        return ready;
     }
 
     checkHealth() {

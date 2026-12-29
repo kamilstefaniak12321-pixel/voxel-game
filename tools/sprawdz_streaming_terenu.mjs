@@ -64,6 +64,22 @@ function same(data, chunk, label) {
     eq([...data.growing].sort((a,b)=>a-b), [...chunk.growing].sort((a,b)=>a-b), `${label}: growing plants`);
 }
 
+// Obiekt roboczy nie potrzebuje 2 × 88 576 bajtów światła. Po odbiorze
+// bufor bloków jest ten sam, a światło musi być już osobne i zapisywalne.
+{
+    const producer = new ChunkGenerationData('flat', 42);
+    const generate = producer.generator.generateChunk.bind(producer.generator);
+    producer.generator.generateChunk = chunk => {
+        eq([chunk.skyLight, chunk.skySources, chunk.lightChannels], [null, null, null], 'unlit worker chunk');
+        generate(chunk);
+    };
+    const data = producer.generate(-2, 1);
+    const live = new Chunk(data.cx, data.cz, data.blocks);
+    ok(live.blocks === data.blocks && live.lightChannels[0] === live.skyLight, 'adopt blocks, own sky channel');
+    ok(live.skySources.length === data.blocks.length && live.skyLight.length === data.blocks.length &&
+        live.skySources.buffer !== live.skyLight.buffer, 'two independent live sky arrays');
+}
+
 // Replacing all river caches must not alter the result even across zone borders,
 // reported river/lake coordinates, distant travel, or numeric/string seeds.
 for (const seed of [2138286349, 'porownanie-kamila', 'lighting-rtx3050-0231']) {

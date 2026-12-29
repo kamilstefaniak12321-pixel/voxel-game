@@ -1293,7 +1293,7 @@ export class SunShadows {
     //   loadedRadius - zasięg wczytanych chunków (bloki),
     //   farTerrain   - FarTerrain albo null (daleka mapa).
 
-    render(world, focus, model, scene, loadedRadius, farTerrain = null) {
+    render(world, focus, model, scene, loadedRadius, farTerrain = null, busy = false) {
 
         this.lastFrame = { draws: 0, triangles: 0, completed: 0, prepareMilliseconds: 0, submitMilliseconds: 0 };
         this.plantLastFrame = { draws: 0, triangles: 0 };
@@ -1318,9 +1318,13 @@ export class SunShadows {
 
             // Tylko chunki w zasięgu kamery słońca.
 
-            const visibility = world.shadowScene.children.map(caster => caster.visible);
-            const materials = world.shadowScene.children.map(caster => caster.material);
-            for (const caster of world.shadowScene.children) {
+            const visibility = this.savedVisibility ??= [];
+            const materials = this.savedMaterials ??= [];
+            const casters = world.shadowScene.children;
+            for (let i = 0; i < casters.length; i++) {
+                const caster = casters[i];
+                visibility[i] = caster.visible;
+                materials[i] = caster.material;
                 caster.visible = near.frustum.intersectsBox(chunkBox(this.box, caster.userData.chunk));
                 if (this.naturalLighting) caster.material = staticCasterMaterials(caster);
             }
@@ -1336,8 +1340,11 @@ export class SunShadows {
                 }
             } finally {
                 renderer.autoClear = autoClear;
-                world.shadowScene.children.forEach((caster, i) => { caster.visible = visibility[i]; });
-                world.shadowScene.children.forEach((caster, i) => { caster.material = materials[i]; });
+                for (let i = 0; i < casters.length; i++) {
+                    casters[i].visible = visibility[i];
+                    casters[i].material = materials[i];
+                    materials[i] = null;
+                }
             }
 
             const u = shadowUniforms;
@@ -1371,7 +1378,7 @@ export class SunShadows {
                     cascade.needed = true;
                 }
             }
-            this.buildFar(world, focus, loadedRadius, farTerrain);
+            this.buildFar(world, focus, loadedRadius, farTerrain, busy);
         }
 
 
@@ -1462,7 +1469,7 @@ export class SunShadows {
     // pracę; również kafle far są zwykłymi zadaniami pod tym samym limitem.
     // Snapshot trzyma geometrię/maskę i kamerę od początku do końca budowy.
 
-    buildFar(world, focus, loadedRadius, farTerrain) {
+    buildFar(world, focus, loadedRadius, farTerrain, busy = false) {
 
         this.lastFrame = { draws: 0, triangles: 0, completed: 0, prepareMilliseconds: 0, submitMilliseconds: 0 };
         if (!this.hasFar) return;
@@ -1488,7 +1495,12 @@ export class SunShadows {
         const build = cascade.build;
         const previous = renderer.getRenderTarget();
         const autoClear = renderer.autoClear;
-        const deadline = performance.now() + SHADOW_BUILD_BUDGET.milliseconds;
+        // Podczas doczytywania z odbiciem rozłóż przebudowę już widocznej
+        // kaskady na mniejsze porcje. Pierwszą mapę i bliskie cienie rysuj
+        // normalnie. Ukończoną mapę nadal podmieniamy w całości.
+        const split = busy && cascade.valid;
+        const limit = split ? SHADOW_BUILD_BUDGET.draws / 2 : SHADOW_BUILD_BUDGET.draws;
+        const deadline = performance.now() + SHADOW_BUILD_BUDGET.milliseconds * (split ? .5 : 1);
         const restoreLod = bindDepthLodSnapshot(build.terrain?.lodUniforms);
         try {
             renderer.autoClear = false;
@@ -1500,7 +1512,8 @@ export class SunShadows {
             this.buildScene.clear();
             while (build.cursor < build.jobs.length) {
                 const job = build.jobs[build.cursor];
-                if (this.lastFrame.draws + job.draws > SHADOW_BUILD_BUDGET.draws ||
+                if ((this.lastFrame.draws > 0 && this.lastFrame.draws + job.draws > limit) ||
+                    this.lastFrame.draws + job.draws > SHADOW_BUILD_BUDGET.draws ||
                     this.lastFrame.triangles + job.triangles > SHADOW_BUILD_BUDGET.triangles ||
                     (this.lastFrame.draws > 0 && performance.now() >= deadline)) break;
                 this.buildScene.add(job.mesh);

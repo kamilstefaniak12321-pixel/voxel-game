@@ -12,7 +12,8 @@ import {
 } from '../config.js';
 
 import { getBlockDefinition } from '../blocks/BlockRegistry.js';
-import { meshFarSources, modifiedSurfaceAt } from './FarTileOverlay.js';
+import { meshFarSources, modifiedSurfaceAt, farMeshBounds } from './FarTileOverlay.js';
+import { renderFarTiles } from '../rendering/FarTileVisibility.js';
 import { summarizeSavedChunk } from './SavedChunkSurface.js';
 
 import {
@@ -990,18 +991,33 @@ let scratch = createMeshScratch(DETAIL.cells);
 
 // ------------------------------------------------------------
 
+// Również w kolejce z setkami kafli nie tworzymy dla każdego osobnej tablicy.
+function availableWorker(workers) {
+    let best;
+    if (workers) for (const worker of workers) {
+        if (worker.ready && (!best || worker.busy < best.busy)) best = worker;
+    }
+    return best;
+}
+
 export class FarTerrain {
 
     // world - świat (generator terenu, chunki zmienione przez gracza)
 
-    constructor(world) {
+    constructor(world, days = null) {
 
         this.world = world;
+        this.pixelAngle = pixelAngle;
+        this.viewUniforms = viewUniforms;
+        this.meshBufferBytes = 0;
 
         this.generator = world.generator;
 
 
         this.scene = new THREE.Scene();
+        // Korzeń zostaje w (0,0,0). Three nadal odświeża nowe kafle i światła,
+        // ale nie wymusza mnożenia macierzy wszystkich stałych kafli co przebieg.
+        this.scene.matrixAutoUpdate = false;
 
         this.camera = new THREE.PerspectiveCamera();
 
@@ -1067,7 +1083,8 @@ export class FarTerrain {
         this.colorsReady = false;
 
         // Faza roku, w której policzono kolory koron (null - bez pór roku).
-        this.leafPhase = null;
+        // Pierwsza paleta już odpowiada porze roku zapisanego świata.
+        this.leafPhase = days == null ? null : leafSeasonStep(days);
 
         atlasAveragesReady.then(() => this.prepareColors());
 
@@ -1426,7 +1443,7 @@ export class FarTerrain {
     // CO KLATKĘ: wybór kafelków i budowanie brakujących
     // --------------------------------------------------------
 
-    update(cameraPosition) {
+    update(cameraPosition, nearDeadline = Infinity, mirrorDue = false) {
 
         this.frame++;
         if (this.changedChunks?.size) {
@@ -1470,7 +1487,12 @@ export class FarTerrain {
         // Brakujące i nieaktualne kafelki, najbliższe najpierw: najpierw
         // wysokości kratek (wątek albo po kawałku tutaj), potem siatka.
 
-        const deadline = performance.now() + BUILD_BUDGET_MS;
+        // Nie kumuluj nadmiarowej pracy przy scalaniu, odbiciach i dostarczaniu
+        // danych do GPU. Zachowaj postęp przy ruchu i normalny budżet co 4 kroki.
+        const now = performance.now();
+        const allowance = mirrorDue ? BUILD_BUDGET_MS * .5 : BUILD_BUDGET_MS;
+        const deadline = (this.frame & 3) === 0 ? now + BUILD_BUDGET_MS
+            : Math.max(now + .6, Math.min(now, nearDeadline) + allowance);
 
         let missing = 0;
 
@@ -1613,22 +1635,18 @@ export class FarTerrain {
 
     requestSamples(tile, deadline = Infinity) {
 
-        if (performance.now() >= deadline) return;
+        if (tile.pending || performance.now() >= deadline) return;
 
-        const ready = this.workers.filter((entry) => entry.ready);
+        const entry = availableWorker(this.workers);
 
-        const waiting = ready.length === 0 && this.workers.length > 0 &&
+        const waiting = !entry && this.workers.length > 0 &&
             performance.now() - this.workersStarted < WORKER_START_MS;
 
-        if (waiting || tile.pending) {
+        if (waiting) {
             return;
         }
 
-        if (ready.length > 0 && !tile.job) {
-
-            // Najmniej zajęty wątek (każdy liczy naraz kilka kafelków).
-
-            const entry = ready.reduce((best, other) => other.busy < best.busy ? other : best);
+        if (entry && !tile.job) {
 
             if (entry.busy >= WORKER_REQUESTS) {
                 return;
@@ -2063,9 +2081,8 @@ export class FarTerrain {
         tile.workerVersion = undefined;
 
         if (!current) {
-            const ready = this.workers?.filter(entry => entry.ready);
-            if (ready?.length) {
-                const entry = ready.reduce((a, b) => a.busy <= b.busy ? a : b);
+            const entry = availableWorker(this.workers);
+            if (entry) {
                 if (entry.busy >= WORKER_REQUESTS) return;
                 const sources = this.sourcesFor(tile, deadline, true);
                 if (sources === undefined) return;
@@ -2095,7 +2112,14 @@ export class FarTerrain {
         geometry.setAttribute('surfaceAlbedo', new THREE.BufferAttribute(mesh.surfaceAlbedo, 4, true));
         geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
 
-        geometry.computeBoundingSphere();
+        const b = mesh.bounds ?? farMeshBounds(mesh);
+        geometry.boundingBox = new THREE.Box3(
+            new THREE.Vector3(b.minX, b.minY, b.minZ), new THREE.Vector3(b.maxX, b.maxY, b.maxZ)
+        );
+        geometry.boundingSphere = new THREE.Sphere(geometry.boundingBox.getCenter(new THREE.Vector3()), b.radius);
+        geometry.userData.dryMaxY = b.dryMaxY;
+        this.meshBufferBytes = (this.meshBufferBytes ?? 0) + mesh.positions.byteLength + mesh.normals.byteLength
+            + mesh.colors.byteLength + mesh.surfaceAlbedo.byteLength + mesh.indices.byteLength + mesh.shadowIndices.byteLength;
 
         // Pozycje i normalne są niezmienne. Dodatkowy depth pass współdzieli
         // te bufory, ma tylko mniejszy indeks bez wody oraz kurtyn.
@@ -2334,7 +2358,7 @@ export class FarTerrain {
         farCamera.updateProjectionMatrix();
 
 
-        renderer.render(this.scene, farCamera);
+        renderFarTiles(renderer, this, farCamera);
 
     }
 

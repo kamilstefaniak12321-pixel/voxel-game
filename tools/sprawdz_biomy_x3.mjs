@@ -192,7 +192,8 @@ equal(Object.keys(TERRAIN_TYPES).filter((type) => !TERRAIN_TYPES[type].hidden &&
 equal([terrainName(DEFAULT_TERRAIN), terrainName('realistic-shores'), terrainName('realistic-alpine'), terrainName('realistic-346'), terrainName('realistic')],
     ['Realistyczny', 'Realistyczny (1.59)', 'Realistyczny (1.56)', 'Realistyczny (346)', 'Realistyczny (dawny)'], 'Nazwy terenów');
 check(createGenerator('realistic', SEED).shapeName === 'legacy' && createGenerator('realistic-346', SEED).shapeName === 'tall', 'Numery terenów znaczą to samo co dotąd');
-check(TEXTS.terrainNotes[DEFAULT_TERRAIN]?.includes('rzeki') && TEXTS.terrainNotes[DEFAULT_TERRAIN].includes('plaże') &&
+check(['rzeki', 'plaż', 'klif', 'rafy koralowe', 'wodorostów', 'rowy oceaniczne'].every(
+    word => TEXTS.terrainNotes[DEFAULT_TERRAIN]?.includes(word)) &&
     TEXTS.terrainNotes['realistic-shores'].includes('rzeki') && TEXTS.terrainNotes['realistic-alpine'].includes('górskie') &&
     TEXTS.terrainNotes['realistic-346'].includes('346') &&
     !/prób/i.test(TEXTS.terrainNotes['realistic-346']) && TEXTS.terrainNotes.realistic.includes('Dawny'),

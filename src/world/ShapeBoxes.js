@@ -2,8 +2,8 @@
 // KSZTAŁTY WYROBÓW STOLARSKICH (0.90.0)
 //
 // Pudełka [x0, y0, z0, x1, y1, z1] w blokach (0-1 w komórce) dla schodów,
-// półbloków, płotów, furtek, stołu stolarskiego, łóżek i posłań
-// (woodShapes.js, bedding.js):
+// półbloków, płotów, furtek, stołu stolarskiego, łóżek, posłań
+// i budowli bobrów (woodShapes.js, bedding.js, beaverBlocks.js):
 // - render: geometria modelu w świecie i przedmiotu, także podstawa celowania,
 // - collision: kolizje gracza (płot i zamknięta furtka - 1,5 bloku, nie
 //   da się ich przeskoczyć; otwarta furtka - bez kolizji).
@@ -16,6 +16,7 @@
 
 import { shapeInfo, SHAPE_FACINGS } from '../blocks/woodShapes.js';
 import { isOpaqueId, isSolidId } from '../blocks/BlockRegistry.js';
+import { BEAVER_BLOCKS, beaverMaterialSlot } from '../blocks/beaverBlocks.js';
 
 const P = 1 / 16;
 const px = (...values) => values.map((value) => value * P);
@@ -94,6 +95,100 @@ export function pebbleVariant(x, z) {
     h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
     return (h ^ (h >>> 13)) & 15;
 }
+
+// Wspólny wybór modelu dla siatki, celownika i pęknięć. W żeremiu
+// każda warstwa ma swój układ gałęzi, także w tej samej kolumnie.
+export function shapeVariant(kind, x, y, z, world) {
+    if (kind === 'pebble') return pebbleVariant(x, z);
+    if (kind !== 'beaver' && kind !== 'beaver_slope') return 0;
+    const mask = pebbleVariant(x + y * 17, z - y * 7) & 7;
+    // Najwyższy stopień zbocza przylega do rdzenia kopca. Podczas
+    // budowy rdzenia jeszcze nie ma, więc patrzymy też na fundamenty.
+    if (kind === 'beaver_slope' && world) {
+        for (const height of [y, y - 1]) for (let i = 0; i < 4; i++) {
+            const [dx, dz] = SIDE_STEP[SHAPE_FACINGS[i]];
+            if (world.getBlockId(x + dx, height, z + dz) === BEAVER_BLOCKS.beaver_lodge.id) return (mask & 4) | i;
+        }
+    }
+    return mask;
+}
+
+// --- Tamy i żeremia (blocks/beaverBlocks.js) --------------------------------
+// Wymiary w pikselach, siódme pole to materiał. Bez niego jest ubite błoto.
+// Pale wystają z błota, a szczapy leżą na przemian wzdłuż i w poprzek tamy.
+const DAM = [
+    [0, 0, 2, 16, 16, 14],
+    [1, 2, 0, 15, 5, 3, 'alder'], [0.5, 6, 13, 12.5, 9, 16, 'willow'],
+    [3, 3, 0.5, 5, 15, 2.5, 'willow'], [11, 1, 13.5, 13, 13, 15.5, 'alder'],
+    [2, 9, 0.25, 16, 11, 2, 'alder'], [6, 12, 0.5, 8, 14, 15, 'peeled']
+];
+const CREST = [
+    [0, 0, 4, 16, 3, 12],
+    [0, 1, 1, 16, 3.5, 4, 'alder'], [1, 0.5, 11, 14.5, 3.5, 14, 'willow'],
+    [3, 3, 0, 5, 5, 12.5, 'willow'], [11, 2.5, 3, 13, 4.5, 16, 'alder'],
+    [1, 4.5, 6, 15, 7, 8.5, 'peeled'], [8, 2, 8, 9.5, 8, 9.5, 'alder'],
+    [6, 6.5, 4.5, 7, 7.5, 13, 'willow']
+];
+const LOW_CREST = [
+    [0, 0, 4, 16, 2, 12],
+    [2, 1.5, 0.5, 4.5, 3.5, 15, 'peeled'], [9, 0.5, 2, 11, 2.5, 16, 'alder'],
+    [0, 2.5, 3, 16, 5, 5.5, 'willow'], [1, 2, 10, 13, 4, 12.5, 'alder'],
+    [6, 3.5, 1, 7.5, 5.5, 14, 'willow'], [8, 4, 9, 15, 5, 10.5, 'peeled']
+];
+const LODGE = [
+    [0, 0, 0, 16, 11, 16], [1, 11, 1, 15, 14, 15, 'earth'], [2, 14, 2, 14, 16, 14],
+    [0.5, 11.25, 13, 16, 13.5, 16, 'alder'], [0, 11.5, 1.5, 2.5, 15, 13.5, 'willow'],
+    [1.5, 12, 0, 13, 14.5, 2.5, 'peeled'], [13.5, 11.5, 3, 16, 15, 11, 'willow'],
+    [5, 13.5, 13.5, 12, 15.5, 15.5, 'peeled'], [3, 13, 0.5, 4.5, 15.5, 6, 'alder']
+];
+// Wysoki koniec przy -Z. Krótsze, przesunięte odcinki gałęzi schodzą
+// po zboczu do wody i przeplatają się z dłuższymi, poprzecznymi.
+const SLOPE = [
+    [0, 0, 0, 16, 2, 15], [1, 2, 0, 15, 5, 12, 'earth'],
+    [1.5, 5, 0, 14.5, 8, 8], [2, 8, 0, 14, 11, 4, 'earth'],
+    [0, 2.5, 10, 13, 5.5, 13, 'alder'], [3, 6, 6, 16, 8.5, 9, 'willow'],
+    [2, 3.5, 10.5, 4, 6, 16, 'willow'], [2.5, 5.5, 5, 5, 9, 11, 'willow'],
+    [4, 8.5, 0.5, 6, 12, 6.5, 'willow'], [10, 4, 7, 12, 7, 14, 'peeled'],
+    [9, 7, 3, 11, 10, 9.5, 'peeled'], [8, 9.5, 0.5, 10, 13, 4.5, 'peeled'],
+    [0.5, 9, 2, 15.5, 11.5, 5, 'alder'], [6.5, 6.5, 4.5, 8, 9.5, 11.5, 'alder']
+];
+const ROOF = [
+    [2, 0, 2, 14, 2, 14, 'earth'], [4, 2, 4, 12, 4, 12, 'straw'],
+    [0, 0.5, 3, 13, 3, 5.5, 'alder'], [3, 1, 5, 5, 3.5, 16, 'willow'],
+    [11, 1, 0, 13.5, 3.5, 13, 'alder'], [1.5, 3, 9, 16, 5, 11, 'peeled'],
+    [4.5, 3.5, 6, 14.5, 5.5, 8, 'willow'], [7, 4.5, 2, 8.5, 6, 12.5, 'alder'],
+    [5.5, 3, 3, 7, 6, 7, 'peeled'], [4, 5.5, 4, 9, 7, 5.5, 'willow'],
+    [9, 4, 7.5, 10.5, 6.5, 14, 'alder'], [9.5, 6, 9.5, 13, 7.5, 11, 'alder']
+];
+
+// Obracamy zbocza ku środkowi, sklepienie dowolnie. Na tamie odbicia
+// lustrzane zachowują ciągłość osi. Kolizja pomija pojedyncze patyki.
+function beaverShape(model, collision, facing, alternate = model) {
+    const render = Array.from({ length: 8 }, (_, mask) => {
+        const turn = facing ?? SHAPE_FACINGS[mask & 3];
+        const source = mask & 4 ? alternate : model;
+        return source.map(([x0, y0, z0, x1, y1, z1, material]) => {
+            if (mask & (facing ? 1 : 4)) [x0, x1] = [16 - x1, 16 - x0];
+            if (facing && (mask & 2)) [z0, z1] = [16 - z1, 16 - z0];
+            const box = rotateBox(px(x0, y0, z0, x1, y1, z1), turn);
+            if (material) box.push(beaverMaterialSlot(material, box));
+            return box;
+        });
+    });
+    return { render, collision: collision.map(box => rotateBox(box, facing)) };
+}
+const damBase = [px(0, 0, 1, 16, 16, 15)];
+const damCrest = [px(0, 0, 2, 16, 4, 14), px(1, 4, 4, 15, 6, 12)];
+const BEAVER_SHAPES = {
+    beaver_dam_x: beaverShape(DAM, damBase, 'north'),
+    beaver_dam_z: beaverShape(DAM, damBase, 'east'),
+    beaver_crest_x: beaverShape(CREST, damCrest, 'north', LOW_CREST),
+    beaver_crest_z: beaverShape(CREST, damCrest, 'east', LOW_CREST),
+    beaver_lodge: beaverShape(LODGE, [px(0, 0, 0, 16, 16, 16)]),
+    beaver_slope: beaverShape(SLOPE, [px(0, 0, 0, 16, 4, 15), px(1, 4, 0, 15, 8, 10), px(2, 8, 0, 14, 12, 5)]),
+    beaver_roof: beaverShape(ROOF, [px(1, 0, 1, 15, 3, 15), px(3, 3, 3, 13, 6, 13)])
+};
+const SLOPE_COLLISIONS = SHAPE_FACINGS.map(turn => BEAVER_SHAPES.beaver_slope.collision.map(box => rotateBox(box, turn)));
 
 // Kozioł (1.38.0): belka wzdłuż X, nogi rozstawione w Z (dół szerzej).
 const SAWHORSE = [
@@ -242,11 +337,17 @@ function vineShapeBoxes(info, purpose) {
 }
 
 // Pudełka kształtu. purpose: 'render' | 'collision'; mask -
-// połączenia płotu (connectMask).
+// połączenia płotu (connectMask) lub wariant zależny od miejsca (shapeVariant).
 export function shapeBoxes(id, purpose = 'render', mask = 0) {
     const info = shapeInfo(id);
     if (!info) return null;
     switch (info.kind) {
+        case 'beaver_slope':
+        case 'beaver': {
+            const shape = BEAVER_SHAPES[info.type];
+            if (purpose === 'collision' && info.kind === 'beaver_slope') return SLOPE_COLLISIONS[mask & 3];
+            return purpose === 'collision' ? shape.collision : shape.render[mask & 7];
+        }
         case 'vine_trellis':
         case 'vine_pole':
         case 'vine_brush':

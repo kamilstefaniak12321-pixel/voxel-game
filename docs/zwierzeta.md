@@ -21,6 +21,25 @@ Nowe zwierzę = żadnego zdrowia, żadnych łupów z "pokonania", żadnego
 osiągnięcia za krzywdę. Test `sprawdz_jezyka.mjs` pilnuje tego dla
 jeżyka.
 
+## Bobry i wydry (1.64.0)
+
+Na naturalnej płyciźnie bóbr buduje od strony brzegu. Zaczyna od dna,
+układa koronę tamy i wraca po kolejne gałęzie na żeremie. Nie ścina
+drzew ani nie zabiera przedmiotów. Tama zajmuje cztery pola i zostawia
+przejście na wodzie. Jej bloki oddziałują na lokalny nurt tak jak inne
+przeszkody. Poziom całego jeziora pozostaje bez zmian.
+
+Budowa trwa w pobliżu gracza. Zapis świata zachowuje bloki i etap pracy
+(`beaverSites`). Bóbr wznawia ją, gdy wrócisz. Po rozebraniu części
+budowli nie odtworzy jej sam. W grze sieciowej tylko gospodarz zmienia
+bloki. Ruch zwierząt jest lokalny, podobnie jak u ptaków.
+
+Wydry szukają brzegu z dostępem do głębszej wody. Pływają w parach,
+nurkują, podpływają po oddech i zamieniają się rolami podczas gonitwy.
+Na płyciźnie obracają się na grzbiet, a gdy podejdziesz blisko, odpływają.
+W pobliżu jednocześnie może być jeden bóbr i dwie pary wydr
+(jedna para przy ustawieniu słabszego sprzętu).
+
 ## Ptaki wodne (1.63.0)
 
 Na brzegach rzek i jezior szukaj krzyżówek, łabędzi niemych i czapli

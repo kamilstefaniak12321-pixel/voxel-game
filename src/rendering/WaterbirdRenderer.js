@@ -6,13 +6,14 @@ import { atmosphericLightToBrightness } from './LightPolicy.js';
 import { createModelMaterial } from './ModelMaterial.js';
 import { warmupObject, COLORED_MODEL_ATTRIBUTES } from './ShaderWarmup.js';
 import { buildWaterbird, poseWaterbird, JOINT_COUNT } from './WaterbirdModels.js';
+import { buildRiverMammal, poseRiverMammal } from './RiverMammalModels.js';
 
 // Jeden rysunek na całego ptaka, wspólne bufory dla osobników o tym
 // samym upierzeniu. Przy ruchu wysyłamy tylko macierze kości.
-function geometryFor(kind) {
+function geometryFor(kind,build) {
     const cube=new THREE.BoxGeometry(), rgb=new THREE.Color();
     const points=[], normals=[], colors=[], bones=[], indices=[];
-    buildWaterbird(kind,(joint,x,y,z,w,h,d,color)=>{
+    build(kind,(joint,x,y,z,w,h,d,color)=>{
         const start=points.length/3, p=cube.attributes.position;
         rgb.setHex(color);
         for (let i=0;i<p.count;i++) {
@@ -87,8 +88,13 @@ function lightAt(game,a,u) {
 
 const mix = (a,b,t)=>a+(b-a)*t;
 
-export class WaterbirdRenderer {
-    constructor(game) {
+// Obie grupy korzystają z tego samego programu GPU i palety 20 kości.
+class ShoreAnimalRenderer {
+    constructor(game,build,animate,fields,prefix) {
+        this.build=build;
+        this.animate=animate;
+        this.fields=fields.map(key=>[key,'last'+key[0].toUpperCase()+key.slice(1)]);
+        this.prefix=prefix;
         this.game=game;
         this.slots=[];
         this.geometries=new Map();
@@ -111,7 +117,7 @@ export class WaterbirdRenderer {
             const d=camera.position.distanceTo(a);
             if (d>=range) continue;
             const kind=a.kind;
-            if(!this.geometries.has(kind)) this.geometries.set(kind,geometryFor(kind));
+            if(!this.geometries.has(kind)) this.geometries.set(kind,geometryFor(kind,this.build));
             const geometry=this.geometries.get(kind);
             if(n===this.slots.length) {
                 const {material,lighting}=birdMaterial();
@@ -122,19 +128,15 @@ export class WaterbirdRenderer {
             const slot=this.slots[n++], {mesh,lighting}=slot;
             mesh.visible=true;
             mesh.geometry=geometry;
-            mesh.name='Waterbird/'+kind;
+            mesh.name=this.prefix+kind;
             mesh.position.set(mix(a.lastX,a.x,t),mix(a.lastY,a.y,t),mix(a.lastZ,a.z,t));
             mesh.rotation.set(-mix(a.lastPitch,a.pitch,t),mix(a.lastYaw,a.yaw,t),mix(a.lastRoll,a.roll,t),'YXZ');
             mesh.scale.setScalar(a.scale);
             pose.phase=mix(a.lastPhase,a.phase,t);
-            pose.flight=mix(a.lastFlight,a.flight,t);
-            pose.glide=mix(a.lastGlide,a.glide,t);
-            pose.look=mix(a.lastLook,a.look,t);
-            pose.walk=mix(a.lastWalk,a.walk,t);
-            pose.feed=mix(a.lastFeed,a.feed,t);
+            for(const [key,last] of this.fields) pose[key]=mix(a[last],a[key],t);
             pose.time=population.time+population.accumulator;
             pose.seed=a.seed;
-            poseWaterbird(kind,pose,lighting.uBirdJoints.value);
+            this.animate(kind,pose,lighting.uBirdJoints.value);
             const end=a.state==='fly'||a.state==='takeoff' ? range : range-10;
             lighting.uBirdPresence.value=THREE.MathUtils.smoothstep(a.age,0,.62)*
                 (1-THREE.MathUtils.smoothstep(d,end-9,end));
@@ -161,5 +163,19 @@ export class WaterbirdRenderer {
         this.prototypeMesh?.geometry.dispose();
         this.prototypeMesh?.material.dispose();
         this.prototypeMesh=null;
+    }
+}
+
+export class WaterbirdRenderer extends ShoreAnimalRenderer {
+    constructor(game) {
+        super(game,buildWaterbird,poseWaterbird,['flight','glide','look','walk','feed'],'Waterbird/');
+    }
+}
+
+export class RiverMammalRenderer extends ShoreAnimalRenderer {
+    constructor(game) {
+        super(game,buildRiverMammal,poseRiverMammal,
+            ['activity','turn','dive','play','carry','work'],'RiverMammal/');
+        this.pose.swim=1;
     }
 }

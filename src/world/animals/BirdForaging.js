@@ -94,14 +94,14 @@ function pickCourse(a,world,birds) {
     dx/=mag; dz/=mag;
     // Towarzysze wpływają na kurs, ale zachowują odstęp przy skręcie.
     for(const b of birds) {
-        if (b===a || b.flight>0 || b.kind==='heron') continue;
+        if (b===a || b.flight>0 || b.kind==='heron' || Math.abs(b.y-a.y)>.75) continue;
         const x=a.x-b.x, z=a.z-b.z, d2=x*x+z*z;
         if (d2>25) continue;
         if (a.home===b.home && !towardBank) {
             dx+=.35*Math.sin(b.yaw);
             dz+=.35*Math.cos(b.yaw);
         }
-        const clear = swan || b.kind==='swan' ? 2.04 : 1.27;
+        const clear = b.kind==='beaver' ? 2.45 : swan || b.kind==='swan' ? 2.04 : 1.27;
         if(d2>=clear*clear) continue;
         const push = 1.55*(clear-Math.sqrt(d2))/Math.max(.15,Math.sqrt(d2));
         dx+=x*push; dz+=z*push;
@@ -142,7 +142,18 @@ function swim(a,dt,world,birds,splash) {
     const fx=Math.sin(a.yaw), fz=Math.cos(a.yaw);
     const x=a.x+dt*(fx*a.speed+a.currentX*(1-a.feed));
     const z=a.z+dt*(fz*a.speed+a.currentZ*(1-a.feed));
-    if (floats(world,x,z,h,swan)) {
+    // Podczas zawracania i żerowania nurt może jeszcze znosić ptaka
+    // wprost na przepływającego ssaka. Pozwól mu tylko zwiększyć odstęp.
+    let blocked=false;
+    for (const b of birds) {
+        if ((b.kind!=='beaver' && b.kind!=='otter') || Math.abs(b.y-a.y)>.5) continue;
+        const d=(x-b.x)**2+(z-b.z)**2;
+        if (d<(swan ? 1.3 : .91)**2 && d<(a.x-b.x)**2+(a.z-b.z)**2) {
+            blocked=true;
+            break;
+        }
+    }
+    if (!blocked && floats(world,x,z,h,swan)) {
         a.x=x; a.z=z;
     } else {
         a.speed*=.65;

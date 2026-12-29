@@ -11,6 +11,16 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.64.0 - Bobry i wydry
+
+Wersja robocza. Zmiany względem 1.63.0.
+
+- Przy rzekach i jeziorach można spotkać bobry. Zbierają gałęzie,
+  przenoszą je w pysku i stopniowo budują krótką tamę oraz żeremie.
+  Konstrukcje zostają w świecie po zapisie i można je rozebrać.
+- Wydry pływają parami, schodzą pod wodę, wracają po oddech i gonią
+  się na płyciznach. Przy brzegu obracają się na grzbiet i bawią łapkami.
+
 ## 1.63.0 - Ptaki wodne
 
 Wersja robocza. Zmiany względem 1.62.0.

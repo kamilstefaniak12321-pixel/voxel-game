@@ -51,6 +51,7 @@ export class Waterbirds {
         this.world=world;
         this.seed=seedToNumber(world.seed);
         this.list=[];
+        this.neighbors=[];
         this.resting=[];
         this.time=this.accumulator=this.cursor=this.cycle=0;
         this.onSplash=null;
@@ -137,18 +138,28 @@ export class Waterbirds {
             a.feed=Math.max(0,a.feed-STEP*6);
             a.look*=.79;
             a.walk*=.83;
-            if (this.time>=a.liftAt) startFlight(a,observer,this.world);
+            if (this.time>=a.liftAt) startFlight(a,a.startledBy ?? observer,this.world);
             return true;
         }
         if (this.time<a.checkPlayer) return false;
         a.checkPlayer=this.time+.13+.04*a.seed;
         const speed=Math.hypot(observer.vx ?? 0,observer.vz ?? 0);
         const fear=(a.kind==='heron' ? 8.3 : a.kind==='swan' ? 6.7 : 5.4) + a.seed + Math.min(1.7,.26*speed);
-        if (distance2(a,observer)>fear*fear || !sees(a,observer,this.world)) return false;
+        // W ślepym zaułku pomiędzy tamą i brzegiem dwa zwierzęta
+        // mogą wzajemnie zablokować sobie drogę. Daj im czas na ominięcie.
+        let obstacle=null;
+        for(const b of this.neighbors) {
+            if(b.kind==='beaver' && b.waiting>1.8 && distance2(a,b)<1.4**2) {
+                obstacle=b;
+                break;
+            }
+        }
+        if (!obstacle && (distance2(a,observer)>fear*fear || !sees(a,observer,this.world))) return false;
         // Stado zauważa alarm w krótkich odstępach, a nie jednocześnie.
         for(const b of this.list) {
             if (b.home!==a.home || inFlight(b)) continue;
             b.state='alert';
+            b.startledBy=obstacle;
             b.liftAt=this.time+.13+(b===a ? .09 : .21+.27*b.seed);
         }
         a.home.until=this.time+38+18*a.seed;
@@ -156,7 +167,7 @@ export class Waterbirds {
         return true;
     }
 
-    update(dt,observer,low=false) {
+    update(dt,observer,low=false,mammals=[]) {
         this.accumulator+=Math.min(.15,dt);
         const range=low ? 26 : 39;
         while(this.accumulator+1e-10>=STEP) {
@@ -169,6 +180,9 @@ export class Waterbirds {
                 this.list.sort((a,b)=>distance2(a,observer)-distance2(b,observer));
                 this.list.length=5;
             }
+            this.neighbors.length=0;
+            for(const bird of this.list) this.neighbors.push(bird);
+            for(const a of mammals) if(a.y>a.surface-.46) this.neighbors.push(a);
             n=0;
             for(const a of this.list) {
                 if (distance2(a,observer)>(low ? 43 : 62)**2) continue;
@@ -180,7 +194,7 @@ export class Waterbirds {
                     if (distance2(a.home,observer)>(range+10)**2) continue;
                     if (a.kind==='heron' ? !ledge(this.world,Math.floor(a.x),Math.floor(a.z),a.home)
                         : !floats(this.world,a.x,a.z,a.home,a.kind==='swan')) continue;
-                    if (!this.alert(a,observer)) forageStep(a,STEP,this.world,this.list,this.onSplash);
+                    if (!this.alert(a,observer)) forageStep(a,STEP,this.world,this.neighbors,this.onSplash);
                 }
                 this.list[n++]=a;
             }

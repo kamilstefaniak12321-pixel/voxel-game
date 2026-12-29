@@ -1436,6 +1436,18 @@ function createRotatedUVs(textureName) {
 
 }
 
+// Miejsce tekstury kształtu może wskazywać kafelek lub cały układ ścian
+// bloku, np. przekroje i kierunek kory leżącego pnia w tamie bobrów.
+function shapeUVs(texture) {
+    if (typeof texture === 'string') return FACE_NAMES.map(() => createRotatedUVs(texture));
+    const block = BLOCK_TYPES[texture.block];
+    return FACE_NAMES.map((face, index) => {
+        const uv = createRotatedUVs(getFaceTexture(block.textures, face));
+        if (block.lying && LYING_TURNS[block.lying][index]) uv.push(uv.shift());
+        return uv;
+    });
+}
+
 // Cztery obroty prostokąta UV (kafelek albo jego część).
 function rotatedUVs(uMin, uMax, vMin, vMax) {
 
@@ -1610,7 +1622,7 @@ for (
 
         // Dodatkowe tekstury pudełek kształtu (np. pościel na łóżku):
         // pudełko z numerem tekstury n bierze shapeUv[n - 1].
-        shapeUv: (definition.shapeTextures ?? []).map(texture => FACE_NAMES.map(() => createRotatedUVs(texture))),
+        shapeUv: (definition.shapeTextures ?? []).map(shapeUVs),
 
         flat: definition.model === 'flat'
             ? FLAT_FACES[getAttach(definition.id)]

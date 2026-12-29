@@ -8,7 +8,7 @@ import { ASH_OUTLINE, COAL_POSITIONS, COAL_SIZE, KINDLING_STICKS, KINDLING_SIZE,
 import { CHEST_BOUNDS, CHEST_HINGE, CHEST_PART_BOXES } from '../rendering/ChestGeometry.js';
 import { maskRevision } from '../rendering/PlantDrawData.js';
 import { torchSelectionBoxes } from '../rendering/TorchGeometry.js';
-import { connectMask, rotateBox, shapeBoxes, pebbleVariant } from '../world/ShapeBoxes.js';
+import { connectMask, rotateBox, shapeBoxes, shapeVariant } from '../world/ShapeBoxes.js';
 import { vineSelectionBoxes } from './VineSelection.js';
 
 const CAMPFIRE = getBlockId('campfire'), WOODPILE = getBlockId('woodpile');
@@ -131,8 +131,8 @@ export function objectSelectionBoxes(world, id, x, y, z) {
             shapes.clear();
             atlasRevision = maskRevision;
         }
-        const mask = info.kind === 'pebble' ? pebbleVariant(x, z)
-            : info.kind === 'fence' && world ? connectMask((a,b,c) => world.getBlockId(a,b,c), x,y,z) : 0;
+        const mask = info.kind === 'fence' && world ? connectMask((a,b,c) => world.getBlockId(a,b,c), x,y,z)
+            : shapeVariant(info.kind, x, y, z, world);
         const key = id * 16 + mask;
         if (shapes.has(key)) return shapes.get(key);
         const boxes = shapeBoxes(id, 'render', mask);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import { getBlockDefinition } from '../blocks/BlockRegistry.js';
 import { shapeInfo } from '../blocks/woodShapes.js';
-import { shapeBoxes, connectMask, pebbleVariant } from '../world/ShapeBoxes.js';
+import { shapeBoxes, connectMask, shapeVariant } from '../world/ShapeBoxes.js';
 
 import { atlasReady, loadPackImage, getAtlasAverage } from '../rendering/TextureAtlas.js';
 import { loadTextureRegion } from '../rendering/TextureSheets.js';
@@ -285,8 +285,9 @@ export class BlockCracks {
             const id = world.getBlockId(block.x, block.y, block.z);
             const info = shapeInfo(id);
             if (!info) return null;
-            const mask = info.kind === 'pebble' ? pebbleVariant(block.x, block.z)
-                : info.kind === 'fence' ? connectMask((x, y, z) => world.getBlockId(x, y, z), block.x, block.y, block.z) : 0;
+            const mask = info.kind === 'fence'
+                ? connectMask((x, y, z) => world.getBlockId(x, y, z), block.x, block.y, block.z)
+                : shapeVariant(info.kind, block.x, block.y, block.z, world);
             const boxes = shapeBoxes(id, 'render', mask);
             if (!boxes?.length) return null;
             const key = `shape:${id}:${mask}`;

@@ -1,7 +1,7 @@
 import { isSeasonalPlant, shownPlantId } from '../blocks/plantSeasons.js';
 import * as THREE from 'three';
 import { shapeInfo } from '../blocks/woodShapes.js';
-import { shapeBoxes, connectMask } from './ShapeBoxes.js';
+import { shapeBoxes, connectMask, shapeVariant } from './ShapeBoxes.js';
 import { FULL_BLOCK } from './BlockCollision.js';
 import { objectSelectionBoxes } from '../interaction/ObjectSelection.js';
 import { woodpileBoxes } from '../game/WoodpileState.js';
@@ -763,6 +763,8 @@ export class World {
             const boxes = objectSelectionBoxes(this, id, x, y, z);
             return boxes ?? (fixedCollisions[id] = FULL_BLOCK);
         }
+
+        if (info.kind === 'beaver_slope') return shapeBoxes(id, 'collision', shapeVariant(info.kind, x, y, z, this));
 
         let boxes = shapeBoxes(id, 'collision',
             info.kind === 'fence' ? connectMask((a, b, c) => this.getBlockId(a, b, c), x, y, z) : 0);

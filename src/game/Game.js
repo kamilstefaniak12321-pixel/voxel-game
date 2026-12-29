@@ -15,7 +15,8 @@ import { Hedgehogs } from './Hedgehogs.js';
 import { MarinePopulation } from '../world/animals/MarinePopulation.js';
 import { FreshwaterPopulation } from '../world/animals/FreshwaterPopulation.js';
 import { Waterbirds } from '../world/animals/Waterbirds.js';
-import { WaterbirdRenderer } from '../rendering/WaterbirdRenderer.js';
+import { RiverMammals } from '../world/animals/RiverMammals.js';
+import { WaterbirdRenderer, RiverMammalRenderer } from '../rendering/WaterbirdRenderer.js';
 import { MarineRenderer } from '../rendering/MarineRenderer.js';
 import { doorSound } from '../audio/doorSounds.js';
 import { Chests } from './Chests.js';
@@ -944,6 +945,16 @@ export class Game extends GameInteraction {
         this.waterbirds = new Waterbirds(this.world);
         this.waterbirds.onSplash = (x,y,z,power) => this.waterImpacts.add(x, y, z, 'bird', power);
         this.birdRenderer = new WaterbirdRenderer(this);
+        this.mammals = new RiverMammals(this.world, worldInfo);
+        this.mammalRenderer = new RiverMammalRenderer(this);
+        this.mammals.onSplash = this.waterbirds.onSplash;
+        this.mammals.busy = ({x,y,z}) => {
+            const near = (p,r) => p && Math.abs(y-p.y)<3 && (x+.5-p.x)**2+(z+.5-p.z)**2<r*r;
+            for (const guest of this.net?.players?.players?.values() ?? []) {
+                if (near(guest.state,1.8)) return true;
+            }
+            return this.rafts.bodies.some(b=>near(b.pos,3)) || this.waterbirds.list.some(a=>near(a,1.2));
+        };
         this.diver = {};
 
         // Autozapis.
@@ -1269,8 +1280,10 @@ export class Game extends GameInteraction {
         this.marine.update(dt, diver, low);
         this.freshwater.update(dt, diver, low);
         this.marineRenderer.update(this.marine, this.camera, this.sky, low, this.freshwater);
-        this.waterbirds.update(dt, diver, low);
+        this.waterbirds.update(dt, diver, low, this.mammals.list);
         this.birdRenderer.update(this.waterbirds, this.camera, low);
+        this.mammals.update(dt, diver, low, !this.net?.isClient, this.waterbirds.list);
+        this.mammalRenderer.update(this.mammals, this.camera, low);
 
         this.updateFovBoost(dt);
 
@@ -3285,6 +3298,7 @@ export class Game extends GameInteraction {
         this.hedgehogs.dispose();
         this.marineRenderer.dispose();
         this.birdRenderer.dispose();
+        this.mammalRenderer.dispose();
 
         this.farTerrain.dispose();
 

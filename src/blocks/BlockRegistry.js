@@ -26,6 +26,7 @@ import { WOOD_SHAPE_BLOCKS } from './woodShapes.js';
 import { BEDDING_BLOCKS } from './bedding.js';
 import { SEWING_TABLE_BLOCKS } from './sewingTable.js';
 import { SAWHORSE_BLOCKS } from './sawhorse.js';
+import { BEAVER_BLOCKS } from './beaverBlocks.js';
 import { DECORATION_BLOCKS } from './decorations.js';
 import { FLOWING_WATER_BLOCKS, WATER_SOURCE_ID, WATER_FALLING_LAST_ID, plainWaterLevel, waterHeightForLevel } from './water.js';
 export { WATER_SOURCE_ID, WATER_FALLING_ID, WATER_FALL_MAX, waterIdForLevel, isFallingWaterId, waterFallDistance, fallingWaterId } from './water.js';
@@ -47,7 +48,8 @@ export const AIR_ID = 0;
 //                           drzewa od dołu, rośliny od góry),
 //   1000-4999               dodatkowe drzewa (treeCatalog.js),
 //   5000-9999               paczki roślin (plantPacks.js),
-//   10000-10099             konstrukcje (ognisko 10000, pochodnie 10010-10094,
+//   10000-10099             konstrukcje (ognisko 10000, stos drewna 10001,
+//                           tamy i żeremia bobrów 10002-10008, pochodnie 10010-10094,
 //                           skrzynia 10095-10098),
 //   10100-10107             wewnętrzne poziomy i spadanie wody,
 //   10108-10122             spadanie wody 2-16 bloków (0.73.0),
@@ -420,6 +422,7 @@ export const BLOCK_TYPES = {
     ...SEWING_TABLE_BLOCKS,
     // Kozioł do cięcia leżącego pnia (1.38.0): belka wzdłuż X albo Z.
     ...SAWHORSE_BLOCKS,
+    ...BEAVER_BLOCKS,
     ...LOOSE_ROCK_BLOCKS,
     ...DECORATION_BLOCKS,
     campfire: { id: 10000, name: 'Campfire', label: 'Ognisko', solid: false, opaque: false,

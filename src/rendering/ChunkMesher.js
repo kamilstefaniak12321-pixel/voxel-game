@@ -32,7 +32,7 @@ import { PINE_UPPER_ID, pineBarkTransitionStage, mossCarpetVariant, GRASS_ID, gr
 import { surfacePattern } from './SurfacePatterns.js';
 import { createCanopySampler } from './CanopyLighting.js';
 import { shapeInfo } from '../blocks/woodShapes.js';
-import { shapeBoxes, SIDE_BITS, pebbleVariant } from '../world/ShapeBoxes.js';
+import { shapeBoxes, SIDE_BITS, shapeVariant } from '../world/ShapeBoxes.js';
 const plantFaceUvCache = new Map();
 const plantFaceUV = texture => {
     if (!plantFaceUvCache.has(texture)) plantFaceUvCache.set(texture, getAtlasUV(texture));
@@ -1805,12 +1805,11 @@ function fenceMask(block) {
 
 }
 
-function addShape(id, renderData, lx, y, lz, faceCount, baseX, baseZ) {
+function addShape(id, renderData, lx, y, lz, faceCount, baseX, baseZ, world) {
 
     const block = padIndex(lx, y, lz);
     const info = renderData.shape;
-    const mask = info.kind === 'pebble' ? pebbleVariant(baseX + lx, baseZ + lz)
-        : info.kind === 'fence' ? fenceMask(block) : 0;
+    const mask = info.kind === 'fence' ? fenceMask(block) : shapeVariant(info.kind, baseX + lx, y, baseZ + lz, world);
     const boxes = shapeBoxes(id, 'render', mask);
 
     if (!boxes) return faceCount;
@@ -2570,7 +2569,7 @@ function* buildChunkGeometrySteps(chunk, world, { terrain, plants: includePlants
 
                 if (renderData.shape) {
 
-                    faceCount = addShape(id, renderData, lx, y, lz, faceCount, baseX, baseZ);
+                    faceCount = addShape(id, renderData, lx, y, lz, faceCount, baseX, baseZ, world);
 
                     continue;
 
@@ -2622,7 +2621,7 @@ function* buildChunkGeometrySteps(chunk, world, { terrain, plants: includePlants
 
     for (let k = 0; k < cutoutShapes.length; k += 4) {
         const id = cutoutShapes[k + 3];
-        faceCount = addShape(id, blockRenderData[id], cutoutShapes[k], cutoutShapes[k + 1], cutoutShapes[k + 2], faceCount, baseX, baseZ);
+        faceCount = addShape(id, blockRenderData[id], cutoutShapes[k], cutoutShapes[k + 1], cutoutShapes[k + 2], faceCount, baseX, baseZ, world);
         if ((k & 31) === 28) yield;
     }
 

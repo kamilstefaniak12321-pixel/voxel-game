@@ -1186,7 +1186,7 @@ export class Game extends GameInteraction {
         this.torches.update(dt);
         this.world.updateLightHolds(dt);
         this.doors.update(dt);
-        this.diver.update(dt, this.player, this.selectedBlock, breakPressed || !!this.mining);
+        this.diver.update(dt, this.player, this.selectedBlock, breakPressed || !!this.mining, this.time.days);
         const low = this.settings.get('potato');
         this.feeding.update(dt, this.diver, low);
         this.families.advance(dt);
@@ -1607,6 +1607,7 @@ export class Game extends GameInteraction {
         this.farTerrain.update(this.camera.position);
         profile?.endStage('far');
         this.updateWeather(dt);
+        this.updateSeason(false);
         this.clearStormLight();
         profile?.beginStage('light');
         this.sky.update(this.time.days, dt, this.renderer.getPixelRatio());
@@ -2949,7 +2950,7 @@ export class Game extends GameInteraction {
     // Nowy system zależny od pory roku dopisz tutaj (albo pytaj
     // seasonAt(this.time.days) tam, gdzie go potrzebujesz).
 
-    updateSeason() {
+    updateSeason(notify = true) {
 
         const days = this.time.days;
 
@@ -2965,7 +2966,7 @@ export class Game extends GameInteraction {
             leafSeasonUniforms.uLeafSnow.value = this.weather.snowSurfaces ? this.weather.snowCover : 0;
         }
         this.treeParticles?.setSeason(days);
-        this.farTerrain?.setLeafSeason(days);
+        if (!notify) return;
 
         const season = seasonAt(days);
 
@@ -3031,7 +3032,7 @@ export class Game extends GameInteraction {
         this.woodpiles?.advance(seconds);
         this.bloomeries?.advance(seconds);
 
-        this.plantGrowth.advance(seconds);
+        this.plantGrowth.advance(seconds, this.time.days);
 
         this.spoilage.advance(seconds);
         this.woodDrying.advance(seconds);
@@ -3349,6 +3350,7 @@ export class Game extends GameInteraction {
         this.waterfalls.dispose();
 
         this.treeParticles.dispose();
+        setLeafSeason(null);
 
         this.windStreaks.dispose();
         this.wetRocks.dispose();

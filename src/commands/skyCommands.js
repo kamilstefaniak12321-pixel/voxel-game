@@ -18,7 +18,7 @@ import {
     sunCoverage
 } from '../sky/Celestial.js';
 import { DAY_LENGTH_MINUTES } from '../config.js';
-import { SEASONS, SEASON_NAMES, seasonAt, seasonIndex, nextSeasonStart } from '../sky/Seasons.js';
+import { SEASONS, SEASON_NAMES, SEASON_DAYS, seasonAt, seasonIndex, nextSeasonStart } from '../sky/Seasons.js';
 import { PLANT_PACKS } from '../blocks/plantPacks.js';
 import {
     usageError,
@@ -220,7 +220,7 @@ export const SKY_COMMANDS = [
                 const blooming = PLANT_PACKS.filter((pack) => pack.seasons?.includes(season.index)).map((pack) => pack.label.toLowerCase());
                 return `Pora roku: ${season.name}, dzień ${season.day} z ${season.days} (rok ${season.year}) | księżyc: ${sky.celestial.moonPhaseName}` +
                     ` | pora trwa jeden cykl księżyca, od nowiu do nowiu` +
-                    `\nKwitną: ${blooming.length ? blooming.join(', ') : 'nic (rośliny z porami odpoczywają)'}.`;
+                    `\nW tej porze mogą kwitnąć: ${blooming.length ? blooming.join(', ') : 'nic (rośliny z porami odpoczywają)'}.`;
             };
 
             if (!action) {
@@ -240,27 +240,18 @@ export const SKY_COMMANDS = [
 
                     // Zawsze do przodu (rośliny i reszta świata nie cofają się
                     // w czasie), o tej samej godzinie co teraz.
+                    const day = Number(dayText ?? 1);
+                    if (!Number.isInteger(day) || day < 1 || day > SEASON_DAYS) {
+                        throw new CommandError(`Dzień pory: liczba od 1 do ${SEASON_DAYS}`);
+                    }
+
+                    // Nów nie wypada o północy. Znajdź pierwszą taką samą
+                    // godzinę po nowiu, również gdy dziś jest już po południu.
                     const start = nextSeasonStart(index, time.days);
                     const clock = time.days - Math.floor(time.days);
-
-                    time.days = Math.floor(start) + 1 + clock;
-
-                    if (seasonAt(time.days).index !== index) time.days = start + 0.01;
-
-                    // Wybrany dzień pory (1.10.0): np. "/pora ustaw jesien 5" -
-                    // środek jesieni, żeby obejrzeć kolory liści.
-                    if (dayText !== undefined) {
-
-                        const day = Number(dayText);
-                        const days = seasonAt(time.days).days;
-
-                        if (!Number.isInteger(day) || day < 1 || day > days) {
-                            throw new CommandError(`Dzień pory: liczba od 1 do ${days}`);
-                        }
-
-                        time.days += day - seasonAt(time.days).day;
-
-                    }
+                    const target = Math.ceil(start - clock - 1e-9) + clock + day - 1;
+                    time.days = Math.max(start + day - 1, target);
+                    sky.refresh(time.days);
 
                     return summary();
 

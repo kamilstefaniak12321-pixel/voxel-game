@@ -3,7 +3,7 @@ import { WATER_SURFACE } from '../../config.js';
 import { seedToNumber } from '../Noise.js';
 import { random } from '../terrain/RiverVegetation.js';
 import { remember, SWIM_TICK as STEP } from './MarinePopulation.js';
-import { sensePlayer, WATCH, FLEE } from './AnimalAwareness.js';
+import { sensePlayer, CALM, WATCH, FLEE } from './AnimalAwareness.js';
 
 const TAU = Math.PI * 2;
 const DIRECTIONS = [[1,0], [0,1], [-1,0], [0,-1]];
@@ -53,7 +53,7 @@ export function spawnFrog(home, seed) {
         state: 'idle', timer: 0, heading: yaw,
         landing: home.cells === 1 ? 0.95 : 1.55 + 0.15 * seed,
         reach: home.cells + 0.05 + 0.16 * seed,
-        surface: home.waterY + WATER_SURFACE, offset: 0
+        surface: home.waterY + WATER_SURFACE, offset: 0, dip: 0
     };
     remember(a);
     return a;
@@ -134,13 +134,18 @@ export function stepFrog(a, observer, splash, world) {
     const f = a.family;
     const nearby = f && (a === f.parent || a === f.mate || a === f.partner) &&
         (f.stage === 'nest' || (f.stage === 'care' && f.growth < .46));
+    // Wiosną żaby same wskakują do wody, latem dłużej wygrzewają się
+    // na brzegu. Różny czas postoju rozsuwa skoki sąsiadek.
+    const season = (!f || f.stage === 'grown') && !a.seeking ? observer?.season : null;
     const bite = a.eating > 0 ? .16 * Math.sin(15 * a.eating) : 0;
     if (a.state === 'idle' || a.state === 'watch') {
         a.pitch = bite;
         // Po zauważeniu ruchu żaba zastyga. Przy alarmie kończy zwrot
         // w kierunku wody, także gdy gracz zdążył już przebiec obok.
         if (reaction === FLEE) a.launching = true;
-        const toWater = (!a.seeking && nearby) || forward > 1.55 + .5 * a.landing;
+        const bathing = season && reaction === CALM && a.timer > (0.7 + 0.65 * a.seed) *
+            (7 * season.spring + 19 * season.summer + 13 * season.autumn + 4 * season.winter);
+        const toWater = (!a.seeking && nearby) || forward > 1.55 + .5 * a.landing || bathing;
         if (a.trail?.length && (a.launching || !a.seeking || toWater)) {
             hop(a, world, observer, true);
             return;
@@ -164,24 +169,31 @@ export function stepFrog(a, observer, splash, world) {
         // Po pierwszym zanurzeniu żaba odpływa od brzegu. Wraca dopiero
         // po odejściu gracza, z zapasem dystansu żeby uniknąć pętli skoków.
         const safe = reaction !== FLEE && distance(h, observer) > 6.5 && distance(a, observer) > 5;
-        const returning = a.seeking ? forward < .5 * a.landing : !nearby && safe && a.timer > 3.8 + a.seed * 2;
+        const stay = season ? (8 * season.spring + 3 * season.summer + 13 * season.autumn
+            + 48 * season.winter) * (0.8 + 0.4 * a.seed) : 0;
+        const returning = a.seeking ? forward < .5 * a.landing : !nearby && safe && a.timer > 3.8 + a.seed * 2 + stay;
         const goal = returning ? a.landing : a.seeking ? swimGoal(a, world, forward)
             : nearby && reaction !== FLEE ? a.landing : a.reach;
         const moving = Math.abs(goal - a.offset) > 0.001;
         const ready = face(a, a.seeking && !returning && !moving
             ? Math.atan2(observer.x - a.x, observer.z - a.z)
             : a.heading + (returning || goal < a.offset ? Math.PI : moving ? 0 : .6 * Math.sin(a.phase * .42)));
-        a.activity += ((moving ? 1 : 0.16) - a.activity) * 0.18;
+        // Spokojny odpoczynek mieści się w sprawdzonej górnej warstwie
+        // nawet na płyciźnie. Przed skokiem na brzeg najpierw się wynurz.
+        const rest = season && !returning && !moving && reaction === CALM
+            ? 0.35 * season.autumn + season.winter : 0;
+        a.dip += (0.45 * rest - a.dip) * (rest ? 0.04 : 0.17);
+        a.activity += ((moving ? 1 : 0.16 - 0.13 * rest) - a.activity) * 0.18;
         if (ready && moving) {
             const stride = STEP * (0.78 + 0.4 * Math.sin(a.phase));
             a.offset += Math.max(-stride, Math.min(stride, goal - a.offset));
         }
-        a.y = a.surface - 0.105 + 0.017 * Math.sin(a.phase) - 0.13 * Math.exp(-5 * a.timer);
+        a.y = a.surface - 0.105 + 0.017 * Math.sin(a.phase) - 0.13 * Math.exp(-5 * a.timer) - a.dip;
         a.pitch = a.eating > 0 ? bite : a.pitch * .72;
-        if (returning && ready && !moving) {
+        if (returning && ready && !moving && a.dip < .02) {
             a.state = 'return';
             a.timer = 0;
-            a.activity = 0;
+            a.activity = a.dip = 0;
         }
     } else {
         const outward = a.state === 'leap';

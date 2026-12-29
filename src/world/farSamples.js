@@ -2,7 +2,9 @@ import { WORLD_BORDER } from '../config.js';
 import { emitFarLayerFaces, layerEdgeIndex } from './farLayerFaces.js';
 
 import { BASE_TREE_NAMES, TREE_NAMES, TREE_SPECIES } from '../blocks/trees.js';
-import { surfaceMaterialId } from '../rendering/SurfaceMaterials.js';
+import { surfaceMaterialId, SURFACE_MATERIAL_COUNT } from '../rendering/SurfaceMaterials.js';
+import { BLOCK_TYPES } from '../blocks/BlockRegistry.js';
+import { leafPaletteIndex } from '../rendering/LeafPalettes.js';
 import { WATER_ABSORPTION, WATER_DEEP_RGB, WATER_MAX_DEPTH, WATER_SHALLOW_RGB } from '../rendering/WaterOptics.js';
 
 // ------------------------------------------------------------
@@ -41,6 +43,22 @@ export const GRASS_KINDS = ['grass_warm', 'grass_cool', 'grass_high', 'grass_ari
 export const KINDS = ['grass', 'rock', 'sand', 'water', ...ROCK_KINDS, ...LEAF_KINDS, 'snow', ...GRASS_KINDS, 'gravel', 'mud'];
 
 const WATER_KIND = KINDS.indexOf('water');
+
+// Wolne zakresy color.a: trawa 181–187, liście 192–206, te same
+// liście na kurtynach 112–126. Zachowujemy bity światła w surfaceAlbedo
+// oraz dotychczasowe znaczniki wody, wodospadów i kurtyn.
+// Liczy się materiał bloku, bo kategoria 'grass' obejmuje też budowle.
+export const FAR_GRASS = 180, FAR_LEAF = 192, FAR_CURTAIN_LEAF = 112;
+export const farSeasonFlags = new Uint8Array(SURFACE_MATERIAL_COUNT).fill(255);
+for (const name of ['grass', ...GRASS_KINDS]) {
+    const power = name === 'grass_lush' || name === 'grass_arid' ? 1 : name === 'grass_warm' ? 5 : 7;
+    farSeasonFlags[surfaceMaterialId(name)] = FAR_GRASS + power;
+}
+farSeasonFlags[surfaceMaterialId('moss')] = FAR_GRASS + 3;
+for (const block of Object.values(BLOCK_TYPES)) {
+    const species = block.leafSeason ?? (block.part === 'leaves' ? block.tree : null);
+    if (species) farSeasonFlags[block.id] = FAR_LEAF + leafPaletteIndex(species, false, block.autumnLeaves);
+}
 
 // Tafla LOD nie ma osobnego dna, więc jego prześwitywanie uwzględniamy
 // w kolorze rogu. Kodowanie jak w FarTerrain.prepareColors. Cztery próbki
@@ -332,7 +350,10 @@ export function meshFarTile(heights, kinds, cells, spacing, palette, scratch, ma
         colors[p] = palette[color];
         colors[p + 1] = palette[color + 1];
         colors[p + 2] = palette[color + 2];
-        colors[p + 3] = curtain ? (water ? 50 : 100) : (water ? 0 : 255);
+        const flag = farSeasonFlags[material];
+        if (water) colors[p + 3] = curtain ? 50 : 0;
+        else if (curtain) colors[p + 3] = flag >= FAR_LEAF && flag !== 255 ? flag - FAR_LEAF + FAR_CURTAIN_LEAF : 100;
+        else colors[p + 3] = faceIndex === 2 || flag >= FAR_LEAF ? flag : 255;
 
         const albedo = material * 18 + faceIndex * 3;
         for (let channel = 0; channel < 3; channel++) {

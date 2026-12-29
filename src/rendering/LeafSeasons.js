@@ -1,95 +1,14 @@
 import * as THREE from 'three';
-import { seasonAt, seasonWeights } from '../sky/Seasons.js';
+import { seasonBlend, SEASON_DAYS, yearPosition } from '../sky/Seasons.js';
 import { GRASS_TINT_UNIT } from '../config.js';
+import { LEAF_CODE_FIRST, LEAF_PALETTES, LEAF_PALETTE_LIMIT, leafPaletteIndex } from './LeafPalettes.js';
+export * from './LeafPalettes.js';
 
 // ------------------------------------------------------------
-// LIŚCIE I PORY ROKU (1.10.0, prośba Kamila). Opis: docs/pory-roku.md.
-//
-// Blok liści się nie zmienia - zmienia się tylko kolor, który liczy
-// shader bloków z jednej liczby: "fazy roku" (0 = początek wiosny,
-// 1 = lata, 2 = jesieni, 3 = zimy; uLeafPhase). Dlatego zmiana pory nie
-// przebudowuje żadnego chunka.
-//
-//   wiosna i lato  - liście jak w teksturze (zabarwione klimatem biomu),
-//   jesień         - zielone piksele przechodzą w kolor gatunku (paleta);
-//                    im dalej w jesień, tym mocniej,
-//   zima           - liście szarzeją, a na wierzchu leży cienki śnieg,
-//   przedwiośnie   - szarość schodzi w pierwszych dniach wiosny.
-//
-// Każde miejsce ma własne przesunięcie terminu (gładki szum po świecie),
-// więc las nie zmienia się cały naraz, a korony mienią się kolorami.
-//
-// Siatka chunka podaje w atrybucie "tint" (ChunkMesher.writeLeafTint):
-//   r g b - kolor liści z klimatu biomu (złagodzony kolor trawy),
-//   a     - kod liścia: LEAF_CODE_FIRST + paleta * 8 + śnieg (0-3) * 2
-//           + 1 dla opadłych liści; zwykłe bloki mają tu 0, 128 albo 255.
+// Kolor roślinności bierze się z czasu, tekstury i klimatu. Ten sam
+// rachunek obsługuje bloki oraz wierzchołki horyzontu. Zmiana barwy
+// nie wymaga wymiany siatek ani wysyłania nowych palet do workerów.
 // ------------------------------------------------------------
-
-// Palety: color - kolor jesieni (sRGB), change - ile liść zmienia się
-// jesienią (0 - wcale), winter - ile szarzeje zimą.
-//
-// Palety z "light" są dla liści, których TEKSTURA jest już jesienna
-// (czerwony klon i złoty miłorząb z paczek Kamila, złote odmiany modrzewia
-// i osiki): jesienią widać samą teksturę, a wiosną i latem liść jest
-// zielony - color to wtedy kolor lata, light - średnia jasność tekstury
-// (liniowo), do której odnosi się jej rysunek. Zmieniają się wszystkie
-// piksele, nie tylko zielone.
-export const LEAF_PALETTES = [
-    { key: 'iglaste', color: [70, 110, 60], change: 0, winter: 0.25 },
-    { key: 'zimozielone', color: [70, 120, 50], change: 0, winter: 0 },
-    { key: 'zolty', color: [228, 190, 54], change: 1, winter: 1 },
-    { key: 'zloty', color: [230, 164, 40], change: 1, winter: 1 },
-    { key: 'pomaranczowy', color: [224, 122, 38], change: 1, winter: 1 },
-    { key: 'czerwony', color: [200, 58, 40], change: 1, winter: 1 },
-    { key: 'miedziany', color: [182, 100, 44], change: 1, winter: 1 },
-    { key: 'brazowy', color: [156, 106, 54], change: 1, winter: 1 },
-    { key: 'rdzawy', color: [182, 90, 40], change: 1, winter: 1 },
-    // Drzewa suchych stron: jesienią płowieją, zimą nie szarzeją.
-    { key: 'plowy', color: [196, 170, 84], change: 0.55, winter: 0.2 },
-    { key: 'klon', color: [62, 108, 40], change: 1, winter: 1, light: 0.22 },
-    { key: 'milorzab', color: [88, 130, 50], change: 1, winter: 1, light: 0.6 },
-    { key: 'zlota-odmiana', color: [100, 134, 56], change: 1, winter: 1, light: 0.38 }
-];
-
-export const LEAF_PALETTE_LIMIT = 14;
-export const LEAF_CODE_FIRST = 8;
-
-// Gatunek -> paleta. Iglaki i drzewa tropików zostają zielone; modrzew
-// i cypryśnik to iglaki, które zrzucają igły.
-const SPECIES_PALETTE = {
-    spruce: 'iglaste', pine: 'iglaste', mugo: 'iglaste', sequoia: 'iglaste', fir: 'iglaste',
-    araucaria: 'iglaste', cedar: 'iglaste', bristlecone: 'iglaste',
-    olive: 'zimozielone', rainbow_eucalyptus: 'zimozielone', jacaranda: 'zimozielone', coconut_palm: 'zimozielone',
-    mangrove: 'zimozielone', kapok: 'zimozielone', joshua_tree: 'zimozielone', banyan: 'zimozielone', dragon_tree: 'zimozielone',
-    birch: 'zolty', linden: 'zolty', wierzba: 'zolty', ginkgo: 'milorzab', aspen: 'zolty',
-    larch: 'zloty', olcha: 'brazowy', oak: 'brazowy',
-    jablon: 'pomaranczowy', cherry: 'pomaranczowy', maple: 'klon', beech: 'miedziany', bald_cypress: 'rdzawy',
-    acacia: 'plowy', baobab: 'plowy',
-    // Krzewy jagodowe (1.17.0, blocks/shrubs.js - pole palette gatunku).
-    shrub_aronia: 'czerwony', shrub_currant: 'zolty', shrub_gooseberry: 'zolty', shrub_raspberry: 'zolty',
-    shrub_dog_rose: 'pomaranczowy', shrub_elderberry: 'zolty', shrub_sea_buckthorn: 'plowy',
-    shrub_highbush_blueberry: 'czerwony', shrub_bramble: 'miedziany', shrub_hazel: 'zolty'
-};
-
-// Opadłe liście gatunków z jesienną teksturą: zwykła paleta jesieni.
-const LITTER_PALETTE = { maple: 'czerwony', ginkgo: 'zolty' };
-
-const paletteIndex = new Map(LEAF_PALETTES.map((palette, index) => [palette.key, index]));
-
-// autumn - blok liści ze stale jesienną teksturą u gatunku, który zwykle
-// ma zielone liście (złota odmiana modrzewia i osiki - pole "autumn"
-// odmiany w katalogu drzew).
-export function leafPaletteIndex(species, litter = false, autumn = false) {
-    const key = SPECIES_PALETTE[species] ?? 'zolty';
-    if (litter) return paletteIndex.get(LITTER_PALETTE[species] ?? key);
-    return paletteIndex.get(autumn && !LEAF_PALETTES[paletteIndex.get(key)].light ? 'zlota-odmiana' : key);
-}
-
-// Kod liścia w atrybucie tint (bez śniegu - dopisuje go siatka chunka).
-export function leafCode(species, litter = false, autumn = false) {
-    return LEAF_CODE_FIRST + leafPaletteIndex(species, litter, autumn) * 8 + (litter ? 1 : 0);
-}
-
 
 // Kolor liści z klimatu: złagodzony kolor trawy (bajt chunk.tint ->
 // bajt atrybutu). Na sawannie liście płowieją, w mokrych biomach
@@ -111,48 +30,61 @@ export const LEAF_LUMINANCE = 0.13;
 export const LITTER_LUMINANCE = 0.26;
 // Zima: szarobrązowe liście; opadłe liście poza jesienią: zbrązowiałe.
 const GREY = [134, 124, 112], LITTER_BROWN = [128, 92, 56], SNOW = [238, 242, 248];
-// Terminy w fazie roku (pora = 1): jesień narasta od 2,0 do 2,6, szarość
-// od 2,8 do 3,2, wiosną schodzi do 0,35. Największy śnieg: połowa pikseli
-// wierzchu (cienka warstwa - liść spod niej prześwituje).
-export const LEAF_TIMES = { turn: [2.0, 2.6], grey: [2.8, 3.2], fade: 0.35, bud: 0.4, shift: 0.3, snow: 0.5 };
+// Pora = 1. Pierwsze przebarwienia pod koniec lata, potem pełna jesień.
+// Jesienne tony gasną jeszcze pod zimową szarością, zanim spod niej
+// wyjdzie wiosenna zieleń.
+export const LEAF_TIMES = { turn: [1.82, 2.56], grey: [2.7, 3.32], fade: 0.43, shift: 0.3, snow: 0.5 };
+const FRESH = new THREE.Vector3(1.43, 1.24, 0.94);
+const BLOSSOM_LEAVES = toLinear([81, 142, 49]);
 
 const pad = (list, make) => Array.from({ length: LEAF_PALETTE_LIMIT }, (_, i) => make(list[Math.min(i, list.length - 1)]));
 
 export const leafSeasonUniforms = {
     uLeafAutumn: { value: pad(LEAF_PALETTES, (palette) => toLinear(palette.color)) },
-    // (zmiana jesienią, szarość zimą, jasność jesiennej tekstury albo 0).
-    uLeafRule: { value: pad(LEAF_PALETTES, (palette) => new THREE.Vector3(palette.change, palette.winter, palette.light ?? 0)) },
+    // Zmiana jesienią, szarość zimą i jasność tekstury (+ jesienna, − kwiaty).
+    uLeafRule: { value: pad(LEAF_PALETTES, (palette) => new THREE.Vector3(palette.change, palette.winter, palette.light ?? -(palette.bloom ?? 0))) },
+    uGrassTone: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uFlowerFade: { value: new THREE.Vector4() },
     uLeafGrey: { value: toLinear(GREY) },
     uLitterBrown: { value: toLinear(LITTER_BROWN) },
     uLeafSnowColor: { value: toLinear(SNOW) },
     // Faza roku 0-4, siła pór (0 - świat bez pór roku) i śnieg 0-1.
     uLeafPhase: { value: 1.5 },
     uLeafSeason: { value: 0 },
+    uCrownLoss: { value: 0 },
     uLeafSnow: { value: 0 }
 };
 
-// Faza roku z czasu gry (doby): numer pory + jej postęp.
-export function leafPhase(days) {
-    const season = seasonAt(days);
-    return season.index + season.progress;
-}
+// 0 = początek wiosny, 1 = lata, 2 = jesieni, 3 = zimy.
+export const leafPhase = (days) => yearPosition(days) / SEASON_DAYS;
 
-// Śnieg na liściach 0-1: zimą, z łagodnym początkiem i końcem.
-export function leafSnow(days) {
-    return seasonWeights(days, 2)[3];
-}
+const weights = [0, 0, 0, 0];
 
-// Ustawia porę dla wszystkich liści (co klatkę - Game.updateSeason);
-// days === null: świat bez pór roku - liście jak dawniej.
+// Śnieg zastępczy dla podglądu. Gra podstawia prawdziwą pokrywę z pogody.
+export const leafSnow = (days) => seasonBlend(days, weights)[3];
+
+// Runo: barwa względem jasności piksela (RGB w przestrzeni liniowej)
+// i udział tej barwy. Latem zostaje w całości tekstura w kolorze biomu.
+// Wagi są już wliczone w RGB, więc także przy granicach pór wystarcza
+// w shaderze jedno mnożenie przez jasność i zachowujemy rysunek trawy.
 export function setLeafSeason(days) {
-    const on = days !== null && days !== undefined;
+    const on = days != null;
+    const [spring, summer, autumn, winter] = on ? seasonBlend(days, weights) : weights.fill(0);
     leafSeasonUniforms.uLeafSeason.value = on ? 1 : 0;
     leafSeasonUniforms.uLeafPhase.value = on ? leafPhase(days) : 1.5;
-    leafSeasonUniforms.uLeafSnow.value = on ? leafSnow(days) : 0;
+    leafSeasonUniforms.uLeafSnow.value = on ? winter : 0;
+    leafSeasonUniforms.uCrownLoss.value = winter;
+    const fresh = 0.55 * spring, dry = 0.84 * autumn, pale = 0.91 * winter;
+    leafSeasonUniforms.uGrassTone.value.set(
+        0.62 * fresh + 1.87 * dry + 1.03 * pale,
+        1.78 * fresh + 1.08 * dry + 0.84 * pale,
+        0.14 * fresh + 0.24 * dry + 0.48 * pale,
+        fresh + dry + pale);
+    // Krokus, mniszek, kwiaty letnie i wrzos (rośliny bez etapów).
+    leafSeasonUniforms.uFlowerFade.value.set(1 - spring, autumn + winter, 1 - summer - 0.55 * spring, 1 - autumn - 0.45 * summer);
 }
 
-
-const smooth = (a, b, x) => {
+export const smooth = (a, b, x) => {
     const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
     return t * t * (3 - 2 * t);
 };
@@ -161,51 +93,46 @@ const smooth = (a, b, x) => {
 // co w shaderze.
 export function leafStage(phase) {
     const p = ((phase % 4) + 4) % 4;
-    // Przedwiośnie: spod szarości wychodzi od razu zieleń, nie jesień -
-    // kolor jesieni znika pod szarością w pierwszych dniach wiosny.
     return {
-        turn: Math.max(smooth(LEAF_TIMES.turn[0], LEAF_TIMES.turn[1], p), 1 - smooth(0, LEAF_TIMES.fade * LEAF_TIMES.bud, p)),
-        grey: Math.max(smooth(LEAF_TIMES.grey[0], LEAF_TIMES.grey[1], p), 1 - smooth(0, LEAF_TIMES.fade, p))
+        turn: smooth(...LEAF_TIMES.turn, p) * (1 - smooth(3.55, 3.92, p)),
+        grey: smooth(...LEAF_TIMES.grey, p) + 1 - smooth(0, LEAF_TIMES.fade, p)
     };
 }
 
-// Faza roku skokami - dla dalekiego terenu, który ma kolory koron
-// zapisane w siatkach i przebudowuje je tylko przy zmianie tej liczby
-// (FarTerrain.setLeafSeason): po cztery kroki na jesień, szarzenie
-// i przedwiośnie, czyli kilkanaście przebudów na rok gry.
-export function leafSeasonStep(days) {
-    const p = leafPhase(days), { turn, grey, fade } = LEAF_TIMES;
-    const snap = (from, to, low, high) => {
-        const step = Math.round((p - from) / (to - from) * 4);
-        return step <= 0 ? low : step >= 4 ? high : from + (to - from) * step / 4;
-    };
-    if (p < fade) return snap(0, fade, 3.5, 1.5);
-    if (p < turn[0]) return 1.5;
-    if (p < turn[1]) return snap(turn[0], turn[1], 1.5, turn[1]);
-    if (p < grey[0]) return turn[1];
-    if (p < grey[1]) return snap(grey[0], grey[1], turn[1], 3.5);
-    return 3.5;
+export function blossomStrength(species, phase) {
+    const p = ((phase % 4) + 4) % 4;
+    if (species === 'cherry') return smooth(0.06, 0.36, p) * (1 - smooth(0.57, 0.96, p));
+    if (species === 'jacaranda') return smooth(0.72, 1.1, p) * (1 - smooth(1.39, 1.78, p));
+    return 0;
 }
 
 // Kolor liścia gatunku w danej fazie roku (liniowy THREE.Color -> out):
-// to samo co shader, dla spadających liści i testów. Zmienia tylko
-// zielone piksele (litter: wszystkie; whole: też wszystkie - dla średniego
-// koloru całej korony w dalekim terenie).
+// Ten sam rachunek co w shaderze, dla spadających liści i mapy.
+// Zmienia zieleń, kwiaty ozdobne i odmiany z jesienną teksturą.
+// litter: ściółka; whole: średni kolor całej korony.
 export function seasonLeafColor(color, species, phase, out = new THREE.Color(), litter = false, whole = false, autumn = false) {
     const index = leafPaletteIndex(species, litter, autumn), palette = LEAF_PALETTES[index];
     const { turn, grey } = leafStage(phase);
+    const p = ((phase % 4) + 4) % 4;
+    const fresh = litter ? 0 : palette.winter * smooth(0.0, 0.36, p) * (1 - smooth(0.55, 1.3, p));
+    const petal = palette.bloom && (whole || color.b > color.g) ? 1 : 0;
+    const flower = petal ? blossomStrength(species, p) : 0;
+    if (flower === 1 && !grey) return out.copy(color);
     const texture = !litter && Boolean(palette.light);
     const green = color.g - Math.max(color.r, color.b);
-    const mask = litter || whole || texture ? 1 : smooth(0.01, 0.07, green);
+    const mask = litter || whole || texture || petal ? 1 : smooth(0.01, 0.07, green);
     const light = 0.3 * color.r + 0.59 * color.g + 0.11 * color.b;
     const lum = litter ? Math.min(1.5, Math.max(0.55, Math.sqrt(light / LITTER_LUMINANCE)))
-        : Math.min(1.9, Math.max(0.35, light / (texture ? palette.light : LEAF_LUMINANCE)));
+        : Math.min(1.9, Math.max(0.35, light / (petal ? palette.bloom : texture ? palette.light : LEAF_LUMINANCE)));
     const tone = leafSeasonUniforms.uLeafAutumn.value[index];
     const greyColor = leafSeasonUniforms.uLeafGrey.value, brown = leafSeasonUniforms.uLitterBrown.value;
     const channel = (value, k) => {
         const paint = tone.getComponent(k) * lum;
         // Lato: tekstura (opadłe liście - brąz; jesienna tekstura - zieleń).
         let base = litter ? brown.getComponent(k) * lum : texture ? paint : value;
+        if (petal) base = (palette.winter ? BLOSSOM_LEAVES : tone).getComponent(k) * lum;
+        base *= 1 + (FRESH.getComponent(k) - 1) * fresh;
+        base += (value - base) * flower;
         // Jesień: kolor palety (jesienna tekstura - ona sama).
         base += ((texture ? value : paint) - base) * turn * (litter ? 1 : palette.change);
         base += (greyColor.getComponent(k) * lum - base) * grey * (litter ? 1 : palette.winter);
@@ -224,9 +151,18 @@ export const LEAF_HASH_GLSL = `
         return fract((p3.x + p3.y) * p3.z);
     }`;
 
-export const LEAF_VERTEX_PARS_GLSL = `
-        varying vec4 vLeaf;
-        varying vec4 vLeafColor;
+// Te same prześwity w koronie i jej cieniu. Wzór podąża za UV liści,
+// więc przy ruchu kamery i wietrze nie pełza po obrzeżach gałązek.
+export const LEAF_SHED_GLSL = `
+    uniform float uCrownLoss;
+    bool shedLeaf(vec2 uv, vec3 base) {
+        float light = dot(base, vec3(0.3, 0.59, 0.11));
+        float cells = leafHash(floor(uv * 256.0));
+        float loss = 0.82 * cells + 0.18 * smoothstep(0.025, 0.22, light);
+        return loss > 1.0 - 0.51 * uCrownLoss;
+    }`;
+
+const PALETTE_GLSL = `
         uniform vec3 uLeafAutumn[${LEAF_PALETTE_LIMIT}];
         uniform vec3 uLeafRule[${LEAF_PALETTE_LIMIT}];
         ${LEAF_HASH_GLSL}
@@ -237,67 +173,119 @@ export const LEAF_VERTEX_PARS_GLSL = `
             f = f * f * (3.0 - 2.0 * f);
             return (mix(mix(leafHash(i), leafHash(i + vec2(1.0, 0.0)), f.x),
                 mix(leafHash(i + vec2(0.0, 1.0)), leafHash(i + vec2(1.0, 1.0)), f.x), f.y) - 0.5) * ${LEAF_TIMES.shift.toFixed(2)};
+        }
+        void leafData(int index, vec2 place, out vec4 leaf, out vec4 tone) {
+            vec3 rule = uLeafRule[index];
+            leaf = vec4(1.0 + rule.y + (rule.z > 0.0 ? 4.0 : 0.0), 0.0, leafShift(place), 0.0);
+            tone = vec4(uLeafAutumn[index], rule.z != 0.0 ? rule.z : rule.x);
         }`;
 
-// Po obliczeniu vTint; "transformed" i "normal" to dane wierzchołka.
+// Ten sam kod w shaderze fragmentów bloków i wierzchołków horyzontu.
+const SEASON_COLOR_GLSL = `
+        uniform vec3 uLeafGrey;
+        uniform vec3 uLitterBrown;
+        uniform vec4 uGrassTone;
+        uniform float uLeafPhase;
+        uniform float uLeafSeason;
+
+        vec3 grassAtSeason(vec3 base, float strength) {
+            float light = dot(base, vec3(0.3, 0.59, 0.11));
+            return base + strength * (light * uGrassTone.rgb - base * uGrassTone.a);
+        }
+
+        vec3 leafAtSeason(vec3 base, vec3 climate, vec4 leaf, vec4 tone, float greenMask, bool whole) {
+            float p = mod(uLeafPhase + leaf.z + 4.0, 4.0);
+            float turn = smoothstep(${LEAF_TIMES.turn.join(', ')}, p) * (1.0 - smoothstep(3.55, 3.92, p));
+            float grey = smoothstep(${LEAF_TIMES.grey.join(', ')}, p) + (1.0 - smoothstep(0.0, ${LEAF_TIMES.fade}, p));
+            float textureAutumn = step(3.0, leaf.x);
+            float winter = leaf.x - 1.0 - 4.0 * textureAutumn;
+            float change = mix(tone.a, 1.0, textureAutumn);
+            float fresh = smoothstep(0.0, 0.36, p) * (1.0 - smoothstep(0.55, 1.3, p));
+            float light = dot(base, vec3(0.3, 0.59, 0.11));
+            float reference = mix(${LEAF_LUMINANCE}, tone.a, textureAutumn);
+            float mask = max(greenMask, max(leaf.w, textureAutumn));
+            float bloom = 0.0;
+            bool petal = tone.a < 0.0 && (whole || base.b > base.g);
+            if (tone.a < 0.0) {
+                // Kwitnąca wiśnia i jakaranda. Na wiśni zielone fragmenty
+                // tekstury pozostają widoczne między różowymi kwiatami.
+                change = winter;
+                if (petal) {
+                    reference = -tone.a;
+                    mask = 1.0;
+                    bloom = winter > 0.5
+                        ? smoothstep(0.06, 0.36, p) * (1.0 - smoothstep(0.57, 0.96, p))
+                        : smoothstep(0.72, 1.1, p) * (1.0 - smoothstep(1.39, 1.78, p));
+                }
+            }
+            float lum = leaf.w > 0.5 ? clamp(sqrt(light / ${LITTER_LUMINANCE}), 0.55, 1.5)
+                : clamp(light / reference, 0.35, 1.9);
+            vec3 paint = tone.rgb * lum;
+            vec3 color = mix(base, uLitterBrown * lum, leaf.w);
+            color = mix(color, paint * climate, textureAutumn);
+            if (petal) color = (winter > 0.5 ? vec3(${BLOSSOM_LEAVES.toArray().join(', ')}) : tone.rgb) * lum * climate;
+            color *= mix(vec3(1.0), vec3(${FRESH.toArray().join(', ')}), fresh * winter * (1.0 - leaf.w));
+            color = mix(color, base, bloom);
+            color = mix(color, mix(paint, base, textureAutumn), turn * mix(change, 1.0, leaf.w));
+            color = mix(color, uLeafGrey * lum, grey * mix(winter, 1.0, leaf.w));
+            return mix(base, color, mask);
+        }`;
+
+export const LEAF_VERTEX_PARS_GLSL = `
+        varying vec4 vLeaf;
+        varying vec4 vLeafColor;
+        uniform vec4 uFlowerFade;
+        ${PALETTE_GLSL}`;
+
+// tint.a w bajtach. 0–7 trawa z klimatem, 8–127 korony i ściółka.
+// 128+ modele z własną barwą, 192+ zwykłe obrazki, 255 bez zmiany.
+// U roślin dolne trzy bity to podatność na zmianę pór, kolejne
+// trzy wskazują termin kwitnienia w uFlowerFade.
 export const LEAF_VERTEX_GLSL = `
         float leafCode = floor(tint.a * 255.0 + 0.5);
-        if (leafCode >= ${LEAF_CODE_FIRST}.0 && leafCode < 127.0) {
-            float leafBits = leafCode - ${LEAF_CODE_FIRST}.0;
-            int leafPalette = int(floor(leafBits / 8.0));
-            vec3 leafWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
-            // x: 1 + szarość zimą (+ 4 - jesienna tekstura), y: śnieg (tylko
-            // ściany do góry), z: przesunięcie terminu, w: opadłe liście.
-            // Kolor: paleta i zmiana jesienią (jesienna tekstura: jej jasność).
-            vec3 leafRule = uLeafRule[leafPalette];
-            vLeaf = vec4(1.0 + leafRule.y + (leafRule.z > 0.0 ? 4.0 : 0.0), mod(floor(leafBits / 2.0), 4.0) / 3.0 * max(normal.y, 0.0),
-                leafShift(leafWorld.xz), mod(leafBits, 2.0));
-            vLeafColor = vec4(uLeafAutumn[leafPalette], leafRule.z > 0.0 ? leafRule.z : leafRule.x);
+        vLeaf = vec4(0.0);
+        vLeafColor = vec4(0.0);
+        if (leafCode >= ${LEAF_CODE_FIRST}.0 && leafCode < 128.0) {
+            float bits = leafCode - ${LEAF_CODE_FIRST}.0;
+            vec2 place = (modelMatrix * vec4(position, 1.0)).xz;
+            leafData(int(floor(bits / 8.0)), place, vLeaf, vLeafColor);
+            vLeaf.y = mod(floor(bits / 2.0), 4.0) / 3.0 * max(normal.y, 0.0);
+            vLeaf.w = mod(bits, 2.0);
         }
-        else {
-            vLeaf = vec4(0.0);
-            vLeafColor = vec4(0.0);
+        else if (leafCode < 255.0) {
+            float code = mod(leafCode, 64.0);
+            vLeaf.x = -mod(code, 8.0) / 7.0;
+            if (code >= 8.0) vLeaf.y = uFlowerFade[int(floor(code / 8.0)) - 1];
         }`;
 
 export const LEAF_FRAGMENT_PARS_GLSL = `
         varying vec4 vLeaf;
         varying vec4 vLeafColor;
-        uniform vec3 uLeafGrey;
-        uniform vec3 uLitterBrown;
         uniform vec3 uLeafSnowColor;
-        uniform float uLeafPhase;
-        uniform float uLeafSeason;
         uniform float uLeafSnow;
-        ${LEAF_HASH_GLSL}`;
+        ${SEASON_COLOR_GLSL}
+        ${LEAF_HASH_GLSL}
+        ${LEAF_SHED_GLSL}`;
 
 // Po zabarwieniu klimatem; tintMask - zielone piksele tekstury.
 export const LEAF_FRAGMENT_GLSL = `
-        if (vLeaf.x > 0.5 && uLeafSeason > 0.0) {
-            float leafPhase = mod(uLeafPhase + vLeaf.z + 4.0, 4.0);
-            // Przedwiośnie: spod szarości wychodzi od razu zieleń (jesień
-            // znika pod nią szybciej).
-            float leafTurn = max(smoothstep(${LEAF_TIMES.turn[0].toFixed(2)}, ${LEAF_TIMES.turn[1].toFixed(2)}, leafPhase),
-                1.0 - smoothstep(0.0, ${(LEAF_TIMES.fade * LEAF_TIMES.bud).toFixed(3)}, leafPhase));
-            float leafGrey = max(smoothstep(${LEAF_TIMES.grey[0].toFixed(2)}, ${LEAF_TIMES.grey[1].toFixed(2)}, leafPhase),
-                1.0 - smoothstep(0.0, ${LEAF_TIMES.fade.toFixed(2)}, leafPhase));
-            // Jesienna tekstura (klon, miłorząb, złote odmiany): latem zieleń
-            // palety, jesienią sama tekstura; zmieniają się wszystkie piksele.
-            float leafTexture = step(3.0, vLeaf.x);
-            float leafWinter = vLeaf.x - 1.0 - 4.0 * leafTexture;
-            float leafChange = mix(vLeafColor.a, 1.0, leafTexture);
-            float leafLight = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-            float leafLum = vLeaf.w > 0.5 ? clamp(sqrt(leafLight / ${LITTER_LUMINANCE.toFixed(2)}), 0.55, 1.5)
-                : clamp(leafLight / mix(${LEAF_LUMINANCE.toFixed(2)}, vLeafColor.a, leafTexture), 0.35, 1.9);
-            vec3 leafPaint = vLeafColor.rgb * leafLum;
-            // Lato: tekstura; opadłe liście - zbrązowiałe; jesienna tekstura -
-            // zieleń (z kolorem klimatu biomu, którego czerwony piksel nie dostał).
-            vec3 leafColor = mix(diffuseColor.rgb, uLitterBrown * leafLum, vLeaf.w);
-            leafColor = mix(leafColor, leafPaint * vTint.rgb, leafTexture);
-            leafColor = mix(leafColor, mix(leafPaint, diffuseColor.rgb, leafTexture), leafTurn * mix(leafChange, 1.0, vLeaf.w));
-            leafColor = mix(leafColor, uLeafGrey * leafLum, leafGrey * mix(leafWinter, 1.0, vLeaf.w));
-            diffuseColor.rgb = mix(diffuseColor.rgb, leafColor, mix(tintMask, 1.0, max(vLeaf.w, leafTexture)) * uLeafSeason);
+        if (vLeaf.x < 0.0 && uLeafSeason > 0.0) {
+            // W modelach z barwą wierzchołka zieleń widać dopiero po
+            // mnożeniu tekstury. Płatki, owoce i ziemia zachowują rysunek.
+            float green = vTint.a > 0.5
+                ? smoothstep(0.005, 0.055, diffuseColor.g - max(diffuseColor.r, diffuseColor.b)) : tintMask;
+            diffuseColor.rgb = grassAtSeason(diffuseColor.rgb, -vLeaf.x * green);
+            if (vLeaf.y > 0.0) {
+                float light = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+                vec3 dry = vec3(0.79, 0.60, 0.30) * light;
+                diffuseColor.rgb = mix(diffuseColor.rgb, dry, 0.86 * vLeaf.y * (1.0 - green));
+            }
+        }
+        else if (vLeaf.x > 0.5 && uLeafSeason > 0.0) {
+            diffuseColor.rgb = leafAtSeason(diffuseColor.rgb, vTint.rgb, vLeaf, vLeafColor, tintMask, false);
             // Zimą cienki śnieg na wierzchu - piksel po pikselu.
-            float leafSnowCover = uLeafSnow * vLeaf.y * ${LEAF_TIMES.snow.toFixed(2)};
+            float leafCover = uSnow.x > 0.0 && vLeaf.y > 0.0 ? snowCoverAt(vWorldPosition) : uLeafSnow;
+            float leafSnowCover = leafCover * vLeaf.y * ${LEAF_TIMES.snow.toFixed(2)};
             if (leafSnowCover > 0.0) {
                 vec3 leafWorld = vSkyDirection + cameraPosition;
                 // Płaty po kilka pikseli z postrzępionym brzegiem, nie "sól".
@@ -305,3 +293,5 @@ export const LEAF_FRAGMENT_GLSL = `
                 diffuseColor.rgb = mix(diffuseColor.rgb, uLeafSnowColor, step(leafFlake, leafSnowCover) * 0.9);
             }
         }`;
+
+export const FAR_FLORA_PARS_GLSL = PALETTE_GLSL + SEASON_COLOR_GLSL;

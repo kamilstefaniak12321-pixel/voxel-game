@@ -635,7 +635,7 @@ function addLeafParts(id, renderData, lx, y, lz, faceCount, baseX, baseZ, faceGr
                 surfaceProfileBuffer[t + i * 2 + 1] = renderData.surfaceProfiles[faceIndex][1];
 
                 if (leafCode) writeLeafTint(c + i * 4, lx, lz, leafCode);
-                else if (tinted) writeTint(c + i * 4, lx + corner[0], lz + corner[2]);
+                else if (tinted) writeTint(c + i * 4, lx + corner[0], lz + corner[2], renderData.groundCode);
                 else clearTint(c + i * 4);
 
                 if (i === 0) b0 = values[8]; else if (i === 1) b1 = values[8]; else if (i === 2) b2 = values[8]; else b3 = values[8];
@@ -827,9 +827,9 @@ function ensureCapacity(faces) {
 
 // ------------------------------------------------------------
 // KOLOR TRAWY: chunk.tint (generator - teren realistyczny) to kolor
-// w każdym rogu kolumny (17 x 17 rogów, r g b; 128 = bez zmiany).
+// w każdym rogu kolumny (17 x 17 rogów, r g b; GRASS_TINT_UNIT = 1).
 // Ściany bloków z tint (trawa, mech, rośliny trawiaste) dostają go
-// w atrybucie "tint" (r, g, b i 0; inne bloki i chunk bez koloru -
+// w atrybucie "tint" (r, g, b i siła zmiany pory; inne bloki -
 // 0, 0, 0, 255: bez zmiany; siatka bez tego atrybutu też bez zmiany).
 // ------------------------------------------------------------
 
@@ -852,16 +852,29 @@ function habitatOfColumn(lx, lz) {
 
 const TINT_SIDE = S + 1;
 
-// Kolor rogu (ix, iz - 0..16) do tintBuffer[at].
+// Kolor klimatu z generatora: na sawannie (dużo czerwieni) i w mokrych
+// tropikach (ciemna zieleń) trawy słabo reagują na zmianę pór.
+// Podobnie w miejscach bez mrozu. Grupa kwitnienia w starszych bitach
+// zostaje bez zmian. Wierzchołki bloków współdzielą wartości na szwach.
+function localGroundCode(code, ix, iz) {
+    if (!meshTint || !code) return code;
+    const corner = iz * TINT_SIDE + ix;
+    const cold = meshTint[TINT_COLD + corner] ?? 255;
+    const red = meshTint[corner * 3], green = meshTint[corner * 3 + 1];
+    const climate = Math.min(1, (232 - red) / 139, (green - 20) / 31);
+    const strength = (code & 7) * (0.72 + 0.28 * cold / 255) * climate;
+    return (code & ~7) + Math.max(1, Math.round(strength));
+}
 
-function writeTint(at, ix, iz) {
+// Kolor rogu (ix, iz - 0..16) do tintBuffer[at].
+function writeTint(at, ix, iz, code) {
 
     const n = (iz * TINT_SIDE + ix) * 3;
 
     tintBuffer[at] = meshTint[n];
     tintBuffer[at + 1] = meshTint[n + 1];
     tintBuffer[at + 2] = meshTint[n + 2];
-    tintBuffer[at + 3] = 0;
+    tintBuffer[at + 3] = localGroundCode(code, ix, iz);
 
 }
 
@@ -900,12 +913,12 @@ function writeLeafTint(at, ix, iz, code) {
 }
 
 
-function clearTint(at) {
+function clearTint(at, groundCode = 0) {
 
     tintBuffer[at] = 0;
     tintBuffer[at + 1] = 0;
     tintBuffer[at + 2] = 0;
-    tintBuffer[at + 3] = 255;
+    tintBuffer[at + 3] = groundCode ? 192 + groundCode : 255;
 
 }
 
@@ -953,7 +966,7 @@ function addPlants(plants, faceCount, baseX, baseZ, first = 0, end = plants.leng
         const id = plants[k + 3];
         const emission = getLightEmission(id) / MAX_LIGHT * 255;
 
-        const { cross: plain, tint, surfaceProfiles } = plantData ? plantData(id) : blockRenderData[id];
+        const { cross: plain, tint, surfaceProfiles, groundCode } = plantData ? plantData(id) : blockRenderData[id];
         const profile = surfaceProfiles[4];
 
         const wx = baseX + lx;
@@ -963,6 +976,7 @@ function addPlants(plants, faceCount, baseX, baseZ, first = 0, end = plants.leng
         const cross = plain.regional ? pickRegionalPlant(plain, habitatOfColumn(lx, lz), plantRandom(wx, y, wz, REGIONAL_SALT)) : plain;
 
         const plantTint = tint && meshTint ? tintOfColumn(lx, lz) : null;
+        const code = localGroundCode(groundCode, lx, lz);
 
 
         // Światło komórki rośliny.
@@ -1065,10 +1079,10 @@ function addPlants(plants, faceCount, baseX, baseZ, first = 0, end = plants.leng
                         tintBuffer[c + i * 4] = plantTint[0];
                         tintBuffer[c + i * 4 + 1] = plantTint[1];
                         tintBuffer[c + i * 4 + 2] = plantTint[2];
-                        tintBuffer[c + i * 4 + 3] = 0;
+                        tintBuffer[c + i * 4 + 3] = code;
                     }
                     else {
-                        clearTint(c + i * 4);
+                        clearTint(c + i * 4, code);
                     }
 
                 }
@@ -1203,7 +1217,8 @@ function addRiverPlants(plants, faceCount, baseX, baseZ, grassDetail = null, ove
         ensureCapacity(faceCount + faces.length);
 
         const template = getPlantMeshTemplate(faces, data.uv, transform, plantFaceUV);
-        lightPlantMeshTemplate(template, sky, lampR, lampG, lampB, atmosphereSky, atmosphereScale, depthShade, climate);
+        const code = localGroundCode(blockRenderData[plants[k + 3]].groundCode, lx, lz);
+        lightPlantMeshTemplate(template, sky, lampR, lampG, lampB, atmosphereSky, atmosphereScale, depthShade, climate, code);
         const p = faceCount * 12, t = faceCount * 8, c = faceCount * 16, v = faceCount * 4;
         const positions = template.positions;
         for (let i = 0; i < positions.length; i += 3) {
@@ -1246,7 +1261,8 @@ const PLATE_FACES = [0, 1, 2, 4, 5];
 
 function addPlate(id, lx, y, lz, faceCount) {
 
-    const { plate, uv, surfaceProfiles } = blockRenderData[id];
+    const { plate, uv, surfaceProfiles, groundCode } = blockRenderData[id];
+    const code = localGroundCode(groundCode, lx, lz);
     const emission = getLightEmission(id) / MAX_LIGHT * 255;
     const cell = padIndex(lx, y, lz);
     const own = PLATE_CODE + Math.round(plate * 16);
@@ -1326,7 +1342,7 @@ function addPlate(id, lx, y, lz, faceCount) {
             surfaceProfileBuffer[t + i * 2] = profile[0];
             surfaceProfileBuffer[t + i * 2 + 1] = profile[1];
 
-            clearTint(c + i * 4);
+            clearTint(c + i * 4, code);
 
         }
 
@@ -1359,6 +1375,7 @@ function addFlats(flats, faceCount, baseX, baseZ, first = 0, end = flats.length)
         const emission = getLightEmission(id) / MAX_LIGHT * 255;
 
         const flatTint = tint && meshTint ? tintOfColumn(lx, lz) : null;
+        const code = localGroundCode(blockRenderData[id].groundCode, lx, lz);
 
         const faceIndex = flat.face;
         const profile = surfaceProfiles[faceIndex];
@@ -1442,10 +1459,10 @@ function addFlats(flats, faceCount, baseX, baseZ, first = 0, end = flats.length)
                 tintBuffer[c + i * 4] = flatTint[0];
                 tintBuffer[c + i * 4 + 1] = flatTint[1];
                 tintBuffer[c + i * 4 + 2] = flatTint[2];
-                tintBuffer[c + i * 4 + 3] = 0;
+                tintBuffer[c + i * 4 + 3] = code;
             }
             else {
-                clearTint(c + i * 4);
+                clearTint(c + i * 4, code);
             }
 
         }
@@ -1814,6 +1831,7 @@ function addShape(id, renderData, lx, y, lz, faceCount, baseX, baseZ, world) {
 
     if (!boxes) return faceCount;
 
+    const groundCode = localGroundCode(renderData.groundCode, lx, lz);
     const emission = getLightEmission(id) / MAX_LIGHT * 255;
     // side - o ile obrazek wystaje w bok poza komórkę (z każdej strony).
     const sprite = info.sprite ? { width: info.sprite.width, height: info.sprite.height, side: (info.sprite.width - 1) / 2 } : null;
@@ -1919,7 +1937,7 @@ function addShape(id, renderData, lx, y, lz, faceCount, baseX, baseZ, world) {
                 surfaceEmissionBuffer[faceCount * 4 + i] = emission + 0.5;
                 surfaceProfileBuffer[t + i * 2] = renderData.surfaceProfiles[faceIndex][0];
                 surfaceProfileBuffer[t + i * 2 + 1] = renderData.surfaceProfiles[faceIndex][1];
-                clearTint(c + i * 4);
+                clearTint(c + i * 4, groundCode);
 
                 if (i === 0) brightness0 = brightness;
                 else if (i === 1) brightness1 = brightness;
@@ -2133,10 +2151,10 @@ function addCubeFaces(id, renderData, lx, y, lz, faceCount, baseX, baseZ, textur
                 writeLeafTint(c + i * 4, lx, lz, renderData.leafCode);
             }
             else if (tinted) {
-                writeTint(c + i * 4, lx + corner[0], lz + corner[2]);
+                writeTint(c + i * 4, lx + corner[0], lz + corner[2], renderData.groundCode);
             }
             else {
-                clearTint(c + i * 4);
+                clearTint(c + i * 4, renderData.groundCode);
                 // Water has no foliage tint. Its top and adjoining side vertices
                 // share RG for proximity and cliff height, leaving alpha neutral.
                 if (surf && water && y === surf.level && corner[1] && height < 1) {

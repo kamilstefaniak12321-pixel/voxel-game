@@ -6,6 +6,34 @@ const TAU = Math.PI * 2;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const approach = (a, b, step) => a + clamp(b - a, -step, step);
 
+// Przesuwamy cel w obrębie stałego siedliska ławicy. Dno znamy
+// z tej samej kolumny co przy jej zasiedleniu.
+function feedingLevel(a, season, cold) {
+    const h = a.group;
+    if (!season) return h.y;
+    const { spring, summer } = season;
+    let shift;
+    if (a.kind === 'jelly') shift = 0.9 * spring + 2.4 * summer - 3.2 * cold;
+    else if (a.kind === 'turtle') shift = 0.4 * spring + 1.4 * summer - 2.4 * cold;
+    else if (a.kind === 'sardine' || a.kind === 'mackerel') shift = spring + 1.8 * summer - 3.8 * cold;
+    // Mieszkańcy rafy nie oddalają się od osłony korali.
+    else if (a.kind === 'clownfish' || a.kind === 'tang' || a.kind === 'butterflyfish') {
+        shift = 0.3 * spring + 0.7 * summer - 0.85 * cold;
+    } else {
+        // Wiosną ryby wędrują ku nagrzanym płyciznom. Jesienią pstrąg
+        // nadal żeruje w nurcie, a płoć i okoń schodzą ku dnu.
+        shift = a.kind === 'trout' ? 0.7 * spring - 0.4 * summer + 0.4 * season.autumn - 1.6 * season.winter
+            : 1.5 * spring + 0.3 * summer - 3.4 * cold;
+    }
+    // Zostaw miejsce na rosnące ciało i opadanie meduz między skurczami.
+    // Bez danych o dnie przyjmujemy zapas z wyboru siedliska morskiego.
+    const floor = h.bed ?? h.seafloor ?? (h.y - 1.05);
+    const size = a.adultScale ? a.adultScale / a.scale : 1;
+    const clearance = a.kind === 'jelly' ? 0.56 : 0.32;
+    return clamp(h.y + shift, floor + (a.down ?? 0.4) * size + clearance,
+        (h.surface ?? Infinity) - (a.up ?? 0.4) * size - 0.44);
+}
+
 // Najpierw cała ławica wybiera kurs z tych samych pozycji i prędkości.
 // Oddzielamy się również od sąsiadów z innych ławic i większych żółwi.
 function course(a, animals, time, observer, dt) {
@@ -43,6 +71,9 @@ function course(a, animals, time, observer, dt) {
     const wander = Math.sin(time * 0.58 + 2.7 * phase) + 0.42 * beat;
     const dx = home.x - a.x, dz = home.z - a.z;
     const distance = Math.sqrt(dx * dx + dz * dz);
+    const season = observer?.season;
+    const cold = season ? 0.44 * season.autumn + season.winter : 0;
+    const level = feedingLevel(a, season, cold);
     let x, y, z, speed, activity;
 
     if (jelly) {
@@ -55,15 +86,18 @@ function course(a, animals, time, observer, dt) {
         const current = time * 0.23 + a.x * 0.095 + a.z * 0.13;
         x = Math.sin(current) + 0.17 * dx + 0.28 * sx;
         z = Math.cos(current * 0.73) + 0.17 * dz + 0.28 * sz;
-        y = home.y + 0.74 * Math.sin(time * 0.32 + phase) - a.y + 0.38 * sy;
-        speed = a.cruise * (0.77 + 0.20 * beat);
-        activity = 0.55 + 0.13 * wander;
+        y = level + (0.74 - 0.38 * cold) * Math.sin(time * 0.32 + phase) - a.y + 0.38 * sy;
+        speed = a.cruise * (0.77 + 0.20 * beat) * (1 - 0.35 * cold);
+        activity = (0.55 + 0.13 * wander) * (1 - 0.35 * cold);
     } else {
         // Wspólna trasa meandruje wokół siedliska. Kierunek do punktu
         // na trasie liczymy od środka ławicy, nie ściągamy ryb w jedno miejsce.
         const fast = a.kind === 'sardine' || a.kind === 'mackerel';
         const pace = fast ? 0.216 : turtle ? 0.098 : 0.143;
-        const reach = fast || turtle ? 6.7 : a.kind === 'clownfish' ? 3.9 : 5.3;
+        // Jesienią ławice zacieśniają szyk, zimą krążą po krótszej
+        // trasie. Faza trasy pozostaje ciągła, nawet po zmianie kalendarza.
+        const rest = a.kind === 'trout' && season ? 0.58 * season.winter : cold;
+        const reach = (fast || turtle ? 6.7 : a.kind === 'clownfish' ? 3.9 : 5.3) * (1 - 0.45 * rest);
         const path = time * pace;
         const n = Math.max(1, count);
         cx /= n;
@@ -72,11 +106,11 @@ function course(a, animals, time, observer, dt) {
         const gx = dx - cx + reach * Math.sin(path + groupPhase);
         const gz = dz - cz + reach * Math.cos(path * 1.37 + groupPhase);
         const weight = 1.32 / Math.max(0.9, Math.sqrt(gx * gx + gz * gz));
-        const pull = 0.17 + 0.45 * clamp((cx * cx + cz * cz - 4) / 19, 0, 1);
+        const pull = 0.17 + 0.2 * rest + 0.45 * clamp((cx * cx + cz * cz - 4) / 19, 0, 1);
         x = gx * weight + cx * pull + ax * 0.80 / n + sx + 0.26 * wander * a.forwardZ;
         z = gz * weight + cz * pull + az * 0.80 / n + sz - 0.26 * wander * a.forwardX;
-        y = home.y - a.y + Math.sin(path * 1.64 + groupPhase) * (turtle ? 1.55 : 0.81)
-            + 0.36 * wander + cy * 0.55 + sy * 1.12;
+        y = level - a.y + (Math.sin(path * 1.64 + groupPhase) * (turtle ? 1.55 : 0.81)
+            + 0.36 * wander) * (1 - 0.58 * rest) + cy * 0.55 + sy * 1.12;
         const behind = cx * a.forwardX + cz * a.forwardZ;
         speed = a.cruise * clamp(0.92 + 0.17 * beat + 0.12 * wander + behind * 0.14, 0.52, 1.47);
         activity = 0.48 + 0.17 * beat;
@@ -128,6 +162,14 @@ function course(a, animals, time, observer, dt) {
             if (!(turtle && a.diveTime <= 0)) y += (oy - vy * lead) * strength;
             if (!burst && !a.alert) speed *= .83;
         }
+        // Spowolnienie dotyczy tylko spokojnego patrolu. Alarm, oddech,
+        // podążanie za rodziną i przysmakiem zachowują własne tempo.
+        if (season && !a.alert && !(turtle && a.diveTime <= 0)) {
+            const tempo = 1 + 0.12 * (a.kind === 'trout' ? season.autumn : season.summer)
+                - (turtle || fast ? 0.33 : 0.53) * rest;
+            speed *= tempo;
+            activity *= tempo;
+        }
         speed *= 1 + a.alert * (turtle ? .65 : 1.72);
         activity += 1.16 * a.alert;
     }
@@ -173,7 +215,7 @@ function course(a, animals, time, observer, dt) {
     a.effort = a.eating > 0 ? .9 : clamp(activity, 0, 1);
 }
 
-function advance(a, dt, canSwim) {
+function advance(a, dt, canSwim, season) {
     const turtle = a.kind === 'turtle', jelly = a.kind === 'jelly';
     const alert = a.alert || 0;
     const rotation = jelly ? 1.05 : turtle ? 1.15 : 2.45 + 2.0 * alert;
@@ -216,8 +258,11 @@ function advance(a, dt, canSwim) {
     a.roll = approach(a.roll, -a.turn * (jelly ? 0.07 : turtle ? 0.22 : 0.32), dt * 1.18);
     a.speed += (speed - a.speed) * Math.min(1, dt * (turtle ? 1.3 : 3.4));
     a.activity += (a.effort - a.activity) * Math.min(1, dt * 5);
-    const frequency = jelly ? 0.48 + 0.12 * a.seed : turtle ? 0.21 + 0.40 * a.activity
+    let frequency = jelly ? 0.48 + 0.12 * a.seed : turtle ? 0.21 + 0.40 * a.activity
         : 0.66 + 0.71 * a.speed / a.length + 0.28 * Math.abs(a.turn);
+    if (jelly && season && !a.seeking && !a.escorting && !(a.eating > 0)) {
+        frequency *= 1 + 0.1 * season.summer - 0.14 * season.autumn - 0.32 * season.winter;
+    }
     a.phase += TAU * frequency * dt * (a.eating > 0 ? 1.65 : 1);
 
     let vertical = a.speed * Math.sin(a.pitch);
@@ -273,5 +318,5 @@ export function swimStep(animals, dt, time, observer, canSwim, adjustCourse) {
         course(a, animals, time, observer, dt);
         if (adjustCourse) adjustCourse(a, time);
     }
-    for (const a of animals) advance(a, dt, canSwim);
+    for (const a of animals) advance(a, dt, canSwim, observer?.season);
 }

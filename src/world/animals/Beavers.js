@@ -232,6 +232,7 @@ function disturb(a,w,observer,dt,splash) {
 
 export function beaverStep(a,dt,pop,observer) {
     const {world:w,onSplash:splash}=pop;
+    const season=observer?.season;
     if(!free(w,a,a.x,a.z)) return false;
     const s=a.site, p=pop.canBuild ? a.steps[s.done] : null;
     if(!p && (a.state==='carry' || a.state==='build' || a.state==='gather')) a.state='return';
@@ -244,9 +245,13 @@ export function beaverStep(a,dt,pop,observer) {
     const build=a.state==='build', gather=a.state==='gather';
     const working=build || gather;
     const carrying=a.loaded;
-    a.carry+=.25*((carrying ? 1 : 0)-a.carry);
+    // Po ukończeniu budowy bóbr może zanieść gałązkę do spiżarni.
+    // To osobny kurs, bez zmian w planie i blokach gotowej budowli.
+    const supplies=a.stocking && a.state==='patrol';
+    a.carry+=.25*((carrying || supplies ? 1 : 0)-a.carry);
     const chewing=watching && a.eating>0;
-    a.work+=.2*((working ? 1 : chewing ? .62 : 0)-a.work);
+    const picking=a.stocking && a.state==='rest';
+    a.work+=.2*((working || picking ? 1 : chewing ? .62 : 0)-a.work);
     a.activity+=.15*(Math.min(1,a.speed*.6+.09)-a.activity);
     a.phase+=dt*(2.5+5*a.activity);
     a.roll=.07*a.turn+.022*Math.sin(a.phase);
@@ -278,7 +283,8 @@ export function beaverStep(a,dt,pop,observer) {
         const dz=build ? p.z+.5-a.z : -s.dz;
         a.speed*=.74;
         if(steer(a,dx,dz,dt)>.38) return true;
-        a.delay-=dt;
+        // Zimą praca trwa dłużej, za to przed zimą dostawy przyspieszają.
+        a.delay-=dt*(season ? 1+.22*season.spring+.58*season.autumn-.34*season.winter : 1);
         if(a.delay>0) return true;
         if(gather) a.state='carry';
         else {
@@ -305,8 +311,15 @@ export function beaverStep(a,dt,pop,observer) {
             a.state='rest';
             a.facing=a.yaw;
             a.delay=1.6+1.15*Math.sin(2.4*a.visits+a.seed)+Math.sin(a.age)**2;
+            if(season) {
+                if(goal===a.entrance) a.delay+=7*season.winter;
+                if(goal===a.outer) a.delay+=3*season.summer;
+            }
             // Przystanki przy żeremiu, na końcu tamy i pod brzegiem.
             a.destination=[a.entrance,a.outer,a.pickup,a.outer,a.entrance,a.pickup][a.visits++%6];
+            a.stocking=s.done===a.steps.length && goal===a.pickup &&
+                (season?.autumn ?? 0) > .5+.48*Math.sin(a.visits*2.7+a.seed);
+            if(a.stocking) a.destination=a.entrance;
         }
         else {
             a.state=carrying ? 'build' : 'gather';

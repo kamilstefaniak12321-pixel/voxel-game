@@ -1,7 +1,7 @@
 import { TREE_SPECIES } from '../blocks/trees.js';
 import { surfaceMaterialId } from '../rendering/SurfaceMaterials.js';
 import { crownGrowth, seededRandom, treeShapeLimits, treeVisualDimensions, TREE_REACH } from './trees/TreeShapes.js';
-import { kindIndex, KINDS } from './farSamples.js';
+import { farSeasonFlags, kindIndex, KINDS } from './farSamples.js';
 import { bakeFarCanopy } from './FarCanopy.js';
 import { clipFarVegetation, clipVegetationToTile, VEGETATION_STRIDE } from './FarVegetationCoverage.js';
 export { VEGETATION_STRIDE };
@@ -406,7 +406,8 @@ export function appendFarVegetation(base, data, x0, z0, palette, albedoPalette, 
                     colors[p + c] = Math.round((albedoPalette ? albedo : palette[legacy + c]) * shade);
                     surfaceAlbedo[p + c] = albedo;
                 }
-                colors[p + 3] = surfaceAlbedo[p + 3] = 255;
+                colors[p + 3] = farSeasonFlags[material];
+                surfaceAlbedo[p + 3] = 255;
             }
             for (const offset of [0,1,2,0,2,3]) {
                 indices[index++] = first + offset; shadowIndices[shadow++] = first + offset;

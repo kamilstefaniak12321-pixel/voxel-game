@@ -71,7 +71,7 @@ function supported(world, x, y, z) {
 
 // Rak mieści się na pojedynczym bloku. Uskok o pełny blok jest wyższy
 // od niego, więc obchodzi go po dnie i szuka osłony przy ścianie.
-function seekCover(a, time, world, canSwim) {
+function seekCover(a, time, world, canSwim, cold) {
     const wander = Math.sin(time * 1.61 + a.seed * TAU);
     let best = -Infinity;
     for (let i = 0; i < 6; i++) {
@@ -80,15 +80,19 @@ function seekCover(a, time, world, canSwim) {
         const x = a.x + dx * 0.46, z = a.z + dz * 0.46;
         if (!supported(world, x, a.y, z) || !canSwim(a, x, a.y, z)) continue;
         const cover = isSolidId(world.getBlockId(Math.floor(x + dx * 0.67), a.y, Math.floor(z + dz * 0.67)));
-        const score = Math.cos(yaw - a.yaw) + (cover ? 1.4 : 0)
+        const score = Math.cos(yaw - a.yaw) + (cover ? 1.4 + 1.8 * cold : 0)
             - 0.32 * ((x - a.group.x) ** 2 + (z - a.group.z) ** 2);
         if (score > best) {
             best = score;
             a.courseYaw = yaw;
+            a.cover = cover;
         }
     }
-    a.seekIn = 1.1 + 0.47 * wander;
-    if (best === -Infinity) a.courseYaw = a.yaw + 1.5;
+    if (best === -Infinity) {
+        a.courseYaw = a.yaw + 1.5;
+        a.cover = false;
+    }
+    a.seekIn = 1.1 + 0.47 * wander + (a.cover ? 2 * cold : 0);
 }
 
 function crawl(a, dt, time, observer, canSwim, world) {
@@ -104,19 +108,24 @@ function crawl(a, dt, time, observer, canSwim, world) {
     }
     const escaping = a.alarm > 1.85;
     const goal = !escaping && !watching && a.family && a.kinGoal;
+    const season = observer?.season;
+    const cold = season ? 0.45 * season.autumn + season.winter : 0;
     if (goal) {
         a.courseYaw = Math.atan2(goal.x - a.x, goal.z - a.z);
         a.seekIn = 0;
     } else if (watching && (!escaping || reaction === FLEE)) {
         a.courseYaw = Math.atan2(observer.x - a.x, observer.z - a.z);
         a.seekIn = 0;
-    } else if (!escaping && !(a.seekIn > 0)) seekCover(a, time, world, canSwim);
+    } else if (!escaping && !(a.seekIn > 0)) seekCover(a, time, world, canSwim, cold);
     a.seekIn -= dt;
     const angle = a.courseYaw - a.yaw;
     a.turn = clamp(Math.atan2(Math.sin(angle), Math.cos(angle)) * 1.9, -1, 1);
     a.yaw += a.turn * dt * (escaping ? 7.8 : 2.55);
     const burst = escaping && Math.cos(angle) > 0.72;
-    const forage = clamp(0.75 + 0.91 * Math.sin(time * 2.1 + a.seed * TAU), 0, 1);
+    // Jesienią rak wybiera osłonięte miejsce, zimą dłużej tam odpoczywa.
+    // Odrzut, rodzina i pokarm mają pierwszeństwo przed żerowaniem.
+    const forage = clamp(0.75 + 0.91 * Math.sin(time * 2.1 + a.seed * TAU)
+        + 0.18 * (season?.summer ?? 0) - (a.cover ? 1.35 : 0.76) * cold, 0, 1);
     const stride = a.seeking ? clamp((Math.hypot(observer.x - a.x, observer.z - a.z) - 1.5) * 2, 0, 1.4)
         : watching ? 0 : goal ? clamp(Math.hypot(goal.x-a.x,goal.z-a.z)*5,0,goal.pace/a.cruise) : forage;
     const speed = burst ? -2.35 : escaping ? 0 : a.cruise * stride * Math.max(0, Math.cos(angle));

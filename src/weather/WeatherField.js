@@ -1,5 +1,5 @@
 import { DAY_LENGTH_MINUTES } from '../config.js';
-import { seasonWeights } from '../sky/Seasons.js';
+import { seasonBlend } from '../sky/Seasons.js';
 import { seedToNumber } from '../world/Noise.js';
 
 // ------------------------------------------------------------
@@ -92,12 +92,12 @@ const LATTICES = [
 ];
 
 // Pora roku: chmury kłębiaste dobrej pogody, siła wiatru, burzowość frontów.
-const SEASON_CUMULUS = [0.32, 0.38, 0.27, 0.18];
-const SEASON_WIND = [1.0, 0.85, 1.2, 1.15];
-const SEASON_STORMS = [0.6, 0.9, 0.35, 0.12];
+const SEASON_CUMULUS = [0.34, 0.46, 0.23, 0.14];
+const SEASON_WIND = [1.0, 0.84, 1.27, 1.12];
+const SEASON_STORMS = [0.55, 0.98, 0.3, 0.08];
 
 // Mgła poranna: jak często w danej porze roku (jesienią prawie co rano).
-const SEASON_FOG = [0.5, 0.3, 0.9, 0.6];
+const SEASON_FOG = [0.58, 0.22, 0.98, 0.54];
 
 // TEMPERATURA (od 1.14.0), w stopniach Celsjusza.
 //   SEASON_TEMP  - średnia na poziomie morza w umiarkowanym klimacie
@@ -355,7 +355,7 @@ export class WeatherField {
 
     pickType(lattice, roll, days) {
 
-        const season = seasonWeights(days, 2, this.pickSeason);
+        const season = seasonBlend(days, this.pickSeason);
         const W = lattice.weights;
         const count = W[0].length;
 
@@ -483,7 +483,12 @@ export class WeatherField {
 
         const seed = this.seed;
         const list = systems ?? this.systemsNear(x, z, t, 0, this.scratch ??= []);
-        const season = seasonWeights(t, 2, this.season);
+        // Mapa i prognoza próbkują tysiące punktów dla tej samej chwili.
+        const season = this.season;
+        if (this.seasonTime !== t) {
+            seasonBlend(t, season);
+            this.seasonTime = t;
+        }
         const timeOfDay = frac(t);
 
         // Rama płynąca z przepływem - w niej leżą brzegi chmur i tło.
@@ -581,14 +586,15 @@ export class WeatherField {
         out.speed = speed;
         out.windX = Math.cos(angle) * speed;
         out.windZ = Math.sin(angle) * speed;
-        out.gust = clamp01(0.3 + acc.gust - 0.2 * acc.clear);
+        out.gust = clamp01(0.3 + acc.gust - 0.2 * acc.clear + natural * season[2] * calm * 0.22 * patch);
 
         // Mgła poranna: zbiera się przed świtem i rozchodzi przed południem,
         // gdy niebo jest czyste, a wiatr słaby. Nie każdego ranka i nie
         // wszędzie (plamy po kilka kilometrów, co rano inne); częściej
         // jesienią i w wilgotnym klimacie, na pustyni prawie nigdy.
 
-        const dawn = ramp(0.09, 0.2, timeOfDay) * ramp(0.38, 0.27, timeOfDay);
+        const burnOff = 0.38 + 0.032 * season[2] - 0.04 * season[1];
+        const dawn = ramp(0.09, 0.2, timeOfDay) * ramp(burnOff, 0.27, timeOfDay);
 
         out.fog = 0;
 
@@ -617,7 +623,8 @@ export class WeatherField {
             climateTemp(warm);
 
         out.tempSlow = slow;
-        out.temp = slow + DAY_SWING * (1 - 0.65 * overcast) * Math.cos((timeOfDay - 0.62) * Math.PI * 2) +
+        const swing = DAY_SWING * (1 + 0.16 * season[1] - 0.10 * season[3]);
+        out.temp = slow + swing * (1 - 0.65 * overcast) * Math.cos((timeOfDay - 0.62) * Math.PI * 2) +
             acc.temp - acc.cool - 2.5 * out.rain;
 
         if (this.tempOverride !== null) {
@@ -630,7 +637,7 @@ export class WeatherField {
         const night = timeOfDay < 0.5 ? ramp(0.37, 0.28, timeOfDay) : ramp(0.86, 0.99, timeOfDay);
 
         out.frost = night > 0 && out.rain < 0.02
-            ? clamp01(night * ramp(1.5, -2.5, out.temp) * (1 - 0.85 * overcast) * ramp(4.5, 2, speed) *
+            ? clamp01(night * ramp(0.02, 0, out.rain) * ramp(1.5, -2.5, out.temp) * (1 - 0.85 * overcast) * ramp(4.5, 2, speed) *
                 Math.max(0.2, Math.min(1, 0.75 + 0.5 * humidity)))
             : 0;
 
@@ -809,17 +816,19 @@ export class WeatherField {
                 // Pole wypiętrzonych chmur kłębiastych, z których tu i tam
                 // przez chwilę pada.
 
-                const power = e * afternoon(timeOfDay, system.forced ? 1 : 0.4);
+                const spring = system.forced ? 0 : this.season[0];
+                const power = e * afternoon(timeOfDay, system.forced ? 1 : 0.4 + 0.23 * spring);
                 const field = power * ramp(3300, 1900, distance + wiggle);
 
                 if (field <= 0) break;
 
                 union(field * (0.35 + 0.3 * patch), 0.6);
 
-                acc.rain = Math.max(acc.rain, field * 0.55 * ramp(0.6, 0.78, patch));
+                const shower = field * ramp(0.6 - 0.09 * spring, 0.78 - 0.06 * spring, patch);
+                acc.rain = Math.max(acc.rain, 0.55 * shower);
                 acc.gain += field * 0.4;
                 acc.gust += field * 0.35;
-                acc.cool = Math.max(acc.cool, 1.5 * field * ramp(0.6, 0.78, patch));
+                acc.cool = Math.max(acc.cool, 1.5 * shower);
                 break;
 
             }
@@ -831,7 +840,8 @@ export class WeatherField {
 
                 if (deck <= 0) break;
 
-                const drizzle = ramp(0.5, 0.72, patch);
+                const damp = system.forced ? 0 : this.season[2] + 0.72 * this.season[3];
+                const drizzle = ramp(0.5 - 0.12 * damp, 0.72 - 0.045 * damp, patch);
 
                 union(deck, 0.16 + 0.26 * drizzle);
 

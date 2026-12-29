@@ -1,9 +1,9 @@
 # Pory roku
 
-Od wersji 1.4.0 (pomysł Kamila); od 1.5.0 także kwiaty zamykane na noc
-i kłujące. Na razie od pory roku zależą **kwiaty**;
-ten opis jest też instrukcją, jak podpiąć pod pory kolejne rzeczy (kolory
-liści, śnieg, pogodę).
+Od 1.69.0 roślinność, pogoda i zwierzęta korzystają z jednego cyklu.
+Początek pory nadal wyznacza nów. Zmiany zaczynają się 3,2 doby przed nim
+i trwają przez 3,2 doby po nim. W połowie przejścia wpływ obu pór jest
+równy. Terminy kwitnienia i przebarwiania zależą też od miejsca i gatunku.
 
 ## Zasada działania
 
@@ -47,14 +47,32 @@ gry dopasuje się sama.
 - Osiągnięcia: *Coś wisi w powietrzu* (doczekaj zmiany pory), *Cztery
   pory roku* (bądź w świecie we wszystkich czterech), od 1.10.0 *Złota
   jesień* i *Pierwszy szron* (doczekaj jesieni i zimy).
-- Od 1.10.0 liście drzew zmieniają kolor z porą roku - niżej.
+- Wiosną częściej pada przelotny deszcz, rozkwitają wiśnie i krokusy.
+  Na przełomie wiosny i lata kwitną jakarandy. Latem rośnie szansa na burze.
+- Jesienią częściej mży, poranna mgła później ustępuje i silniej wieje.
+  Zimą rodzaj opadu, szron i śnieg zależą od warunków w danym miejscu.
+- Trawy, turzyce i pałki wodne płowieją. Krokus, mniszek, mak, chaber,
+  rumianek, wrzos, krwawnica i grzybień zmieniają kolor po przekwitnięciu.
+  W ciepłych biomach zieleń traw zmienia się słabiej.
 
-## Liście drzew w porach roku (1.10.0)
+## Zwierzęta
 
-Prośba Kamila: „im bardziej jesień, tym bardziej kolorowe, a zimą
-szarawe"; zimą liście „delikatnie zajdą białą warstwą śniegu"
-(przygotowanie pod pogodę). Dotyczy bloków liści, opadłych liści i liści
-spadających z drzew.
+- Część dzikich stad ptaków wodnych jesienią odlatuje na południe.
+  Mogą ponownie zasiedlić swój brzeg na przełomie zimy i wiosny.
+  Stado zostaje, gdy któryś ptak opiekuje się rodziną lub jest dokarmiany.
+- Jesienią bobry po ukończeniu budowy znoszą zapasy. Wydry wiosną
+  częściej się gonią, latem bawią się przy brzegu, a jesienią nurkują.
+  Jeże zasypiają w różnych terminach. Młode trzymają się matki.
+- Zimą wiele ryb pływa wolniej, bliżej siebie i głębiej. Raki szukają
+  schronienia, żaby częściej zostają w wodzie. Żółwie i meduzy zmieniają
+  tempo i głębokość pływania.
+- Wiosną więcej par tworzą m.in. kaczki i płocie, jesienią pstrągi
+  i raki, zimą bobry. Ryby rafowe mogą łączyć się w pary cały rok.
+  Zmiana pory nie przerywa trwających zalotów ani opieki nad młodymi.
+
+## Liście drzew w porach roku
+
+Poniższe ujęcia pokazują pierwotne palety z wersji 1.10.0.
 
 ![Te same drzewa latem, jesienią, zimą i na przedwiośniu](liscie-pory-1100.jpg)
 
@@ -70,7 +88,7 @@ jabłoń (za nią olcha), świerk.*
 | zima | szarobrązowe; cienki śnieg na wierzchu, gdy śnieg leży na ziemi (od 1.14.0 decyduje pogoda - `docs/pogoda.md`; w ciepłych stronach nie leży) | szare |
 | przedwiośnie (pierwsze 3 dni wiosny) | szarość schodzi, wraca zieleń | brązowieją |
 
-Kolory jesieni (`LEAF_PALETTES` w `src/rendering/LeafSeasons.js`):
+Kolory jesieni (`LEAF_PALETTES` w `src/rendering/LeafPalettes.js`):
 
 | paleta | gatunki |
 |---|---|
@@ -106,8 +124,9 @@ nie przebudowuje żadnego chunka i nic nie trafia do zapisu.
 
 - Każde miejsce ma własne przesunięcie terminu (gładki szum po świecie,
   ±0,15 pory) - las nie zmienia się cały naraz, a korony mienią się.
-- Zmieniają się tylko zielone piksele tekstury: gałązki, owoce i kwiaty
-  w liściach zostają. Opadłe liście zmieniają się całe.
+- Kolor zwykłych liści zmienia się na zielonych pikselach tekstury.
+  Wiśnia i jakaranda mają oddzielne okresy widoczności płatków.
+  Opadłe liście zmieniają się całe.
 - Śnieg: drobne płaty pikseli na ścianach zwróconych do góry, najwyżej
   połowa wierzchu - „cienka warstwa", liść spod niej prześwituje. Od
   1.14.0 leży wtedy, gdy śnieg leży na ziemi pod graczem (pokrywa śnieżna
@@ -115,14 +134,11 @@ nie przebudowuje żadnego chunka i nic nie trafia do zapisu.
   jest chłodno: klimat miejsca zapisany jest
   w `chunk.tint` (czwarty bajt na róg - `Biomes.tintGrid`); na sawannie,
   półpustyni i w tropikach śniegu nie ma.
-- Spadające liście (`TreeParticles`) mają kolor pory swojego gatunku,
-  a jesienią spada ich do 3,5 raza więcej (zimą i na przedwiośniu -
-  jedna trzecia).
-- Daleki teren ma kolory koron zapisane w siatkach; `FarTerrain.
-  setLeafSeason` zmienia je skokami (po cztery kroki na jesień, szarzenie
-  i przedwiośnie - kilkanaście razy na rok gry): nowa paleta idzie do
-  workerów, a kafelki przebudowują siatki od gracza w dal, w zwykłym
-  budżecie klatki (stara siatka zostaje do podmiany).
+- Częstotliwość opadania liści i płatków zależy od gatunku i fazy roku.
+  Zimą korony drzew liściastych stają się ażurowe i przepuszczają więcej
+  światła. Opcja szybkich liści zachowuje pełne korony.
+- Na horyzoncie trawy i korony wykorzystują ten sam kalendarz i palety
+  w shaderze. Zmiana koloru nie wymaga przebudowy siatek terenu.
 - Wymaga WebGL 2 (dwa dodatkowe varyingi) - od 1.10.1 wymaga go cała gra
   (`docs/logi.md`), więc nie ma już osobnego wyłącznika.
 - Świat bez pór roku (`setLeafSeason(null)`): bez zmian.
@@ -164,8 +180,10 @@ Jak to działa:
   zawilec 4 ×); poza porą odpoczywa i nie rośnie. Roślina posadzona poza
   porą poczeka jako liście.
 - **Nie cała łąka naraz.** Każda roślina ma własny termin, zależny od
-  miejsca: budzi się w ciągu pierwszych 1,5 doby pory, przez pół doby
-  pokazuje pąki, potem kwitnie. Zasypia w ciągu ostatnich 1,5 doby.
+  miejsca. Budzi się w ciągu pierwszych 1,9 doby, potem przez 0,42 doby
+  pokazuje pąki. Zasypia w ciągu ostatnich dwóch dób. Wysoko w górach
+  przeciętnie budzi się później i zasypia wcześniej. Tempo wzrostu rośnie
+  stopniowo od początku okresu wzrostu i spada przed jego końcem.
   Roślina na dwie pory (nagietek) kwitnie bez przerwy.
 - **Poziomy modeli, dalekie chunki, animacje** - wszędzie ten sam
   widoczny etap.
@@ -226,7 +244,8 @@ W `assets/rosliny/<roślina>/roslina.json`:
 
 | Funkcja | Co daje | Do czego |
 |---|---|---|
-| `seasonAt(days)` | `index` 0-3, `key`, `name`, `progress` 0..1, `day`, `year`, `start`, `end` | wszystko, co ma się zmieniać skokiem (co rośnie, co pada) |
+| `seasonAt(days)` | `index` 0-3, `key`, `name`, `progress` 0..1, `day`, `year`, `start`, `end` | komunikaty, osiągnięcia i kalendarz |
+| `seasonBlend(days, out)` | cztery płynne udziały pór o sumie 1 | trawy, tempo wzrostu, pogoda i zachowanie zwierząt |
 | `seasonWeights(days, blendDays)` | cztery udziały pór, suma 1; przez `blendDays` dób wokół granicy mieszają się dwie pory | kolory liści i trawy, światło - płynnie, bez skoku |
 | `yearPosition(days)` | miejsce w roku w dobach (0 = początek wiosny) | własne terminy w roku |
 | `nextSeasonStart(index, days)` | kiedy zacznie się dana pora | odliczanie, komendy |
@@ -240,7 +259,7 @@ Trzy sposoby, zależnie od tego, co się zmienia:
    `src/blocks/plantSeasons.js`: funkcja „co widać w tym miejscu teraz”
    i „kiedy to się zmieni”, a `ChunkMesher` pyta o nie przy budowaniu
    (`world.seasonDays`, `chunk.seasonNext`). Blok w zapisie zostaje.
-3. **Zasada gry** (tempo wzrostu, pogoda): zapytaj `seasonAt` tam, gdzie
+3. **Zasada gry** (tempo wzrostu, pogoda). Użyj `seasonBlend` tam, gdzie
    zasada działa. Wspólne miejsce na co-klatkowe rzeczy to
    `Game.updateSeason()`; zdarzenie `season` (`game.achieve('season',
    { key, changed })`) leci przy wejściu do świata i przy każdej zmianie.
@@ -262,18 +281,12 @@ niskie, jabłoń, oliwka i lipa, a zimą nic nie rośnie - osobna strona:
 
 ## Znane ograniczenia
 
-- Rośliny spoza paczek (mak, chaber, mniszek, rumianek, trawy z kwiatami)
-  nie mają jeszcze pór - kwitną cały rok.
-- Zmiana wyglądu z porą nie ma animacji (roślina po prostu się zmienia
-  przy przebudowie chunka).
-- Daleka roślinność (plamy koloru daleko od gracza) nie zna pór
-  kwiatów; korony drzew w dalekim terenie zmieniają kolor skokami i bez
-  przesunięcia terminu z miejsca (z bliska przejście jest płynne).
-- Liście nie opadają z drzew (zimą korona jest szara, nie goła), trawa
-  nie żółknie. Śnieg na ziemi jest od 1.14.0 (`docs/pogoda.md`).
-- Kwitnąca jakaranda i wiśnia mają kwiaty w teksturze liści cały rok.
-- Kolor liści z biomu w dalekim terenie - jeszcze nie. Dalekie korony
-  mają od 1.14.0 białe wierzchy, gdy leży śnieg.
+- Kwiaty bez osobnych etapów wzrostu zmieniają kolor, zachowując zasady
+  zbioru. Etapy roślin z paczek zmieniają się osobno dla każdego okazu.
+- Daleki teren pokazuje ogólny kolor runa i pełne sylwetki koron.
+  Pojedyncze kwiaty i prześwity w liściach widać dopiero z bliska.
+- Migracja działa w symulacji okolicy gracza. Gra nie śledzi stada
+  przez cały lot poza zasięgiem symulacji.
 
 ## Dla programisty
 
@@ -289,4 +302,6 @@ niskie, jabłoń, oliwka i lipa, a zimą nic nie rośnie - osobna strona:
   `updateSeason`.
 - `src/game/Wellbeing.js` (`prick`), `src/game/GameInteraction.js`
   (`updatePrick`) - ukłucie.
-- Test: `node tools/sprawdz_pory_roku.mjs`.
+- Testy obejmują `tools/sprawdz_pory_roku.mjs`, `tools/sprawdz_liscie_pory.mjs`,
+  `tools/sprawdz_rytm_roku.mjs`, `tools/sprawdz_sezon_na_brzegu.mjs`
+  i `tools/sprawdz_sezon_w_wodzie.mjs`.

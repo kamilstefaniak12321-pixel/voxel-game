@@ -55,21 +55,24 @@ function startMeal(a) {
     a.duration = (a.kind==='swan' ? 3.4 : a.kind==='heron' ? 1.25 : 1.78) * (.91+.18*a.seed);
 }
 
-function heronStep(a,dt,world,observer,comfort) {
+function heronStep(a,dt,world,observer,comfort,season) {
     const h = a.home;
     // Tylko po ciągłym pasie wilgotnej ziemi, z wodą na wyciągnięcie dzioba.
     const busy = a.state==='feed';
     const side = Math.sin(a.age*.45+a.seed*TAU);
     // Rzut na kierunek brzegu. Czapla nie przecina zatoki ani nie
     // schodzi z półki nawet wtedy, gdy gracz stanie w głębokiej wodzie.
-    let target = busy ? a.offset : 2.4 * side;
+    // W upał czapla patroluje dłuższy pas brzegu. Zimą długo wypatruje
+    // pokarmu z jednego miejsca, ale nadal może podejść po żurawinę.
+    const reach=season ? 2.4 + 1.3*season.summer - 1.45*season.winter : 2.4;
+    let target = busy ? a.offset : reach * side;
     if (observer) {
         const dx=observer.x-a.x, dz=observer.z-a.z;
         target=Math.hypot(dx,dz)<=comfort || a.eating>0 ? a.offset :
             clamp(a.offset+dx*h.dz-dz*h.dx,-7,7);
     }
     const remaining = target-a.offset;
-    const stride = dt*(observer ? .82 : .41);
+    const stride = dt*(observer ? .82 : .41 - .24*(season?.winter ?? 0));
     const offset = a.offset + clamp(remaining,-stride,stride);
     const x = h.x - h.dx*.69 + h.dz*offset;
     const z = h.z - h.dz*.69 - h.dx*offset;
@@ -90,12 +93,15 @@ function heronStep(a,dt,world,observer,comfort) {
 
 // Wybór kursu jest rzadszy niż animacja. Badamy najpierw zamierzony
 // kierunek, potem odchylamy go w obie strony przed trzcinami i lądem.
-function pickCourse(a,world,birds,observer) {
+function pickCourse(a,world,birds,observer,season) {
     const h = a.home, swan = a.kind==='swan';
     const t = a.age * (swan ? .22 : .32) + h.seed*TAU;
     const towardBank = !observer && a.nextFeed < 3.8;
-    const along = (towardBank ? 1.3 : 3.4)*Math.sin(t) + a.rank*1.34;
-    const out = towardBank ? (swan ? 1.38 : .68) : 2.8 + Math.sin(t*1.41)*1.75;
+    // Wiosną trzymają się szuwarów, latem wypływają na otwartą wodę.
+    // Zimą stado pływa bliżej siebie i wykonuje krótsze nawroty.
+    const span = season ? 1 + .38*season.summer - .22*season.spring - .52*season.winter : 1;
+    const along = (towardBank ? 1.3 : 3.4*span)*Math.sin(t) + a.rank*1.34;
+    const out = towardBank ? (swan ? 1.38 : .68) : 2.8 + (span-1)*1.75 + Math.sin(t*1.41)*1.75*span;
     let dx = h.x + h.dx*out + h.dz*along - a.x;
     let dz = h.z + h.dz*out - h.dx*along - a.z;
     const sign=a.state==='approach' ? 1 : -1;
@@ -112,8 +118,9 @@ function pickCourse(a,world,birds,observer) {
         const x=a.x-b.x, z=a.z-b.z, d2=x*x+z*z;
         if (d2>25) continue;
         if (a.home===b.home && !towardBank && !observer) {
-            dx+=.35*Math.sin(b.yaw);
-            dz+=.35*Math.cos(b.yaw);
+            const alignment=season ? .35 + .26*season.spring + .35*season.winter : .35;
+            dx+=alignment*Math.sin(b.yaw);
+            dz+=alignment*Math.cos(b.yaw);
         }
         const clear = b.kind==='beaver' ? 2.45 : swan || b.kind==='swan' ? 2.04 : 1.27;
         if(d2>=clear*clear) continue;
@@ -140,12 +147,12 @@ function pickCourse(a,world,birds,observer) {
     a.pace=0;
 }
 
-function swim(a,dt,world,birds,splash,observer) {
+function swim(a,dt,world,birds,splash,observer,season) {
     const swan = a.kind==='swan', h = a.home;
     const eating = a.state==='feed';
     a.choiceIn-=dt;
     if (!eating && a.choiceIn<=0) {
-        pickCourse(a,world,birds,observer);
+        pickCourse(a,world,birds,observer,season);
         a.choiceIn=.28+.13*a.seed;
     }
     const limit=dt*(swan ? 1.12 : 1.95);
@@ -153,7 +160,8 @@ function swim(a,dt,world,birds,splash,observer) {
     const steer=eating ? 0 : clamp(delta,-limit,limit);
     a.yaw+=steer;
     const paddle = eating ? 0 : a.pace*Math.max(.1,Math.cos(delta))*(.91+.09*Math.sin(a.phase*2));
-    a.speed += (paddle*a.cruise-a.speed)*dt*(swan ? 2 : 3.5);
+    const cruise = season ? a.cruise*(1 + .1*season.summer - .31*season.winter) : a.cruise;
+    a.speed += (paddle*cruise-a.speed)*dt*(swan ? 2 : 3.5);
     const fx=Math.sin(a.yaw), fz=Math.cos(a.yaw);
     const x=a.x+dt*(fx*a.speed+a.currentX*(1-a.feed));
     const z=a.z+dt*(fz*a.speed+a.currentZ*(1-a.feed));
@@ -247,7 +255,7 @@ function watch(a,dt,observer,comfort,world) {
     }
 }
 
-export function forageStep(a,dt,world,birds,splash,observer,comfort=0) {
+export function forageStep(a,dt,world,birds,splash,observer,comfort=0,season) {
     if (observer) {
         watch(a,dt,observer,comfort,world);
         if (a.state!=='watch') swim(a,dt,world,birds,splash,observer);
@@ -257,9 +265,11 @@ export function forageStep(a,dt,world,birds,splash,observer,comfort=0) {
         a.state=a.kind==='heron' ? 'wade' : 'swim';
         a.choiceIn=0;
     }
-    a.nextFeed-=dt;
-    if (a.kind==='heron') heronStep(a,dt,world);
-    else swim(a,dt,world,birds,splash);
+    // Przed odlotami częściej wracają na płyciznę. Rytm się zmienia,
+    // lecz ptak kończy rozpoczęte zanurzenie dzioba w swoim tempie.
+    a.nextFeed-=dt*(season ? 1 + .21*season.spring + .68*season.autumn - .37*season.winter : 1);
+    if (a.kind==='heron') heronStep(a,dt,world,null,0,season);
+    else swim(a,dt,world,birds,splash,null,season);
     if (a.state==='feed') feedPose(a,dt,splash);
     else if (a.feed>0) a.feed=Math.max(0,a.feed-dt*3.4);
 }

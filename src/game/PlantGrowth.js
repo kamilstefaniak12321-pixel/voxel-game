@@ -16,7 +16,8 @@ import { plantShrub } from '../world/shrubs/Shrubs.js';
 import { plantGrowthFactor } from '../blocks/plantSeasons.js';
 import { SOIL_GROWTH_ID, WATER_GROWTH, isSoilId, nearWater } from '../blocks/soil.js';
 import { vineInfoById, ANNUAL_WITHER_SECONDS } from '../blocks/vines.js';
-import { seasonAt } from '../sky/Seasons.js';
+import { seasonAt, seasonBlend } from '../sky/Seasons.js';
+import { DAY_LENGTH_MINUTES } from '../config.js';
 import { climbVine } from './VineGrowth.js';
 
 // ------------------------------------------------------------
@@ -100,7 +101,7 @@ export class PlantGrowth {
     // Te same losowania co zwykle, tylko wiele naraz i tylko w chunkach,
     // w których coś rośnie.
 
-    advance(seconds) {
+    advance(seconds, until = null) {
 
         const steps = Math.min(MAX_ADVANCE_STEPS, Math.floor(seconds * this.speed / TICK));
 
@@ -115,7 +116,11 @@ export class PlantGrowth {
             // (W grze ze znajomymi noc przesuwa gospodarz - za wszystkich,
             // więc bez pytania, kto jest najbliżej chunka.)
 
-            this.tick(chunks, true);
+            // Po śnie i odmarznięciu liczymy tempo w chwili danego kroku,
+            // również gdy przeskoczyliśmy przez przełom pór roku.
+            const days = until == null ? this.days :
+                until - (1 - (step + 0.5) / steps) * seconds / (DAY_LENGTH_MINUTES * 60);
+            this.tick(chunks, true, days);
 
         }
 
@@ -124,7 +129,10 @@ export class PlantGrowth {
 
     // Jeden krok: każda rosnąca roślina losuje, czy urośnie.
 
-    tick(chunks = [...this.world.chunks.values()], everyChunk = false) {
+    tick(chunks = [...this.world.chunks.values()], everyChunk = false, days = this.days) {
+
+        const weights = days === null ? null : seasonBlend(days);
+        const winter = days !== null && seasonAt(days).index === WINTER;
 
         for (const chunk of chunks) {
 
@@ -156,7 +164,7 @@ export class PlantGrowth {
                 // etap (rest) tylko na to czeka.
                 if (growth.annual) {
 
-                    if (this.days !== null && seasonAt(this.days).index === WINTER) {
+                    if (winter) {
                         if (Math.random() < TICK / ANNUAL_WITHER_SECONDS) this.wither(chunk, index);
                         continue;
                     }
@@ -167,13 +175,15 @@ export class PlantGrowth {
 
                 // Kwiaty z porami roku: w swojej porze rosną szybciej,
                 // poza nią odpoczywają (src/blocks/plantSeasons.js).
-                let season = this.days === null ? 1 : plantGrowthFactor(chunk.blocks[index], this.days);
+                let season = weights ? plantGrowthFactor(chunk.blocks[index], days, weights) : 1;
 
                 // Własne tempo w porach roku (grows.seasons: [wiosna, lato,
                 // jesień, zima] - spalona ziemia zarasta wiosną szybciej,
                 // zimą wcale; 1.48.0).
-                if (growth.seasons && this.days !== null) {
-                    season *= growth.seasons[seasonAt(this.days).index] ?? 1;
+                if (growth.seasons && weights) {
+                    let pace = 0;
+                    for (let i = 0; i < 4; i++) pace += weights[i] * (growth.seasons[i] ?? 1);
+                    season *= pace;
                 }
 
                 if (season <= 0) {

@@ -1,4 +1,4 @@
-import { leafSeasonStep, seasonLeafColor } from '../rendering/LeafSeasons.js';
+import { FAR_FLORA_PARS_GLSL, LEAF_PALETTE_LIMIT, leafSeasonUniforms, setLeafSeason, seasonLeafColor } from '../rendering/LeafSeasons.js';
 import * as THREE from 'three';
 import { modifiedChunksInBounds } from './ModifiedChunks.js';
 import { TERRAIN_UNDERLAY_BLEND } from './DistanceLod.js';
@@ -68,6 +68,7 @@ import {
     KINDS,
     ROCK_KINDS,
     LEAF_KINDS,
+    FAR_GRASS, FAR_LEAF, FAR_CURTAIN_LEAF, farSeasonFlags,
     GRASS_KINDS,
     sampleFarTile,
     createMeshScratch
@@ -291,7 +292,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
 
     material.onBeforeCompile = (shader) => {
 
-        Object.assign(shader.uniforms, skyUniforms, viewUniforms, meteorLightUniforms, shadowUniforms, chunkMaskUniforms, cloudUniforms, waterReflectionUniforms, {
+        Object.assign(shader.uniforms, skyUniforms, viewUniforms, leafSeasonUniforms, meteorLightUniforms, shadowUniforms, chunkMaskUniforms, cloudUniforms, waterReflectionUniforms, {
             uLodTint: { value: lodColor },
             uLodDebug: lodDebug,
             uCellSize: { value: cellSize },
@@ -313,6 +314,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                 varying vec3 vFarCell;
                 varying float vFarSunHeight;
                 attribute vec4 surfaceAlbedo;
+                ${FAR_FLORA_PARS_GLSL}
                 attribute float canopyLow;
                 varying vec3 vFarCanopy;
                 uniform float uAtmosphericLight;
@@ -378,7 +380,20 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                 // trochę niżej niż jej najniższa fala (na granicy chunków
                 // z wodą daleka woda nie wystaje nad bliską); kurtyna.
 
-                float farFlag = color.a * 255.0;
+                float farFlag = floor(color.a * 255.0 + 0.5);
+                if (uLeafSeason > 0.0 && farFlag < 255.0) {
+                    if (farFlag > ${FAR_GRASS}.0 && farFlag <= ${FAR_GRASS + 7}.0) {
+                        vColor.rgb = grassAtSeason(vColor.rgb, (farFlag - ${FAR_GRASS}.0) / 7.0);
+                    }
+                    else {
+                        int palette = int(farFlag) - (farFlag >= ${FAR_LEAF}.0 ? ${FAR_LEAF} : ${FAR_CURTAIN_LEAF});
+                        if (palette >= 0 && palette < ${LEAF_PALETTE_LIMIT}) {
+                            vec4 leaf, tone;
+                            leafData(palette, farFlatWorld.xz, leaf, tone);
+                            vColor.rgb = leafAtSeason(vColor.rgb, vec3(1.0), leaf, tone, 1.0, true);
+                        }
+                    }
+                }
                 // 1: morze z pianą na grzbietach, -1: jezioro lub rzeka.
                 // Boki i kurtyny nie odbijają nieba nawet na linii wody.
                 vFarSeaSurface = farFlag < 1.0 && farAxis.y > 0.5
@@ -1082,9 +1097,9 @@ export class FarTerrain {
 
         this.colorsReady = false;
 
-        // Faza roku, w której policzono kolory koron (null - bez pór roku).
-        // Pierwsza paleta już odpowiada porze roku zapisanego świata.
-        this.leafPhase = days == null ? null : leafSeasonStep(days);
+        // Shadery gry i menu mają wspólne uniformy. Pierwsza klatka
+        // uwzględnia dzień z zapisu, a wejście do menu wyłącza pory.
+        setLeafSeason(days);
 
         atlasAveragesReady.then(() => this.prepareColors());
 
@@ -1308,16 +1323,10 @@ export class FarTerrain {
 
         // Korony drzew: średni kolor liści gatunku, trochę ciemniej.
 
-        // Od 1.10.0 w kolorze pory roku (LeafSeasons.js): jesienią kolor
-        // gatunku, zimą szarość - skokami (setLeafSeason).
-
-        const seasonal = (color, species, autumn = false) => (this.leafPhase ?? null) === null
-            ? color : seasonLeafColor(color, species, this.leafPhase, new THREE.Color(), false, true, autumn);
-
+        // Siatki przechowują kolor bazowy. Pora zmienia go w shaderze.
         for (const leaves of LEAF_KINDS) {
 
-            colors[leaves] = seasonal((getAtlasAverage(leaves) ?? FALLBACK_COLORS.grass_top).clone(), leaves.replace(/_leaves$/, ''))
-                .multiplyScalar(FAR_LEAVES_SHADE);
+            colors[leaves] = (getAtlasAverage(leaves) ?? FALLBACK_COLORS.grass_top).clone().multiplyScalar(FAR_LEAVES_SHADE);
 
             top.set(leaves, colors[leaves]);
             side.set(leaves, colors[leaves].clone().multiplyScalar(FAR_LEAVES_SIDE_SHADE));
@@ -1361,7 +1370,6 @@ export class FarTerrain {
                 const texture = definition ? getSurfaceFaceTexture(definition.textures, name) : 'stone';
                 const average = (getAtlasAverage(texture) ?? colors.stone).clone();
                 if (tint && name === 'top') average.multiply(new THREE.Color(...tint));
-                if (definition?.tree && definition.part === 'leaves') average.copy(seasonal(average.clone(), definition.tree, definition.autumnLeaves === true));
                 for (const [channel, value] of average.toArray().entries()) {
                     this.surfaceAlbedoPalette[id * 18 + face * 3 + channel] = colorByte(value);
                 }
@@ -1371,7 +1379,10 @@ export class FarTerrain {
 
         // Kolory po nazwie (kula Ziemi z kosmosu - GlobeMap.js).
 
-        this.colors = colors;
+        this.baseColors = colors;
+        this.globeColors = { ...colors };
+        for (const kind of ['grass_top', ...GRASS_KINDS, ...LEAF_KINDS]) this.globeColors[kind] = colors[kind].clone();
+        this.globePhase = null;
 
         this.colorsReady = true;
 
@@ -1382,27 +1393,26 @@ export class FarTerrain {
     }
 
 
-    // Pora roku dla koron drzew (Game.updateSeason, co klatkę): gdy liście
-    // zmienią kolor o kolejny krok, nowa paleta idzie do workerów,
-    // a kafelki przebudowują siatki po kolei (stare zostają do podmiany).
-    // days === null - świat bez pór roku.
-
-    setLeafSeason(days) {
-
-        const phase = days === null || days === undefined ? null : leafSeasonStep(days);
-
-        if (phase === (this.leafPhase ?? null)) {
-            return false;
+    // Mapa z kosmosu używa palety CPU. Liczymy ją dopiero przy odczycie,
+    // bez wpływu na bufory i kolejkę kafli horyzontu.
+    get colors() {
+        if (!this.colorsReady || !leafSeasonUniforms.uLeafSeason.value) return this.baseColors;
+        const phase = leafSeasonUniforms.uLeafPhase.value;
+        if (phase !== this.globePhase) {
+            const tone = leafSeasonUniforms.uGrassTone.value;
+            for (const kind of ['grass_top', ...GRASS_KINDS]) {
+                const strength = kind === 'grass_top' ? 1 : (farSeasonFlags[surfaceMaterialId(kind)] - FAR_GRASS) / 7;
+                const c = this.baseColors[kind];
+                const light = (0.3 * c.r + 0.59 * c.g + 0.11 * c.b) * strength;
+                const base = 1 - strength * tone.w;
+                this.globeColors[kind].setRGB(base * c.r + tone.x * light, base * c.g + tone.y * light, base * c.b + tone.z * light);
+            }
+            for (const kind of LEAF_KINDS) {
+                seasonLeafColor(this.baseColors[kind], kind.replace(/_leaves$/, ''), phase, this.globeColors[kind], false, true);
+            }
+            this.globePhase = phase;
         }
-
-        this.leafPhase = phase;
-
-        if (this.colorsReady) {
-            this.prepareColors();
-        }
-
-        return true;
-
+        return this.globeColors;
     }
 
 

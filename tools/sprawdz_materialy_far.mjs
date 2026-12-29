@@ -36,7 +36,8 @@ const { BLOCK_TYPES, MAX_BLOCK_ID, getBlockId, getBlockDefinition } = await impo
 const { TREE_DEFINITIONS } = await import('../src/blocks/treeCatalog.js');
 const { SURFACE_FACE_NAMES, SURFACE_TINT_TYPES, SURFACE_MATERIAL_COUNT,
     getSurfaceFaceTexture, surfaceMaterialId, surfaceMaterialType } = await import('../src/rendering/SurfaceMaterials.js');
-const { KINDS, kindIndex, sampleFarTile, meshFarTile, createMeshScratch } = await import('../src/world/farSamples.js');
+const { KINDS, FAR_GRASS, FAR_LEAF, FAR_CURTAIN_LEAF, kindIndex, sampleFarTile, meshFarTile, createMeshScratch } = await import('../src/world/farSamples.js');
+const { leafPaletteIndex, LEAF_PALETTE_LIMIT } = await import('../src/rendering/LeafPalettes.js');
 const { FarTerrain, TARGET_DETAIL_DISTANCE } = await import('../src/world/FarTerrain.js');
 const { TestSiteGenerator } = await import('../src/world/terrain/TestSiteGenerator.js');
 const { getAtlasAverage } = await import('../src/rendering/TextureAtlas.js');
@@ -135,9 +136,29 @@ for (const [spacing, expected] of classicHashes) {
     // ściany dla depth pass. XYZ i wszystkie stare bufory nadal są identyczne.
     const classicPositions = result.positions.slice();
     for (let i = 3; i < classicPositions.length; i += 4) classicPositions[i] = 0;
+    // Do porównania z oryginałem zdejmij wyłącznie flagi roślin.
+    // Pozostałe markery (szczególnie wody i kurtyn) muszą się zgadzać.
+    const classicColors = result.colors.slice();
+    for (let i = 3; i < classicColors.length; i += 4) {
+        const flag = classicColors[i];
+        if (flag > FAR_GRASS && flag <= FAR_GRASS + 7 || flag >= FAR_LEAF && flag < FAR_LEAF + LEAF_PALETTE_LIMIT) classicColors[i] = 255;
+        if (flag >= FAR_CURTAIN_LEAF && flag < FAR_CURTAIN_LEAF + LEAF_PALETTE_LIMIT) classicColors[i] = 100;
+    }
     const hash = createHash('sha256').update(classicPositions).update(result.normals)
-        .update(result.colors).update(result.indices).digest('hex');
+        .update(classicColors).update(result.indices).digest('hex');
     assert.equal(hash, expected, `Klasyczne bufory i markery, spacing=${spacing}`);
+}
+
+// Ta sama kategoria powierzchni bywa też drewnem albo gliną.
+for (const [material, expected] of [['grass', FAR_GRASS + 7], ['grass_arid', FAR_GRASS + 1], ['grass_lush', FAR_GRASS + 1],
+    ['moss', FAR_GRASS + 3], ['terracotta', 255], ['oak_log', 255], ['oak_planks', 255], ['mangrove_roots', 255]]) {
+    const marked = mesh(sample({farSurface: () => ({ top: 20, kind: 'grass', material })}, 1), 1);
+    assert.equal(marked.colors[3], expected, material);
+}
+for (const species of ['oak', 'spruce', 'maple', 'cherry', 'jacaranda']) {
+    const marked = mesh(sample({farSurface: () => ({ top: 20, kind: 'oak_leaves', material: species + '_leaves' })}, 17), 17);
+    assert.equal(marked.colors[3], FAR_LEAF + leafPaletteIndex(species), species);
+    assert.ok(marked.colors.some((byte, i) => i % 4 === 3 && byte === FAR_CURTAIN_LEAF + leafPaletteIndex(species)), species);
 }
 
 // Prawdziwy worker używa tych samych materiałów i przenosi dodatkowe bufory.

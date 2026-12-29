@@ -106,7 +106,8 @@ function lead(f) {
 export function stepHedgehog(f,pop,dt) {
     if (f.stage === 'rest') return;
     const env = pop.env;
-    const active = !env.winter && hedgehogNight(env.timeOfDay,f.parent.shift);
+    const sleeping = env.season ? f.parent.hibernating : env.winter;
+    const active = !sleeping && hedgehogNight(env.timeOfDay,f.parent.shift,env.season);
     f.together = false;
     if (f.stage === 'pair' && !active && !f.partner) return;
     if (!f.mate && !f.partner) f.partner = relative(f,pop,-1);

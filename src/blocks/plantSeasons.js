@@ -1,5 +1,5 @@
 import { PLANT_PACKS } from './plantPacks.js';
-import { SEASON_DAYS, YEAR_DAYS, yearPosition, seasonAt } from '../sky/Seasons.js';
+import { SEASON_DAYS, YEAR_DAYS, yearPosition, seasonBlend } from '../sky/Seasons.js';
 import { fruitSeasonEntries } from './fruitSeasons.js';
 
 // ------------------------------------------------------------
@@ -24,12 +24,9 @@ import { fruitSeasonEntries } from './fruitSeasons.js';
 // w ciągu ostatnich SLEEP_DAYS swojej ostatniej pory.
 // ------------------------------------------------------------
 
-// Numer zimy (sky/Seasons.js - SEASONS).
-const WINTER = 3;
-
-export const WAKE_DAYS = 1.5;
-export const BUD_DAYS = 0.5;
-export const SLEEP_DAYS = 1.5;
+export const WAKE_DAYS = Math.min(1.9, SEASON_DAYS / 4);
+export const BUD_DAYS = 0.42;
+export const SLEEP_DAYS = Math.min(2, SEASON_DAYS / 4);
 
 const mod = (value, size) => ((value % size) + size) % size;
 
@@ -122,10 +119,17 @@ function place(x, y, z, salt) {
 // Terminy rośliny w okresie (doby od początku okresu): pobudka, koniec
 // pąków, zaśnięcie.
 function terms(run, x, y, z, out) {
-    const spread = Math.min(WAKE_DAYS, run.length / 4);
-    out[0] = place(x, y, z, 1) * spread;
+    // Płat łąki ma własny mikroklimat. Wysoko w górach pąki pojawiają
+    // się później i wcześniej kończy się kwitnienie. Przesunięcie zanika
+    // na końcach przedziału, więc nie powstaje jeden wspólny termin.
+    const height = Math.min(1, Math.max(0, (y - 80) / 110));
+    const patch = place(x >> 3, 0, z >> 3, 7) - 0.5;
+    const chill = 0.75 * height + 0.42 * patch;
+    const wake = place(x, y, z, 1);
+    const sleep = place(x, y, z, 2);
+    out[0] = (wake + chill * wake * (1 - wake)) * WAKE_DAYS;
     out[1] = out[0] + BUD_DAYS;
-    out[2] = run.length - place(x, y, z, 2) * Math.min(SLEEP_DAYS, run.length / 4);
+    out[2] = run.length - (sleep + chill * sleep * (1 - sleep)) * SLEEP_DAYS;
     return out;
 }
 
@@ -240,19 +244,18 @@ export function nextPlantChange(id, x, y, z, days) {
 }
 
 
-// Tempo wzrostu rośliny w chwili `days`: w jej porze `boost` razy
-// szybciej, poza porą 0 (odpoczywa). Roślina bez pór: 1, zimą 0.
+// Poza okresem wzrostu roślina odpoczywa. W jego obrębie tempo
+// narasta od zera, a na styku sąsiednich dozwolonych pór nie spada.
+// Zimujące owoce pozostają na gałęziach bez zawiązywania nowych.
+const GROWING = [0, 1, 2];
 
-export function plantGrowthFactor(id, days) {
+export function plantGrowthFactor(id, days, weights = seasonBlend(days)) {
 
     const info = INFO.get(id);
-    const season = seasonAt(days).index;
-
-    // Zimą nie rośnie nic (1.21.0) - poza roślinami, które mają zimę
-    // wśród swoich pór.
-    if (!info || !info.seasons) return season === WINTER ? 0 : 1;
-
-    // (Owoce zimujące na roślinie widać zimą, ale nowe wtedy nie rosną.)
-    return (info.growth ?? info.seasons).includes(season) ? info.boost : 0;
+    const allowed = info?.growth ?? info?.seasons ?? GROWING;
+    let active = 0;
+    for (const i of allowed) active += weights[i];
+    const t = Math.max(0, 2 * active - 1);
+    return (info?.seasons ? info.boost : 1) * t * t * (3 - 2 * t);
 
 }

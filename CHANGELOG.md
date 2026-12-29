@@ -11,6 +11,28 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.69.0 - Rytm pór roku
+
+Wersja robocza. Zmiany względem 1.68.0.
+
+- Pierwsze oznaki kolejnej pory pojawiają się już kilka dni przed nowiem.
+  Rok nadal trwa 32 doby. Można grać dalej w dotychczasowym świecie.
+- Trawy i korony drzew zmieniają barwy również na horyzoncie. Wiosną
+  kwitną wiśnie, później jakarandy. Na wysoko położonych łąkach kwiaty
+  rozwijają się później. Tempo wzrostu zmienia się także w czasie snu.
+  Płynnie zmieniają się też wypływ soków i żywicy oraz podatność na ogień.
+  Zimą przerzedzone korony przepuszczają więcej słońca.
+- Wiosną częściej pada przelotny deszcz, latem rosną chmury burzowe.
+  Jesienią dłużej utrzymuje się poranna mgła, przybywa mżawki i porywów
+  wiatru. Zimą śnieg i szron zależą od lokalnej temperatury.
+- Część dzikich ptaków odlatuje jesienią, bobry znoszą zapasy, wydry
+  zmieniają rytm zabawy, a rodziny jeży szykują się do snu. W wodzie
+  zmieniają się głębokość pływania, tempo i odstępy w ławicach.
+- Gatunki mają różne okresy zalotów. Trwające zaloty i opieka nad
+  młodymi mogą być kontynuowane po zmianie pory.
+- Komenda `/pora ustaw` zachowuje godzinę i trafia w wybrany dzień.
+  Błędny numer dnia nie przesuwa już zegara.
+
 ## 1.68.0 - Leśne szlaki
 
 Wersja robocza. Zmiany względem 1.67.1.

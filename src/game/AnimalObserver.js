@@ -1,4 +1,5 @@
 import { isOpaqueId } from '../blocks/BlockRegistry.js';
+import { seasonBlend } from '../sky/Seasons.js';
 
 // Przejście od oczu zwierzęcia do oczu gracza po granicach wokseli.
 // Skała i ściany zasłaniają, woda, szkło i trzciny pozostają przezroczyste.
@@ -28,11 +29,24 @@ function clearView(world,x,y,z,tx,ty,tz) {
 export class AnimalObserver {
     constructor(world) {
         this.world=world;
+        this.weights = [0, 0, 0, 0];
         this.still=this.noise=this.splash=0;
         this.visible=(x,y,z)=>clearView(world,x,y,z,this.x,this.eyeY,this.z);
     }
 
-    update(dt,player,heldItem,strike=false) {
+    update(dt,player,heldItem,strike=false,days) {
+        // Jedna próbka czasu świata dla wszystkich siedlisk w tej klatce.
+        // Sen i skoki kalendarza nie wymagają nadrabiania dni symulacji.
+        if (Number.isFinite(days)) {
+            const w = seasonBlend(days, this.weights);
+            const s = this.season ??= {};
+            s.spring = w[0];
+            s.summer = w[1];
+            s.autumn = w[2];
+            s.winter = w[3];
+        } else {
+            this.season = undefined;
+        }
         const {pos,vel}=player;
         const moved=this.x!==undefined && ((pos.x-this.x)**2+(pos.z-this.z)**2+
             (pos.y+1-this.y)**2)>Math.max(.0001,dt*dt*.16);

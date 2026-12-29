@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import { blockAtlasTexture } from './TextureAtlas.js';
+import { LEAF_CODE_FIRST, LEAF_PALETTE_LIMIT, LEAF_HASH_GLSL, LEAF_SHED_GLSL, leafSeasonUniforms } from './LeafSeasons.js';
 import { plantWindUniforms, plantShadowState, PLANT_WIND_GLSL } from './PlantWind.js';
 import { viewUniforms, chunkMaskUniforms, CHUNK_MASK_GLSL } from './viewUniforms.js';
 
@@ -599,11 +600,42 @@ function staticCasterMaterials(source) {
         : source.material;
 }
 
+// Przerzedzone zimowe korony przepuszczają także światło słoneczne.
+const crownDepthMaterial = new THREE.ShaderMaterial({
+    vertexShader: `
+        attribute vec4 tint;
+        uniform vec3 uLeafRule[${LEAF_PALETTE_LIMIT}];
+        varying float vDeciduous;
+        ${DEPTH_VERTEX.replace('vUv = uv;', `
+            vUv = uv;
+            float bits = floor(tint.a * 255.0 + 0.5) - ${LEAF_CODE_FIRST}.0;
+            vDeciduous = 0.0;
+            if (bits >= 0.0 && bits < ${LEAF_PALETTE_LIMIT * 8}.0 && mod(bits, 2.0) == 0.0)
+                vDeciduous = uLeafRule[int(floor(bits / 8.0))].y;
+        `)}`,
+    fragmentShader: `
+        ${TERRAIN_DEPTH_LOD}
+        ${LEAF_HASH_GLSL}
+        ${LEAF_SHED_GLSL}
+        uniform sampler2D map;
+        varying vec2 vUv;
+        varying float vDeciduous;
+        void main() {
+            discardTerrainLod();
+            vec4 texel = texture2D(map, vUv);
+            if (texel.a < 0.5 || (uCrownLoss > 0.0 && vDeciduous > 0.9 && shedLeaf(vUv, texel.rgb))) discard;
+        }`,
+    uniforms: { ...cutoutDepthMaterial.uniforms, uCrownLoss: leafSeasonUniforms.uCrownLoss, uLeafRule: leafSeasonUniforms.uLeafRule },
+    colorWrite: false,
+    side: THREE.DoubleSide
+});
+crownDepthMaterial.defaultAttributeValues = { tint: [0, 0, 0, 1] };
+
 export const SHADOW_CASTER_MATERIALS = [
     solidDepthMaterial,
     cutoutDepthMaterial,
     hiddenMaterial,
-    cutoutDepthMaterial
+    crownDepthMaterial
 ];
 
 
@@ -611,7 +643,7 @@ export const SHADOW_CASTER_MATERIALS = [
 
 export function setShadowFastLeaves(on) {
 
-    SHADOW_CASTER_MATERIALS[3] = on ? solidDepthMaterial : cutoutDepthMaterial;
+    SHADOW_CASTER_MATERIALS[3] = on ? solidDepthMaterial : crownDepthMaterial;
 
 }
 

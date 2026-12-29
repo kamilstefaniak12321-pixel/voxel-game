@@ -63,7 +63,7 @@ export function startFlight(a,observer,world) {
     const p = profile(a.kind);
     const x = a.x-observer.x, z = a.z-observer.z;
     const away = x*x+z*z > 0.01 ? Math.atan2(x,z) : a.yaw;
-    a.escapeYaw = away + 0.45*(a.seed-0.5);
+    a.escapeYaw = a.migrationYaw ?? (away + 0.45*(a.seed-0.5));
     a.state = 'takeoff';
     a.speed = a.climb = a.flightTime = a.runDistance = a.stepIn = 0;
     a.flight = a.glide = 0;
@@ -140,8 +140,11 @@ export function flyStep(a,dt,world,observer,splash) {
     a.checkIn -= dt;
     if (a.checkIn <= 0) {
         const dx = a.x-observer.x, dz = a.z-observer.z;
-        if (dx*dx+dz*dz > 4) a.escapeYaw += 0.15*delta(Math.atan2(dx,dz)-a.escapeYaw);
-        const bend = 0.32*Math.sin(t*0.96+a.seed*TAU);
+        // Po ominięciu koron wędrujące stado wraca na wspólny kurs.
+        const migrating = a.migrationYaw !== undefined;
+        if (migrating) a.escapeYaw += .34*delta(a.migrationYaw-a.escapeYaw);
+        else if (dx*dx+dz*dz > 4) a.escapeYaw += 0.15*delta(Math.atan2(dx,dz)-a.escapeYaw);
+        const bend = (migrating ? .09 : .32)*Math.sin(t*0.96+a.seed*TAU);
         const space = chooseCourse(a,world,p,a.escapeYaw+bend,false);
         // Po wykryciu przeszkody trzymamy się wybranej strony, zamiast
         // na przemian wybierać dwa jednakowo dobre obejścia drzewa.

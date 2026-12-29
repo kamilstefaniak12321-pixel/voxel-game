@@ -1,4 +1,5 @@
 import { leafSeasonUniforms, leafCode, LEAF_VERTEX_PARS_GLSL, LEAF_VERTEX_GLSL, LEAF_FRAGMENT_PARS_GLSL, LEAF_FRAGMENT_GLSL } from './LeafSeasons.js';
+import { plantSeasonInfo } from '../blocks/plantSeasons.js';
 import { BARK_SHEETS, BARK_GRID, barkLookup } from './BarkSheets.js';
 import { LYING_TURNS } from '../blocks/lyingLogs.js';
 import { setPlantDrawData } from './PlantDrawData.js';
@@ -497,9 +498,8 @@ blockMaterial.onBeforeCompile = (shader, renderer, nested = false) => {
                 `#include <fog_vertex>
                 vSkyDirection = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition;
 
-                // a = 1 (też bez atrybutu - inne siatki) - bez zmiany koloru.
-                // a=0: biome tint on green texels; a=128/255: complete
-                // linear albedo tint for generated plant models; a=1: none.
+                // tint.a w bajtach: 0–127 klimat, 128–191 kolor modelu,
+                // od 192 sama tekstura. W każdym zakresie także kod pory.
                 // 4.0 = 255 / GRASS_TINT_UNIT (config.js).
                 vTint = tint.a < 0.5 ? vec4(tint.rgb * 4.0, 0.0)
                     : tint.a < 0.75 ? vec4(tint.rgb, 1.0) : vec4(1.0, 1.0, 1.0, 0.0);
@@ -788,6 +788,10 @@ leafMaterial.onBeforeCompile = (shader, renderer) => {
                     diffuseColor.rgb = texture2D(uAtlasAverage, vMapUv).rgb * 0.38;
                 }
                 diffuseColor.a = 1.0;
+            #else
+                // vLeaf.x koduje 1 + zimę gatunku i opcjonalnie 4 za teksturę jesieni.
+                if (uCrownLoss > 0.0 && vLeaf.x > 0.5 && vLeaf.w < 0.5 && mod(vLeaf.x, 4.0) > 1.9
+                    && shedLeaf(vMapUv, diffuseColor.rgb)) diffuseColor.a = 0.0;
             #endif
             #include <color_fragment>`
         );
@@ -1522,6 +1526,29 @@ const NO_TURN = [0, 0, 0, 0, 0, 0];
 const SIDE_FACES = [true, true, false, false, true, true];
 const LYING_END_FACES = { x: [0, 1], z: [4, 5] };
 
+// Dolne trzy bity określają siłę zmiany zieleni, wyższe wskazują
+// termin kwitnienia w uFlowerFade. Tylko kwiaty bez etapów dostają
+// taki termin. Paczki z etapami mają własny kalendarz w plantSeasons.
+const BLOOM = { crocus: 1, dandelion: 2, poppy: 3, cornflower: 3, chamomile: 3, heather: 4 };
+
+function groundSeasonCode(name, block) {
+    // Rośliny wynurzone płowieją, podwodne pozostają zielone.
+    const bank = block.riverPlant?.kind;
+    if (bank === 'cattail' || bank === 'sedge') return 7;
+    if (bank === 'loosestrife') return 3 * 8 + 7;
+    if (bank === 'lily') return 3 * 8 + 4;
+    if (bank === 'duckweed') return 3;
+    if (name === 'moss' || name === 'moss_carpet') return 3;
+    if (block.tint) return 7;
+    if (block.bush || block.vine || block.lowPlant) return 4;
+    if (block.plantPack) {
+        if (block.riverPlant?.tuft?.bracket || block.riverPlant?.tuft?.coating) return 0;
+        return plantSeasonInfo(block.id)?.seasons?.includes(3) ? 2 : 5;
+    }
+    if (block.model === 'cross' && block.cut) return (BLOOM[name] ?? 0) * 8 + 6;
+    return 0;
+}
+
 export const blockRenderData =
     new Array(MAX_BLOCK_ID + 1).fill(null);
 setPlantDrawData(blockRenderData);
@@ -1636,6 +1663,7 @@ for (
         // tylko zielone piksele tekstury (shader niżej).
 
         tint: definition.tint === true,
+        groundCode: groundSeasonCode(name, definition),
         patterns: materialUVs(definition.textures),
 
         uv: FACE_NAMES.map(

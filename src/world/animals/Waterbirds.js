@@ -63,6 +63,14 @@ function swimmer(w,h,kind,rank,seed) {
 
 const group=kind=>kind==='hen' ? 'duck' : kind;
 
+// Ten sam brzeg ma ten sam termin powrotu po ponownym wczytaniu świata.
+// Oswojone zwierzęta i rodziny korzystają z restore, poza tą regułą.
+function awayInWinter(h,season,seed) {
+    if (!season || season.winter <= .18 + .44*h.seed) return false;
+    h.migrant ??= random(seed,Math.floor(h.x),Math.floor(h.z),8368)<.6;
+    return h.migrant;
+}
+
 export class Waterbirds {
     constructor(world) {
         this.world=world;
@@ -95,7 +103,8 @@ export class Waterbirds {
             if ((water!=='lake' && water!=='river') || !openWater(w,wx,top,wz,true)) continue;
             const h={x:wx+.5,y:top+WATER_SURFACE,z:wz+.5,top,dx,dz,seed:random(this.seed,bx,bz,1723)};
             const distance=distance2(h,observer);
-            if (distance<10**2 || distance>range**2 || this.resting.some(r=>distance2(h,r)<14**2)) continue;
+            if (distance<10**2 || distance>range**2 || awayInWinter(h,observer.season,this.seed) ||
+                this.resting.some(r=>distance2(h,r)<(r.until>this.time ? 14**2 : 5**2))) continue;
             if (this.list.some(a=>!inFlight(a) && distance2(h,a.home)<7**2)) continue;
             // Do startu potrzebny jest otwarty prześwit nad brzegiem.
             let clear=true;
@@ -198,6 +207,40 @@ export class Waterbirds {
         return this.list.length>before;
     }
 
+    // Jesienią część dzikich stad rusza na południe. Im bliżej szczytu
+    // jesieni, tym krótszy postój. Odlot odwołuje nawet jeden ptak
+    // zajęty rodziną, dokarmiany albo nadal obserwujący gracza.
+    migrate(a,observer) {
+        const autumn=observer.season?.autumn;
+        if (!autumn) {
+            if (a.migrationTime) a.migrationTime=0;
+            return false;
+        }
+        const h=a.home;
+        h.migrant ??= random(this.seed,Math.floor(h.x),Math.floor(h.z),8368)<.6;
+        if (!h.migrant) return false;
+        a.migrationTime=(a.migrationTime ?? 0)+STEP*autumn*autumn;
+        if (a.migrationTime<32+100*a.seed) return false;
+        a.migrationTime-=4;
+        for (const b of this.list) {
+            if (b.home!==h) continue;
+            if (b.family || b.meals || b.tamed || b.seeking || b.eating>0 ||
+                (b.state!=='swim' && b.state!=='wade') || distance2(b,observer)<11**2) return false;
+        }
+        let delay=.22;
+        for (const b of this.list) {
+            if (b.home!==h) continue;
+            b.state='alert';
+            b.migrationYaw=.58*(h.seed-.5);
+            b.liftAt=this.time+delay;
+            delay+=.32;
+        }
+        h.departed=true;
+        h.until=this.time+45;
+        this.resting.push(h);
+        return true;
+    }
+
     shoreStep(a,observer) {
         if (a.state==='alert') {
             a.feed=Math.max(0,a.feed-STEP*6);
@@ -233,12 +276,13 @@ export class Waterbirds {
             return;
         }
         if (!obstacle && level!==FLEE) {
+            if (!level && this.migrate(a,observer)) return;
             // Groch zainteresuje tylko krzyżówki, gdy gracz da im
             // chwilę na oswojenie się. Alarm ma zawsze pierwszeństwo.
             const peas=!heron && !swan && observer.peas && observer.still>=1.5 && a.calmTime>=1.5;
             const comfort=a.seeking ? (swan ? 2.05 : 1.65) : peas ? .82*range : 0;
             forageStep(a,STEP,this.world,this.neighbors,this.onSplash,
-                level===WATCH || peas ? observer : null,comfort);
+                level===WATCH || peas ? observer : null,comfort,observer.season);
             return;
         }
         // Stado zauważa alarm w krótkich odstępach, a nie jednocześnie.
@@ -260,7 +304,13 @@ export class Waterbirds {
             this.accumulator=Math.max(0,this.accumulator-STEP);
             this.time+=STEP;
             let n=0;
-            for(const h of this.resting) if(h.until>this.time && distance2(h,observer)<85**2) this.resting[n++]=h;
+            // Po odlocie inne stada mogą zająć sąsiedni brzeg, ale ta sama
+            // grupa nie pojawi się i nie poleci ponownie w trakcie tej jesieni.
+            for(const h of this.resting) {
+                if ((h.until>this.time || (h.departed &&
+                    (observer.season?.autumn || awayInWinter(h,observer.season,this.seed)))) &&
+                    distance2(h,observer)<85**2) this.resting[n++]=h;
+            }
             this.resting.length=n;
             if (low && this.list.length>5) {
                 this.list.sort((a,b)=>Number(!!b.family)-Number(!!a.family) || distance2(a,observer)-distance2(b,observer));

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { seasonWeights } from '../sky/Seasons.js';
+import { seasonBlend } from '../sky/Seasons.js';
 
 import { LEGACY_TERRAIN_HEIGHT, SEA_LEVEL } from '../config.js';
 
@@ -690,6 +690,7 @@ export class Weather {
 
     update(days, dt, x, z, y = this.seaLevel) {
 
+        if (this.ready && Math.abs(days - this.days) > 0.75) this.reset();
         this.days = days;
         this.clock += dt;
 
@@ -914,7 +915,7 @@ export class Weather {
 
         // Podstawa chmur: latem wyżej, zimą niżej, w deszczu opada.
 
-        const season = seasonWeights(days, 2, this.season);
+        const season = seasonBlend(days, this.season);
         const shift = this.baseShiftTarget();
 
         // (Powoli - ok. 3 godzin gry: chmury nie spadają na góry w oczach.)

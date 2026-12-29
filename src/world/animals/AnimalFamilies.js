@@ -4,6 +4,35 @@ import { compatibleShore, stepShore } from './ShoreFamily.js';
 import { compatiblePond, stepPond } from './PondFamily.js';
 import { compatibleHedgehog, stepHedgehog } from './HedgehogFamily.js';
 import { FLEE } from './AnimalAwareness.js';
+import { seedToNumber } from '../Noise.js';
+
+// Okno zalotów otwiera się w różnych terminach w różnych siedliskach.
+// Wagi oznaczają udział miejsc, nie szansę losowaną co klatkę.
+const COURTSHIP = {
+    duck:       [1, .6, .18, .05],
+    swan:       [1, .5, .15, .12],
+    heron:      [1, .45, .05, 0],
+    hedgehog:   [.82, 1, .14, 0],
+    beaver:     [.83, .4, .45, 1],
+    otter:      [.95, 1, .7, .52],
+    frog:       [1, .48, .04, 0],
+    roach:      [1, .62, .08, 0],
+    perch:      [1, .52, .12, .02],
+    pike:       [1, .23, .05, .18],
+    trout:      [.25, .18, 1, .5],
+    crayfish:   [.5, .65, 1, .1],
+    turtle:     [.82, 1, .38, .16],
+    jelly:      [.75, 1, .78, .51],
+    sardine:    [.87, 1, .6, .5],
+    mackerel:   [1, .9, .43, .21]
+};
+
+export function courtshipShare(kind, season) {
+    // Ryby rafowe mogą tworzyć pary przez cały rok.
+    const w = COURTSHIP[kind];
+    if (!season || !w) return 1;
+    return season.spring*w[0] + season.summer*w[1] + season.autumn*w[2] + season.winter*w[3];
+}
 
 const distance2 = (a,b) => (a.x-b.x)**2 + (a.y-b.y)**2 + (a.z-b.z)**2;
 const calm = a => a && a.reaction!==FLEE && !a.dead && a.visible!==false &&
@@ -186,7 +215,12 @@ export class AnimalFamilies {
             if (a.family || a.kinKey || !calm(a) || (a.age ?? a.clock ?? 0)<3) continue;
             const d=distance2(a,observer);
             if (d>(low ? 14 : 22)**2 || this.reserved.has(this.key(a))) continue;
-            if (this.sites.has(site(identity(a)))) continue;
+            const location = site(identity(a));
+            if (this.sites.has(location)) continue;
+            // Tylko nowe pary. Zmiana pory nie rozdziela rodziców,
+            // nie przerywa opieki ani nie resetuje wieku młodych.
+            const share = courtshipShare(familyKind(a), observer.season);
+            if (share < 1 && seedToNumber(this.seed + '/' + location) / 4294967296 >= share) continue;
             // Przy podobnej odległości preferuj zwierzęta znane graczowi
             // i inny gatunek niż rodzina obserwowana tuż obok.
             const score=d-16*(a.meals || 0)+120*h.active.some(f=>f.kind===familyKind(a));

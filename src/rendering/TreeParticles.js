@@ -1,4 +1,4 @@
-import { leafPhase, seasonLeafColor } from './LeafSeasons.js';
+import { LEAF_PALETTES, leafPaletteIndex, leafPhase, seasonLeafColor, blossomStrength, smooth } from './LeafSeasons.js';
 import * as THREE from 'three';
 
 import { CHUNK_SIZE, CHUNK_HEIGHT } from '../config.js';
@@ -157,11 +157,15 @@ export function fruitOf(definition) {
 // Ile liści spada w danej fazie roku (1 = jak latem): jesienią do 3,5 raza
 // więcej (najwięcej w środku jesieni), zimą i wczesną wiosną mało.
 
-export function leafFallRate(phase) {
+export function leafFallRate(phase, species) {
     const p = ((phase % 4) + 4) % 4;
-    if (p >= 2 && p < 3) return 1 + 2.5 * Math.sin(Math.PI * (p - 2));
-    if (p >= 3) return 0.35;
-    return p < 0.5 ? 0.35 + 1.3 * p : 1;
+    const growth = smooth(0.06, 0.72, p) * (1 - smooth(2.57, 3.2, p));
+    const fall = smooth(1.86, 2.52, p) * (1 - smooth(2.52, 3.14, p));
+    const amount = 0.22 + 0.78 * growth + 2.5 * fall;
+    if (!species) return amount;
+    // Świerk gubi pojedyncze igły, modrzew sypie nimi jak drzewa liściaste.
+    const { change } = LEAF_PALETTES[leafPaletteIndex(species)];
+    return (0.32 + 0.34 * growth) * (1 - change) + amount * change;
 }
 
 
@@ -385,13 +389,22 @@ export class TreeParticles {
 
     leaf(cell) {
 
+        const definition = getBlockDefinition(getBlockTypeById(cell.id));
+        const species = definition?.leafSeason ?? definition?.tree;
+        if (this.phase !== null && Math.random() * Math.max(1, this.fall) >= leafFallRate(this.phase, species)) return;
+
         const colors = this.palette(cell.id, 'leaf');
         if (!colors) return;
 
         const pick = () => colors[Math.floor(Math.random() * colors.length)];
 
-        const definition = getBlockDefinition(getBlockTypeById(cell.id));
-        const sprites = leafSprites(definition?.tree);
+        // Jeden termin dla całego liścia. Płatki tylko na kwitnącym
+        // drzewie, w pozostałe miesiące spada zwykły liść.
+        const phase = this.phase === null ? null : this.phase + random(-0.15, 0.15);
+        const sprites = leafSprites(species);
+        const sprite = phase !== null && (species === 'cherry' || species === 'jacaranda')
+            ? sprites[Math.random() < 0.84 * blossomStrength(species, phase) ? 0 : 1]
+            : sprites[Math.floor(Math.random() * sprites.length)];
 
         this.position.set(cell.x + random(0.1, 0.9), cell.y - 0.03, cell.z + random(0.1, 0.9));
         this.velocity.set(random(-0.15, 0.15), random(-0.3, -0.1), random(-0.15, 0.15));
@@ -403,11 +416,11 @@ export class TreeParticles {
             // 6 x 6 minipikseli na 0,2-0,26 bloku (minipiksel to ok. 2/3
             // piksela bloku) - liść nie wychodzi za duży.
             size: random(0.2, 0.26),
-            sprite: sprites[Math.floor(Math.random() * sprites.length)],
+            sprite,
             fade: 0.12,
             // Kolor pory roku jak na drzewie (każdy liść z własnym terminem).
-            colors: [pick(), pick(), pick()].map((color) => this.phase === null ? color
-                : seasonLeafColor(color, definition?.tree, this.phase + random(-0.15, 0.15), undefined, false, false, definition?.autumnLeaves === true)),
+            colors: [pick(), pick(), pick()].map((color) => phase === null ? color
+                : seasonLeafColor(color, species, phase)),
             lighting: this.lightingAt(cell.x, cell.y - 1, cell.z),
             gravity: 0.9,
             drag: 2.2,
@@ -424,6 +437,9 @@ export class TreeParticles {
 
     fruit(cell) {
 
+        // Lista komórek przechowuje stan bloku. Jabłko lub oliwka
+        // może spaść tylko wtedy, gdy jest też widoczna w koronie.
+        if (this.world.shownIdOf && this.world.shownIdOf(cell.id, cell.x, cell.y, cell.z) !== cell.id) return;
         const colors = this.palette(cell.id, 'fruit');
         if (!colors) return;
 
@@ -467,7 +483,8 @@ export class TreeParticles {
             // Średnio raz na LEAF_SECONDS z każdego dołu korony; w porywie
             // wiatru trochę częściej.
             const gust = wind ? 0.7 + 0.6 * wind.gust : 1;
-            this.leafBudget += Math.min(MAX_RATE * this.fall, this.count('leaves') / LEAF_SECONDS * gust * this.fall) * this.amount * step;
+            // Rzeczywista częstość zależy od wylosowanego gatunku (leaf).
+            this.leafBudget += Math.min(MAX_RATE, this.count('leaves') / LEAF_SECONDS * gust) * Math.max(1, this.fall) * this.amount * step;
             this.fruitBudget += Math.min(2, this.count('fruits') / FRUIT_SECONDS) * this.amount * step;
 
             for (; this.leafBudget >= 1; this.leafBudget--) {

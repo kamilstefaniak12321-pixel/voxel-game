@@ -70,13 +70,16 @@ function behavior(a, dt, observer, water, splash) {
         begin(a, 'watch', 1.65 + .45 * a.seed);
         a.lookAgain = a.age + 12;
     }
+    // Czas wybieramy przy rozpoczęciu czynności. Zmiana pory roku
+    // nie urywa przewrotu ani nurkowania w połowie.
+    const season = observer?.season;
     if (a.state === 'surface' && a.dive < .04) {
-        begin(a, 'chase', 3.2 + 1.1 * variation);
+        begin(a, 'chase', 3.2 + 1.1 * variation + 1.8 * (season?.spring ?? 0));
     } else if (a.left <= 0) {
         switch (a.state) {
             case 'swim':
-                if (water >= 2) begin(a, 'dive', 2.35 + 1.45 * variation);
-                else if (a.left < -1.5) begin(a, 'chase', 3.2 + variation);
+                if (water >= 2) begin(a, 'dive', 2.35 + 1.45 * variation + 1.75 * (season?.autumn ?? 0));
+                else if (a.left < -1.5) begin(a, 'chase', 3.2 + variation + 1.8 * (season?.spring ?? 0));
                 break;
             case 'dive':
             case 'flee':
@@ -84,7 +87,7 @@ function behavior(a, dt, observer, water, splash) {
                 break;
             case 'chase':
                 if ((a.x - h.x) ** 2 + (a.z - h.z) ** 2 < 3.8 ** 2) {
-                    begin(a, 'play', 2.75 + 1.2 * variation);
+                    begin(a, 'play', 2.75 + 1.2 * variation + (season ? 2.4 * season.summer - season.winter : 0));
                     a.rollStart = Math.round(a.roll / TAU) * TAU;
                 } else if (a.left < -5) begin(a, 'swim', 2.8);
                 break;
@@ -105,7 +108,9 @@ function chooseCourse(a, world, observer, animals) {
     const out = a.state === 'swim' || a.state === 'dive';
     const wave = Math.sin(.78 * a.age + TAU * a.seed);
     const side = (a.rank ? -1 : 1) * (out ? 3.2 * wave : 2.1 * wave);
-    const forward = out ? 5.6 + wave : 1.1;
+    // Latem wypływają dalej, zimą szukają głębi bliżej brzegu.
+    const season = observer?.season;
+    const forward = out ? 5.6 + wave + (season ? 1.25 * season.summer - 2.6 * season.winter : 0) : 1.1;
     let dx = h.x + h.dx * forward + h.dz * side - a.x;
     let dz = h.z + h.dz * forward - h.dx * side - a.z;
     if (flee) {
@@ -156,6 +161,7 @@ function chooseCourse(a, world, observer, animals) {
         }
     }
     a.pace = best === -Infinity ? 0 : flee ? 3.25 : play ? .23 : chase ? 2.12 : 1.48;
+    if (out && season) a.pace *= 1 + .14 * season.spring - .29 * season.winter;
     if (watching) {
         if (a.seeking) {
             const x = a.x - h.x, z = a.z - h.z;

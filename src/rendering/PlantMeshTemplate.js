@@ -1,5 +1,5 @@
 import { GRASS_TINT_UNIT } from '../config.js';
-import { SURFACE_PROFILES } from './SurfaceProfiles.js';
+import { SURFACE_KIND, SURFACE_PROFILES } from './SurfaceProfiles.js';
 
 // Immutable model attributes are compiled once, then copied into the existing
 // chunk/material batch. No instancing shader or visual simplification: face and
@@ -111,7 +111,7 @@ function compile(faces, uv, { cos, sin }, faceUV) {
     return result;
 }
 
-export function lightPlantMeshTemplate(template, sky, lampR, lampG, lampB, atmosphereSky, atmosphereScale, depthShade, climate) {
+export function lightPlantMeshTemplate(template, sky, lampR, lampG, lampB, atmosphereSky, atmosphereScale, depthShade, climate, groundCode = 0) {
     const key = `${sky}:${lampR}:${lampG}:${lampB}:${atmosphereSky}:${atmosphereScale}:${depthShade}`;
     if (key !== template.lightKey) {
         const c = template.colorLookup, a = template.atmosphereLookup;
@@ -140,14 +140,17 @@ export function lightPlantMeshTemplate(template, sky, lampR, lampG, lampB, atmos
         template.depthShade = depthShade;
     }
     const tintKey = climate ? `${climate[0]}:${climate[1]}:${climate[2]}` : '';
-    if (template.tintKey !== tintKey) {
+    if (template.tintKey !== tintKey || template.groundCode !== groundCode) {
         template.tint.set(template.baseTint);
-        if (climate) for (let i = 0; i < template.count; i++) {
-            for (let channel = 0; channel < 3; channel++) {
+        for (let i = 0; i < template.count; i++) {
+            // Także zielone owoce mają własną barwę i etap dojrzewania.
+            if (template.profile[i * 2] !== SURFACE_KIND.FRUIT) template.tint[i * 4 + 3] = 128 + groundCode;
+            if (climate) for (let channel = 0; channel < 3; channel++) {
                 const offset = i * 4 + channel;
                 template.tint[offset] = Math.min(255, Math.round(template.baseTint[offset] * climate[channel] / GRASS_TINT_UNIT));
             }
         }
         template.tintKey = tintKey;
+        template.groundCode = groundCode;
     }
 }

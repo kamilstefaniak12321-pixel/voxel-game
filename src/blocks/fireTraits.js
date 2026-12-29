@@ -15,7 +15,7 @@
 // obraz - rendering/WildfireRenderer.js.
 // ------------------------------------------------------------
 
-import { seasonAt } from '../sky/Seasons.js';
+import { seasonAt, seasonValue } from '../sky/Seasons.js';
 
 // ease - jak łatwo drzewo się zajmuje (1 - zwykłe; iglaste i eukaliptus
 // łatwo, drzewa mokradeł i lasu deszczowego trudno; 0 - wcale),
@@ -90,7 +90,7 @@ export const SURVIVOR_LOSS = 0.35;
 // Pora roku: [wiosna, lato, jesień, zima].
 export const SEASON_FIRE = [0.9, 1.3, 1, 0.4];
 export function seasonFire(days) {
-    return SEASON_FIRE[seasonAt(days).index] ?? 1;
+    return Number.isFinite(days) ? seasonValue(days, SEASON_FIRE) : 1;
 }
 
 // Mokro: deszcz gasi, mokra ziemia po deszczu hamuje (wetness 0-1).

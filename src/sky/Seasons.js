@@ -14,12 +14,11 @@ import { MOON_CYCLE_DAYS, MOON_START_PHASE, SEASON_MOONS, FIRST_SEASON } from '.
 // Nowy świat zaczyna się tuż przed pełnią (MOON_START_PHASE), więc
 // w środku pierwszej pory (FIRST_SEASON - wiosna).
 //
-// Ten plik niczego nie rysuje ani nie zmienia - tylko odpowiada na
-// pytanie "jaka jest pora". Co od pory zależy (kwiaty, a w przyszłości
-// kolory liści, śnieg, pogoda), pyta tutaj:
+// Kalendarz służy do zdarzeń i komunikatów. Dla zjawisk, które
+// nie zmieniają się w jedną noc, używamy wag zamiast numeru pory:
 //   seasonAt(days)       - która pora, który dzień, jaki postęp,
-//   seasonWeights(days)  - płynne udziały czterech pór (do mieszania
-//                          kolorów bez skoku na granicy pór),
+//   seasonBlend(days)    - wspólny rytm roślin, pogody i zwierząt,
+//   seasonWeights(days, blendDays) - przejście o wybranej długości,
 //   yearPosition(days)   - miejsce w roku w dobach (0 = początek wiosny).
 // Bez stanu i bez zapisu: istniejące światy mają porę od razu.
 // ------------------------------------------------------------
@@ -111,17 +110,29 @@ export function seasonWeights(days, blendDays = 2, out = [0, 0, 0, 0]) {
     out[0] = out[1] = out[2] = out[3] = 0;
     out[index] = 1;
 
-    if (half > 0 && inside < half) {
-        const share = 0.5 - inside / (2 * half);
+    const distance = Math.min(inside, SEASON_DAYS - inside);
+    if (distance < half) {
+        // Pochodna jest zerowa na obu końcach przejścia i ciągła w nowiu.
+        const t = 0.5 * (1 - distance / half);
+        const share = t * t * (3 - 2 * t);
         out[index] = 1 - share;
-        out[(index + 3) % 4] = share;
-    }
-    else if (half > 0 && inside > SEASON_DAYS - half) {
-        const share = 0.5 - (SEASON_DAYS - inside) / (2 * half);
-        out[index] = 1 - share;
-        out[(index + 1) % 4] = share;
+        out[(index + (inside < half ? 3 : 1)) % 4] = share;
     }
 
     return out;
 
+}
+
+// Przy ośmiodniowej porze zmiana zaczyna się 3,2 doby przed nowiem,
+// a kończy 3,2 doby po nim. W środku pory zostaje 1,6 doby pełni.
+export function seasonBlend(days, out) {
+    return seasonWeights(days, 0.8 * SEASON_DAYS, out);
+}
+
+const scratch = [0, 0, 0, 0];
+
+// Dla wartości zmiennych przez cały rok, np. podatności na ogień.
+export function seasonValue(days, values) {
+    const w = seasonBlend(days, scratch);
+    return w[0]*values[0] + w[1]*values[1] + w[2]*values[2] + w[3]*values[3];
 }

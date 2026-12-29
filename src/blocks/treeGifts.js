@@ -22,7 +22,7 @@
 // ------------------------------------------------------------
 
 import { DAY_LENGTH_MINUTES } from '../config.js';
-import { seasonAt } from '../sky/Seasons.js';
+import { seasonAt, seasonValue } from '../sky/Seasons.js';
 
 export const DAY_SECONDS = DAY_LENGTH_MINUTES * 60;
 
@@ -113,10 +113,18 @@ export const giftKey = (species) => (Object.hasOwn(TREE_GIFTS, species ?? '') ? 
 
 // Mnożnik pory roku w chwili `days` (0 - nic nie płynie).
 export function seasonFlow(gift, days) {
+    // Żywica płynie cały rok. Dla soków zachowujemy okno zbioru,
+    // a w jego obrębie stopniowo otwieramy i zamykamy przepływ.
+    if (gift.seasons.every(v => v > 0)) return seasonValue(days, gift.seasons);
     const season = seasonAt(days);
     let flow = gift.seasons[season.index] ?? 0;
     if (gift.lateWinter && season.index === 3 && season.progress >= 0.5) flow = Math.max(flow, gift.lateWinter);
-    return flow;
+    if (!flow) return 0;
+    const from = gift.lateWinter && season.index === 3 ? 0.5 : 0;
+    const wake = gift.lateWinter && season.index === 0 ? 1 : season.progress - from;
+    const rest = gift.lateWinter && season.index === 3 ? 1 : 1 - season.progress;
+    const t = Math.min(1, Math.min(wake, rest) / 0.18);
+    return flow * t * t * (3 - 2 * t);
 }
 
 // Mnożnik pory doby (soki): average - bez rozróżniania dnia i nocy

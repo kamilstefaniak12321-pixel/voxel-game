@@ -108,7 +108,7 @@ export class MarinePopulation {
         const immersion = nearBed ? depth - (1.7 + 2.1 * roll(5)) :
             layer * 21 + 1.4 + (kind === 'turtle' ? 3.8 : 8) * roll(5);
         const level = Math.max(y + 2.05, surface - Math.max(1.05, immersion));
-        return { x: x + 0.5, y: level, z: z + 0.5, surface, kind, key,
+        return { x: x + 0.5, y: level, z: z + 0.5, surface, seafloor: y + 1, kind, key,
             seed: Math.floor(roll(6) * 4294967296) };
     }
 

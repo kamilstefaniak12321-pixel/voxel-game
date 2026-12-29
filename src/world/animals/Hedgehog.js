@@ -67,8 +67,11 @@ export function hedgehogVariant(roll) {
 
 // Czy o tej porze doby jeż jest na nogach. shift - osobiste przesunięcie
 // (część doby): jedne jeże wstają wcześniej, inne później.
-export function hedgehogNight(timeOfDay, shift = 0) {
-    return timeOfDay >= HEDGEHOG.dusk + shift || timeOfDay < HEDGEHOG.dawn + shift * 0.5;
+export function hedgehogNight(timeOfDay, shift = 0, season) {
+    // Jesienią wcześniej wychodzi na żer. Kiedy nadchodzi zima,
+    // wyjścia stają się coraz krótsze, aż jeż zostaje w krzewie.
+    const delay = season ? .024 * season.summer - .042 * season.autumn + .2 * season.winter : 0;
+    return timeOfDay >= HEDGEHOG.dusk + shift + delay || timeOfDay < HEDGEHOG.dawn + shift * 0.5 - delay;
 }
 
 const blocked = (id) => isSolidId(id) && !isPassableId(id);
@@ -196,11 +199,13 @@ export class Hedgehog {
         this.timer = seconds;
     }
 
-    pickTarget() {
+    pickTarget(season) {
         const r = this.random;
         const family = this.family;
+        // Małe nie muszą nadążać za letnimi wyprawami dorosłych.
         const range = family?.stage === 'care' && family.parent === this
-            ? 2.6 + 4 * family.growth : HEDGEHOG.range;
+            ? 2.6 + 4 * family.growth
+            : HEDGEHOG.range - (season ? 2.4 * season.spring + 1.2 * season.autumn + 6 * season.winter : 0);
         for (let tries = 0; tries < 6; tries++) {
             const angle = r() * TAU, distance = 1.5 + r() * (range - 1.5);
             const x = this.home.x + 0.5 + Math.sin(angle) * distance, z = this.home.z + 0.5 + Math.cos(angle) * distance;
@@ -246,7 +251,7 @@ export class Hedgehog {
         this.enter('eat', HEDGEHOG.eat);
     }
 
-    // env: { timeOfDay, winter, players: [{ id, x, y, z, speed, food }] }.
+    // env: { timeOfDay, season, winter, players: [{ id, x, y, z, speed, food }] }.
     update(dt, env) {
 
         const H = HEDGEHOG;
@@ -259,8 +264,11 @@ export class Hedgehog {
         this.trust = Math.max(0, this.trust - dt);
         this.timer -= dt;
 
-        const night = hedgehogNight(env.timeOfDay, this.shift) && !env.winter;
-        this.hibernating = Boolean(env.winter);
+        const season = env.season;
+        // Śpiochy zasypiają wcześniej i budzą się później. Miot dzieli
+        // przesunięcie matki, więc młode nie wychodzą same przed wiosną.
+        this.hibernating = season ? season.winter >= .58 - 5 * this.shift : Boolean(env.winter);
+        const night = !this.hibernating && hedgehogNight(env.timeOfDay, this.shift, season);
 
         // Najbliższy człowiek.
         let nearest = null, distance = Infinity;
@@ -377,12 +385,12 @@ export class Hedgehog {
             if (result === 'there' || this.timer <= 0 || this.stuck > 3) {
                 this.stuck = 0;
                 this.target = null;
-                if (this.random() < 0.6) this.enter('sniff', 1.8 * (1 + Math.floor(this.random() * 2)));
+                if (this.random() < .6 + .34 * (season?.autumn ?? 0)) this.enter('sniff', 1.8 * (1 + Math.floor(this.random() * 2)));
                 else this.enter('idle', 0.8 + this.random() * 2.2);
             }
         }
         else if (this.timer <= 0) {
-            this.target = this.pickTarget();
+            this.target = this.pickTarget(season);
             this.enter('walk', 3 + this.random() * 6);
         }
 

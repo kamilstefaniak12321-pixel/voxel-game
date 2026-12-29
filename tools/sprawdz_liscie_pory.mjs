@@ -56,7 +56,7 @@ const { itemUses } = await import('../src/items/uses.js');
 const { TINDERS } = await import('../src/game/CampfireState.js');
 const { getRecipe } = await import('../src/crafting/Crafting.js');
 const { GROUPS } = await import('../src/crafting/recipes.js');
-const { blockRenderData } = await import('../src/rendering/BlockRenderData.js');
+const { blockRenderData, plantMaterial, leafMaterial, blockMaterial } = await import('../src/rendering/BlockRenderData.js');
 const { buildChunkGeometry, setLeafParts } = await import('../src/rendering/ChunkMesher.js');
 const { fruitOf, leafFallRate, TreeParticles } = await import('../src/rendering/TreeParticles.js');
 const { Chunk } = await import('../src/world/Chunk.js');
@@ -193,29 +193,60 @@ check(Math.abs(L.leafStage(3.999).grey - L.leafStage(0.001).grey) < 0.01, 'Konie
     check(U.uLeafAutumn.value.length === L.LEAF_PALETTE_LIMIT && U.uLeafRule.value.length === L.LEAF_PALETTE_LIMIT, 'Tablice palet pełnej długości');
     const render = source('src/rendering/BlockRenderData.js');
     check(render.includes('LEAF_FRAGMENT_GLSL') && render.includes('LEAF_VERTEX_GLSL') && render.includes('leafSeasonUniforms') && !render.includes('isWebGL2'), 'Shader bloków ma pory roku liści (bez ścieżki WebGL 1 - gra wymaga WebGL 2)');
-    check(L.LEAF_FRAGMENT_GLSL.includes('uLeafPhase') && L.LEAF_FRAGMENT_GLSL.includes('uLeafSnow') && L.LEAF_VERTEX_GLSL.includes('tint.a'), 'Kod GLSL czyta fazę roku, śnieg i kod liścia');
+    check(L.LEAF_FRAGMENT_PARS_GLSL.includes('uLeafPhase') && L.LEAF_FRAGMENT_GLSL.includes('uLeafSnow') && L.LEAF_VERTEX_GLSL.includes('tint.a'), 'Kod GLSL czyta fazę roku, śnieg i kod liścia');
     check(source('src/game/Game.js').includes('setLeafSeason(days)'), 'Gra podaje czas liściom co klatkę');
 }
 
 
-// Daleki teren: kolory koron skokami - kilkanaście przebudów siatek na rok.
+// Płynna zmiana na wszystkich dystansach. Siatki, palety i programy
+// pozostają te same nawet po skoku czasu i otwarciu świata bez pór.
 {
-    const steps = [];
-    for (let phase = 0; phase < 4; phase += 0.002) {
-        const step = L.leafSeasonStep(yearAt(phase));
-        if (steps.at(-1) !== step) steps.push(step);
-        const near = at('birch', phase), far = at('birch', step);
-        check(Math.max(Math.abs(near.r - far.r), Math.abs(near.g - far.g), Math.abs(near.b - far.b)) <= 0.22, `Daleki teren nie odstaje od bliskiego (faza ${phase.toFixed(3)}: krok ${step})`);
+    const { FarTerrain, createFarTerrainMaterial } = await import('../src/world/FarTerrain.js');
+    const far = Object.assign(Object.create(FarTerrain.prototype), { workers: [], rebuildAll() { this.rebuilt++; }, rebuilt: 0 });
+    far.prepareColors();
+    const palette = far.surfaceAlbedoPalette, kinds = far.kindColors;
+    const compile = material => {
+        const shader = { ...THREE.ShaderLib.lambert, uniforms: {} };
+        material.onBeforeCompile(shader);
+        return shader;
+    };
+    const distant = compile(createFarTerrainMaterial());
+    check(distant.vertexShader.includes('leafAtSeason(vColor.rgb') && distant.vertexShader.includes('grassAtSeason(vColor.rgb'),
+        'Horyzont liczy tę samą barwę trawy i liści w wierzchołkach');
+    for (const material of [leafMaterial, plantMaterial, blockMaterial]) {
+        const near = compile(material);
+        check(near.fragmentShader.includes('grassAtSeason(diffuseColor.rgb') && near.fragmentShader.includes('leafAtSeason(diffuseColor.rgb'),
+            'Barwa na blokach i modelach');
+        for (const name of ['uLeafPhase', 'uLeafSeason', 'uGrassTone', 'uLeafRule']) {
+            equal(near.uniforms[name] === distant.uniforms[name], true, `Blisko i daleko wspólny uniform ${name}`);
+        }
     }
-    check(steps.length >= 8 && steps.length <= 16, `Daleki teren: ${steps.length} kroków koloru na rok`);
-    equal(L.leafSeasonStep(yearAt(1.2)), L.leafSeasonStep(yearAt(1.9)), 'Latem daleki teren się nie przebudowuje');
-    equal(L.leafSeasonStep(yearAt(3.3)), L.leafSeasonStep(yearAt(3.9)), 'Zimą daleki teren się nie przebudowuje');
-    const { FarTerrain } = await import('../src/world/FarTerrain.js');
-    let rebuilt = 0;
-    const far = Object.assign(Object.create(FarTerrain.prototype), { colorsReady: true, leafPhase: null, prepareColors() { rebuilt++; } });
-    check(far.setLeafSeason(yearAt(1.5)) === true && far.setLeafSeason(yearAt(1.6)) === false && rebuilt === 1, 'Kolory liczone raz na krok');
-    check(far.setLeafSeason(yearAt(2.5)) === true && far.leafPhase > 2 && far.leafPhase < 2.6, 'Jesień w dalekim terenie');
-    check(far.setLeafSeason(null) === true && far.leafPhase === null && far.setLeafSeason(null) === false, 'Świat bez pór roku: daleki teren jak dawniej');
+    const grass = phase => {
+        L.setLeafSeason(yearAt(phase));
+        return far.colors.grass_top.clone();
+    };
+    const spring = grass(0.5), summer = grass(1.5), autumn = grass(2.5), winter = grass(3.5);
+    check(spring.g > summer.g && spring.r > summer.r && autumn.r > autumn.g && winter.b > autumn.b && saturation(winter) < saturation(autumn),
+        'Świeża zieleń traw, głębokie lato, złota jesień i przygaszona zima');
+    check(at('oak', 0.5).g > at('oak', 1.5).g && at('oak', 0.5).r > at('oak', 1.5).r, 'Wiosną jaśniejsze, młode liście');
+    const texel = new THREE.Color(0.81, 0.30, 0.48);
+    const cherry = p => L.seasonLeafColor(texel, 'cherry', p);
+    check(cherry(0.5).equals(texel) && cherry(1.5).g > cherry(1.5).r && cherry(2.6).r > cherry(2.6).g && saturation(cherry(3.5)) < 0.4,
+        'Wiśnia kwitnie wiosną, latem zielenieje, jesienią rdzewieje, zimą szarzeje');
+    const purple = new THREE.Color(0.23, 0.08, 0.47);
+    check(L.seasonLeafColor(purple, 'jacaranda', 1.2).equals(purple)
+        && L.seasonLeafColor(purple, 'jacaranda', 3.5).g > 0.2, 'Jakaranda ma własny czas kwitnienia i zieleń zimą');
+    const sample = phase => [...grass(phase).toArray(), ...at('birch', phase).toArray(), ...cherry(phase).toArray(),
+        ...L.leafSeasonUniforms.uFlowerFade.value.toArray(), leafFallRate(phase)];
+    let last = sample(-0.001);
+    for (let step = 0; step <= 4001; step++) {
+        const now = sample(step * 0.001);
+        check(now.every((value, i) => Math.abs(value - last[i]) < 0.011), `Płynne przejście roku na etapie ${step}`);
+        last = now;
+    }
+    L.setLeafSeason(null);
+    check(far.colors.grass_top.equals(summer) && far.surfaceAlbedoPalette === palette && far.kindColors === kinds && far.rebuilt === 1,
+        'Wyłączenie pór przywraca kolor, roczny cykl nie przebudowuje kafli');
     const whole = L.seasonLeafColor(new THREE.Color(0.2, 0.2, 0.12), 'birch', 2.7, new THREE.Color(), false, true);
     check(whole.r > whole.b * 3, 'Średni kolor korony (nie czysto zielony) też zmienia barwę');
 }
@@ -290,6 +321,30 @@ check(blockRenderData[getBlockId('banyan_roots')].leafCode === 0 && blockRenderD
         check(bare.every((row) => row[0] === neutral && row[3] >= L.leafCode('maple') && row[3] <= L.leafCode('maple') + 6), `${what}: chunk bez koloru biomu`);
     }
     setLeafParts(false);
+    const ground = (type, climate) => build([[8, 8, 8, type]], climate).map(row => row[3]);
+    const meadow = tintOf([64, 64, 64], 255), arid = tintOf([255, 38, 158], 0);
+    for (const type of ['grass', 'short_grass', 'tall_grass', 'clover', 'fern']) {
+        check(ground(type, meadow).every(byte => byte === 7) && ground(type, arid).every(byte => byte === 1),
+            `${type}: silniejsze zmiany na łące niż na sawannie`);
+    }
+    check(ground('grass', null).every(byte => byte === 199), 'Płaski świat bez koloru biomu dostaje pory i zachowuje kolor tekstury');
+    check(ground('moss', meadow).every(byte => byte === 3), 'Mech pozostaje bardziej zielony niż trawa');
+    const { applyPlantModelLevel } = await import('../src/rendering/PlantModelLevels.js');
+    for (const level of ['simple', 'semi', 'detailed']) {
+        applyPlantModelLevel(level);
+        check(ground('tall_grass', meadow).every(byte => byte === 7 || byte === 135), `${level}: kępy trawy`);
+        for (const [type, group] of [['crocus', 1], ['dandelion', 2], ['poppy', 3], ['heather', 4]]) {
+            check(ground(type, meadow).every(byte => Math.floor((byte % 64) / 8) === group), `${level}: termin kwitnienia ${type}`);
+        }
+        for (const [type, code] of [['cattail', 7], ['river_sedge', 7], ['purple_loosestrife', 31], ['water_lily', 28], ['duckweed', 3]]) {
+            const values = ground(type, meadow);
+            // Rośliny pływające mają także ściany wody, bez sezonowego koloru.
+            const water = type === 'water_lily' || type === 'duckweed';
+            check(values.includes(128 + code) && values.includes(255) === water &&
+                values.every(byte => byte === 128 + code || byte === 255), `${level}: rośliny nad wodą, ${type}`);
+        }
+        check(ground('water_milfoil', meadow).every(byte => byte === 128 || byte === 255), `${level}: rośliny zanurzone bez barwy runa`);
+    }
     check(L.LEAF_TINT_BYTES[Math.round(GRASS_TINT_UNIT)] === Math.round(GRASS_TINT_UNIT) && L.LEAF_TINT_BYTES[0] === 0 && L.LEAF_TINT_BYTES[255] < 255, 'Łagodzenie koloru: neutralny zostaje neutralny');
     for (let byte = 1; byte < 256; byte++) check(L.LEAF_TINT_BYTES[byte] >= L.LEAF_TINT_BYTES[byte - 1], 'Łagodzenie koloru jest monotoniczne');
 }
@@ -328,8 +383,11 @@ check(leafFallRate(3.5) < 0.5 && leafFallRate(0.1) < 0.6, 'Zimą i na przedwioś
     check(Math.abs(particles.phase - 2.5) < 1e-9 && particles.fall > 3, 'Cząsteczki znają porę roku');
     particles.setSeason(null);
     check(particles.phase === null && particles.fall === 1, 'Cząsteczki w świecie bez pór roku');
-    const code = source('src/rendering/TreeParticles.js');
-    check(code.includes('seasonLeafColor(color, definition?.tree, this.phase'), 'Spadający liść ma kolor pory roku swojego gatunku');
+    check(leafFallRate(2.5, 'spruce') < 1 && leafFallRate(2.5, 'mangrove') < 1 && leafFallRate(2.5, 'larch') > 3,
+        'Jesienią świerk i namorzyn nie gubią liści jak modrzew');
+    particles.world = { shownIdOf: () => getBlockId('jablon_leaves_jablka_growing') };
+    particles.palette = () => assert.fail('Nie ma owoców poza porą jabłoni');
+    particles.fruit({ x: 0, y: 1, z: 2, id: getBlockId('jablon_leaves_jablka') });
 }
 
 

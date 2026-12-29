@@ -133,7 +133,8 @@ export class Hedgehogs {
         const env = this.env;
 
         env.timeOfDay = days - Math.floor(days);
-        env.winter = seasonAt(days).index === 3;
+        env.season = game.diver?.season;
+        env.winter = !env.season && seasonAt(days).index === 3;
 
         // Gracz: prędkość z przebytej drogi (działa też na tratwie i w locie).
         const me = this.me;

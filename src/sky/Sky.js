@@ -232,6 +232,7 @@ export class Sky {
 
         this.atmosphere = natural
             ? sampleLightingPalette(this.celestial.sunHeight, {
+                sunEast: this.celestial.sunDirection.x,
                 cloudCover: this.cloudCover * (1 - this.space),
                 eclipse: this.state.eclipse,
                 moonHeight: this.celestial.moonHeight,
@@ -313,8 +314,11 @@ export class Sky {
                 state.zenith.setRGB(...sample.visual.zenith);
                 state.horizon.setRGB(...sample.visual.horizon);
                 state.sunset = sample.visual.sunset;
-                state.sunsetColor.setRGB(...sample.visual.sunsetColor);
-                state.sunsetHigh.setRGB(...sample.visual.sunsetHigh);
+                // /niebo ma pierwszeństwo również w palecie naturalnej.
+                if (!this.variant.sunsetColor) {
+                    state.sunsetColor.setRGB(...sample.visual.sunsetColor);
+                    state.sunsetHigh.setRGB(...sample.visual.sunsetHigh);
+                }
                 state.sunHalo.setRGB(...sample.visual.sunHalo);
                 if (this.space === 0) state.sunDiscColor.setRGB(...sample.sunDiscColor);
                 state.moonBrightness *= sample.cloudTransmission;

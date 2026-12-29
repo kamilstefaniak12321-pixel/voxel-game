@@ -130,12 +130,17 @@ export class Moon {
 
                     vec3 normal = vec3(p, sqrt(max(0.0, 1.0 - dot(p, p))));
 
-                    float lit = step(0.0, dot(normal, uLight));
+                    float incidence = dot(normal, uLight);
+                    float lit = step(0.0, incidence);
+                    // Chłodna granica cienia i srebrne stopnie światła.
+                    // Podział trzyma się komórek również w paczce gracza.
+                    float silver = floor(4.0 * max(0.0, incidence) + 0.5) * 0.25;
+                    vec3 tint = mix(vec3(0.63, 0.76, 0.94), vec3(1.05, 1.03, 0.97), silver);
 
 
                     float aboveHorizon = smoothstep(uHorizonDip - 0.003, uHorizonDip + 0.003, normalize(vWorld).y);
 
-                    vec3 color = texel.rgb * uColor * (lit + uEarthshine) * uBrightness * aboveHorizon;
+                    vec3 color = texel.rgb * tint * uColor * (lit + uEarthshine) * uBrightness * aboveHorizon;
 
                     gl_FragColor = vec4(color, 1.0);
 

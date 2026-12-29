@@ -4,13 +4,13 @@
         "plantain"
     ],
     "kolory": {
-        "lisc": "#4a8a30",
-        "liscJasny": "#6aa848",
-        "liscCiemny": "#2e6420",
-        "lodyga": "#5a7a3a",
-        "kwiat": "#8a7a52",
-        "kwiatJasny": "#b8a878",
-        "kwiatCiemny": "#5e5034"
+        "lisc": "#5b843f",
+        "liscJasny": "#83ab5b",
+        "liscCiemny": "#335837",
+        "lodyga": "#66783d",
+        "kwiat": "#92784b",
+        "kwiatJasny": "#c2a671",
+        "kwiatCiemny": "#624d32"
     },
     "etapy": [
         {

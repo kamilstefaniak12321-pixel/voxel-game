@@ -73,7 +73,7 @@
 
 /* Scena w menu zachowuje krajobraz i układ, a deski zastępują jasny panel.
    Kolory muszą być podane również tutaj, bo scena ma lokalne zmienne. */
-#menu .scene-menu {
+#menu :is(.scene-menu, .camp-menu) {
     --text-color: #eee8dc;
     --text-muted: #d0c9bd;
     --text-danger: #efb0a3;
@@ -121,9 +121,10 @@
     text-shadow: 2px 2px 0 #25231f;
 }
 
-#menu .scene-menu .menu-scene-eyebrow { color: #c9c3b8; }
+#menu .scene-menu.screen-title .menu-scene-panel { padding: 18px; }
 
 #menu .menu-button:not(:disabled),
+#menu .scene-menu.screen-title .menu-buttons .menu-button:not(:disabled),
 #menu .scene-menu.screen-title .menu-buttons .menu-button:first-child {
     color: var(--button-text);
     text-shadow: none;
@@ -134,6 +135,7 @@
 }
 
 #menu .menu-button:hover:not(:disabled),
+#menu .scene-menu.screen-title .menu-buttons .menu-button:is(:hover, :focus-visible),
 #menu .scene-menu.screen-title .menu-buttons .menu-button:first-child:hover {
     color: var(--button-text-hover);
     background-image: linear-gradient(#ffffff18, #ffffff18), var(--texture-grey-wood-board);

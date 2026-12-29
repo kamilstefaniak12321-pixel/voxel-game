@@ -12,34 +12,34 @@ export const LIGHTING_PRESETS = Object.freeze(Object.fromEntries(Object.entries(
     noon: {
         altitude: 35, sun: '#FFF4E0', sky: '#B9D2F0', ground: '#86745E',
         sunPower: 2.4, skyPower: 0.75, groundPower: 1.0,
-        zenith: '#72A4CE', horizon: '#C6D4DC', glow: 0
+        zenith: '#367DB6', horizon: '#BADBD9', glow: 0
     },
     golden: {
         altitude: 10, sun: '#FFE2A6', sky: '#8EAFCE', ground: '#9B7B54',
         sunPower: 1.7, skyPower: 0.75, groundPower: 0.75,
-        zenith: '#668FB7', horizon: '#C1C0B1', glow: 0.4
+        zenith: '#427FA7', horizon: '#E8D2AB', glow: 0.45
     },
     sunset: {
         altitude: 0, sun: '#FFB66E', sky: '#7D92B5', ground: '#846451',
         sunPower: 0.8, skyPower: 0.6, groundPower: 0.6,
-        zenith: '#465F85', horizon: '#BC9E91', glow: 0.85
+        zenith: '#334C78', horizon: '#AE97A1', glow: 0.98
     },
     overcast: {
         sun: '#EEF1F2', sky: '#CBD5DB', ground: '#857F6E',
         // Mnożniki względem bieżącej pory, nie drugie źródło światła.
         sunTransmission: 0.04, skyPowerScale: 1.15,
-        zenith: '#929FA6', horizon: '#C5CDD0'
+        zenith: '#728999', horizon: '#C1CECA'
     },
     blueHour: {
         altitude: -6, sun: null, sky: '#697FAD', ground: '#565966',
         sunPower: 0, skyPower: 0.4, groundPower: 0.2,
-        zenith: '#253653', horizon: '#62708D', glow: 0.35
+        zenith: '#172B51', horizon: '#566989', glow: 0.5
     },
     moonlit: {
         altitude: -18, sun: null, moon: '#C1CEDF', sky: '#38465D', ground: '#34383A',
         sunPower: 0, skyPower: 0.25, groundPower: 0.13,
         moonPower: 0.24, moonSkyPower: 0.035,
-        zenith: '#02050B', horizon: '#070D18', glow: 0
+        zenith: '#050C20', horizon: '#133048', glow: 0
     }
 }).map(([name, preset]) => [name, Object.freeze(preset)])));
 
@@ -70,6 +70,12 @@ const COLORS = Object.fromEntries(Object.entries(LIGHTING_PRESETS).map(([name, p
 ]));
 const DAY_KEYS = ['moonlit', 'blueHour', 'sunset', 'golden', 'noon'];
 
+// Słońce wschodzi nad chłodnym, różowym pasmem. Wieczorem nad tymi
+// samymi górami zostaje bursztynowa łuna. Barwimy wyłącznie powietrze
+// i chmury, niezależnie od energii źródeł padającej na powierzchnie.
+const DAWN = decodeHex('#FFAA81'), DUSK = decodeHex('#FF843E');
+const DAWN_HIGH = decodeHex('#EEA5B9'), DUSK_HIGH = decodeHex('#D47C82');
+
 function sampleDay(altitude) {
     let index = 0;
     while (index < DAY_KEYS.length - 2 && altitude >= LIGHTING_PRESETS[DAY_KEYS[index + 1]].altitude) index++;
@@ -96,7 +102,8 @@ function sampleDay(altitude) {
  * Lokalny skyAccess/AO i widoczność słońca nakładają dopiero materiały.
  */
 export function sampleLightingPalette(sunHeight, {
-    cloudCover = 0, eclipse = 0, moonHeight = -1, moonIllumination = 0, moonTint = null
+    cloudCover = 0, eclipse = 0, moonHeight = -1, moonIllumination = 0, moonTint = null,
+    sunEast = 0
 } = {}) {
     const height = clamp(finite(sunHeight, -1), -1, 1);
     const altitude = Math.asin(height) * 180 / Math.PI;
@@ -146,6 +153,8 @@ export function sampleLightingPalette(sunHeight, {
     const visualDay = smooth(-12, 10, altitude);
     const zenith = scale(mix(day.zenith, scale(COLORS.overcast.zenith, visualDay), clouds), skyEclipse);
     const horizon = scale(mix(day.horizon, scale(COLORS.overcast.horizon, visualDay), clouds), skyEclipse);
+    const dawn = smooth(-0.9, 0.9, finite(sunEast, 0));
+    const warmth = smooth(-13, 0, altitude);
 
     return {
         paletteVersion: LIGHTING_PALETTE_VERSION,
@@ -160,9 +169,9 @@ export function sampleLightingPalette(sunHeight, {
             zenith: add(zenith, scale(moonSky, 0.15)),
             horizon: add(horizon, scale(moonSky, 0.25)),
             sunset: day.glow * (1 - clouds) ** 2 * skyEclipse,
-            sunsetColor: scale(day.sun, 0.65),
-            sunsetHigh: mix(day.sky, day.sun, 0.2),
-            sunHalo: scale(sunColor, 0.13 * disc.visibility * (1 - covered) * cloudTransmission)
+            sunsetColor: scale(mix(DUSK, DAWN, dawn), warmth),
+            sunsetHigh: scale(mix(DUSK_HIGH, DAWN_HIGH, dawn), warmth),
+            sunHalo: scale(sunColor, (0.16 + 0.22 * day.glow) * disc.visibility * (1 - covered) * cloudTransmission)
         }
     };
 }

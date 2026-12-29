@@ -31,6 +31,7 @@
                 },
                 "kwiat": {
                     "rodzaj": "owoce",
+                    "wzniesione": true,
                     "ile": 2,
                     "rozmiar": 4
                 }
@@ -54,6 +55,7 @@
                 },
                 "kwiat": {
                     "rodzaj": "owoce",
+                    "wzniesione": true,
                     "ile": 7,
                     "rozmiar": 4
                 }

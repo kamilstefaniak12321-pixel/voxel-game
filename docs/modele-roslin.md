@@ -146,10 +146,20 @@ malować same pliki PNG).
   (dwie wąskie karty z obszaru „płatek” - lawenda), `wiecha`
   (trzy odgałęzienia z tego samego obszaru - trzcina), `dzwonek` (zwisa
   z końca łodygi), `owoce` (karty z obszaru „płatek” między liśćmi
-  kopułki, `ile`); `rozmiar` 2-12 pikseli.
+  kopułki, `ile`). Domyślnie owoce zwisają z końców pędów. Wpis
+  `"wzniesione": true` w `kwiat` kieruje grona w górę jak u wrzosu.
+  Pole `rozmiar` przyjmuje wartości od 2 do 12 pikseli.
 
-Każda roślina dostaje 8 odmian (obrót liści, pochylenie łodyg) - sąsiednie
-nie są identyczne. Wiatr porusza górą, korzenie stoją.
+Każda roślina dostaje 8 odmian (obrót liści, pochylenie łodyg).
+Odmiany krzewów zależą od arkusza i położenia w świecie, więc przy
+zbiorze owoców gałązki zostają w tych samych miejscach. Wiatr porusza
+górą, korzenie stoją.
+
+Podczas składania domyślnego atlasu `src/rendering/PlantArt.js` nanosi
+na arkusze pikselowe liście, płatki i owoce. Kształty i palety są
+przypisane do nazw roślin i ich wariantów. Dla pozostałych sylwetek
+zostaje rysunek z PNG z ocieplonymi krawędziami liści. Paczka tekstur
+gracza ma pierwszeństwo.
 
 ## Nowa roślina
 

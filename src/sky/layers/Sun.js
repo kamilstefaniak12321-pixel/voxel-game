@@ -74,12 +74,19 @@ export class Sun {
 
                     vec2 p = vUv * 2.0 - 1.0;
 
-                    float r = length(p) * ${GLOW_SCALE.toFixed(1)};
+                    vec2 local = p * ${GLOW_SCALE.toFixed(1)};
+                    float r = length(local);
 
                     // Atmosfera liczy pole tej samej tarczy (SolarDisc).
-                    // Jej brzeg wygładzamy tylko na szerokość piksela.
+                    // Piksel 0,25° jak na księżycu i planetach. Przy
+                    // małej tarczy gładki obrys ogranicza migotanie.
+                    float pixels = ${(SUN_DIAMETER / 0.5).toFixed(1)};
+                    vec2 cell = (floor(local * pixels) + 0.5) / pixels;
+                    float detail = 1.0 - smoothstep(0.55, 1.2, fwidth(r) * pixels);
+                    float radius = mix(r, length(cell), detail);
                     float discEdge = uAtmosphere > 0.5 ? max(fwidth(r), 0.0001) : 0.08;
-                    float disc = 1.0 - smoothstep(1.0 - discEdge, 1.0, r);
+                    float disc = 1.0 - smoothstep(1.0 - discEdge, 1.0, radius);
+                    float rim = smoothstep(0.67, 1.0, radius);
 
                     float outside = 1.0 - smoothstep(1.0, ${GLOW_SCALE.toFixed(1)}, r);
 
@@ -104,7 +111,8 @@ export class Sun {
                     float horizonEdge = uAtmosphere > 0.5 ? max(fwidth(height), 0.00001) : 0.003;
                     float aboveHorizon = smoothstep(horizon - horizonEdge, horizon + horizonEdge, height);
 
-                    vec3 color = uColor * (disc * 1.6 + glow) + uCoronaColor * corona * 0.9;
+                    vec3 amber = mix(vec3(1.0), vec3(1.0, 0.79, 0.54), rim);
+                    vec3 color = uColor * amber * (disc * 1.6 + glow) + uCoronaColor * corona * 0.9;
 
                     gl_FragColor = vec4(color * aboveHorizon, 1.0);
 

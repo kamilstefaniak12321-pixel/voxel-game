@@ -884,11 +884,11 @@ export class Weather {
         // inny kierunek; grupy chmur niskich płyną wolniej niż kłęby,
         // więc chmury powoli zmieniają kształt.
 
-        const set = (vector, first, turn, speed, tile) => {
+        const set = (vector, first, direction, speed, tile) => {
 
             const distance = seconds * FLOW_SPEED * speed;
-            const x = mod(-Math.cos(angle + turn) * distance, tile);
-            const z = mod(-Math.sin(angle + turn) * distance, tile);
+            const x = mod(-Math.cos(direction) * distance, tile);
+            const z = mod(-Math.sin(direction) * distance, tile);
 
             if (first) {
                 vector.x = x;
@@ -899,12 +899,18 @@ export class Weather {
                 vector.w = z;
             }
 
+            return distance;
+
         };
 
-        set(drift[0], true, 0, 1, CLOUD_TILES.low);
-        set(drift[0], false, 0.1, 0.86, CLOUD_TILES.group);
-        set(drift[1], true, 0.14, 1.25, CLOUD_TILES.mid);
-        set(drift[1], false, -0.26, 1.9, CLOUD_TILES.high);
+        set(drift[0], true, angle, 1, CLOUD_TILES.low);
+        set(drift[0], false, angle + 0.1, 0.86, CLOUD_TILES.group);
+        set(drift[1], true, angle + 0.14, 1.25, CLOUD_TILES.mid);
+        // Obrócone włókna mają własną oś. Zawijają się wzdłuż wiatru,
+        // żeby nie przeskakiwały przy zawinięciu tekstury na osi X lub Z.
+        this.cirrusAngle = angle - 0.26;
+        const distance = set(drift[1], false, this.cirrusAngle, 1.9, CLOUD_TILES.high);
+        this.cirrusShift = mod(-distance, CLOUD_TILES.high);
 
         // Podstawa chmur: latem wyżej, zimą niżej, w deszczu opada.
 

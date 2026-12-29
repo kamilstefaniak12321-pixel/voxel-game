@@ -4,13 +4,13 @@
         "tall_grass"
     ],
     "kolory": {
-        "lisc": "#5a9e34",
-        "liscJasny": "#86c650",
-        "liscCiemny": "#3c7a26",
-        "lodyga": "#4c8a2c",
-        "kwiat": "#a0ac6a",
-        "kwiatJasny": "#c2c88a",
-        "kwiatCiemny": "#7a8648"
+        "lisc": "#739f40",
+        "liscJasny": "#a6c55c",
+        "liscCiemny": "#345731",
+        "lodyga": "#527a36",
+        "kwiat": "#c99c49",
+        "kwiatJasny": "#e4c177",
+        "kwiatCiemny": "#9d7033"
     },
     "etapy": [
         {

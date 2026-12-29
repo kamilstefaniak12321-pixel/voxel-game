@@ -27,7 +27,7 @@ globalThis.Image = class {};
 
 let checks = 0;
 const check = (ok, message) => { assert.ok(ok, message); checks++; };
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
 const R = await import('../src/blocks/BlockRegistry.js');
 const F = await import('../src/items/freshness.js');

@@ -32,19 +32,20 @@ const SHAPE = [
 ];
 
 // Piksele połysku (jasne) i pęknięcia (wyczerpany) - [x, y] w kształcie.
-const SHINE = [[2, 1], [3, 1], [1, 2], [2, 2], [1, 3]];
+const SHINE = [[2, 1], [3, 1], [1, 2], [2, 2], [1, 3], [4, 3]];
 const CRACK = [[6, 2], [7, 3], [6, 4], [5, 5], [6, 6], [7, 7], [6, 8]];
 
 export const HEART_WIDTH = SHAPE[0].length + 2;
 export const HEART_HEIGHT = SHAPE.length + 2;
 
-// Kolory: wypełnienie, cień (prawy dół), połysk, obrys.
+// Światło pada z lewej góry, jak na ikonach przedmiotów. Obrys od spodu
+// jest ciemniejszy, pomiędzy połyskiem i wypełnieniem jest półton.
 export const HEART_COLORS = {
-    great: { fill: '#3fd6e0', shade: '#1f9bb5', shine: '#e6ffff', outline: '#0c3d4d' },
-    good: { fill: '#e2413c', shade: '#a82230', shine: '#ffb3a8', outline: '#4a0d18' },
-    hungry: { fill: '#e8c33a', shade: '#b98a1e', shine: '#fff3b0', outline: '#4d3608' },
-    tired: { fill: '#cf7a2c', shade: '#96501b', shine: '#f2bd86', outline: '#40200a' },
-    exhausted: { fill: '#8a8a90', shade: '#5f5f66', shine: '#b4b4ba', outline: '#26262b', crack: '#2c2c31' }
+    great: { fill: '#48cdbb', light: '#8fe6c9', shade: '#218699', shine: '#f4ffe4', outline: '#0c2930', rim: '#194f50' },
+    good: { fill: '#df5044', light: '#f2815e', shade: '#a52e38', shine: '#ffe6ad', outline: '#341924', rim: '#69242a' },
+    hungry: { fill: '#e6c03d', light: '#ffdd65', shade: '#b57728', shine: '#fff6c1', outline: '#37231a', rim: '#6f4521' },
+    tired: { fill: '#db792e', light: '#ec9c49', shade: '#a44629', shine: '#ffd796', outline: '#321f1d', rim: '#612d1d' },
+    exhausted: { fill: '#8c9995', light: '#a4b0a7', shade: '#526064', shine: '#d3d9c9', outline: '#182327', rim: '#354342', crack: '#263236' }
 };
 
 const inside = (x, y) => SHAPE[y]?.[x] === '#';
@@ -62,7 +63,9 @@ export function drawHeart(canvas, state, white = false) {
     for (let y = -1; y <= SHAPE.length; y++) {
         for (let x = -1; x <= SHAPE[0].length; x++) {
             if (inside(x, y)) continue;
-            if (inside(x - 1, y) || inside(x + 1, y) || inside(x, y - 1) || inside(x, y + 1)) dot(x, y, colors.outline);
+            if (inside(x - 1, y) || inside(x + 1, y) || inside(x, y - 1) || inside(x, y + 1)) {
+                dot(x, y, !white && y < 3 && x < 12 ? colors.rim : colors.outline);
+            }
         }
     }
     for (let y = 0; y < SHAPE.length; y++) {
@@ -70,7 +73,8 @@ export function drawHeart(canvas, state, white = false) {
             if (!inside(x, y)) continue;
             // Cień: piksele przy prawej i dolnej krawędzi.
             const edge = !inside(x + 1, y) || !inside(x, y + 1) || !inside(x + 1, y + 1);
-            dot(x, y, white ? '#ffffff' : edge ? colors.shade : colors.fill);
+            const light = !inside(x - 1, y - 1) || (x < 4 && y < 4);
+            dot(x, y, white ? '#ffffff' : edge ? colors.shade : light ? colors.light : colors.fill);
         }
     }
     if (white) return;
@@ -109,12 +113,14 @@ export class HeartIcon {
         this.previous = this.state;
         this.state = state;
         this.root.dataset.state = state;
-        if (first) {
+        if (first || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+            this.flicker = 0;
             drawHeart(this.canvas, state);
             return;
         }
         const better = ORDER.indexOf(state) < ORDER.indexOf(this.previous);
         this.flicker = FLICKER_SECONDS;
+        this.flickerFrame = -1;
         this.play(better ? 'up' : 'down', FLICKER_SECONDS + 0.5);
         if (better) this.sparkle();
     }
@@ -160,6 +166,8 @@ export class HeartIcon {
         }
         // Klatki: nowy kolor, biały błysk, stary kolor... coraz bliżej nowego.
         const frame = Math.floor((FLICKER_SECONDS - this.flicker) / FLICKER_STEP);
+        if (frame === this.flickerFrame) return;
+        this.flickerFrame = frame;
         if (frame % 3 === 1) drawHeart(this.canvas, this.state, true);
         else drawHeart(this.canvas, frame % 3 === 0 ? this.state : this.previous);
     }

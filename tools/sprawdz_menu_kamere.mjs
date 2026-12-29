@@ -415,7 +415,15 @@ const resourceSource = `
         getLight(){return {sky:1};}
         dispose(){super.dispose();this.chunks.clear();this.dirtyChunks.clear();this.loadQueue=[];}
     }
+    export const DAY_SECONDS = 1200;
+    export class Weather extends Resource {
+        field = { force: kind => this.kind = kind };
+        update() { this.maps = (this.maps || 0) + 1; }
+        updateUniforms(days) { this.days = days; }
+    }
     export class Sky extends Resource {
+        clouds = {};
+        renderLowClouds() { this.fixture.cloudPasses = (this.fixture.cloudPasses || 0) + 1; }
         constructor(){super();this.state={horizon:new Color(),sunLightColor:new Color(),moonLightColor:new Color(),
             sunLightIntensity:1,moonLightIntensity:0,ambientColor:new Color(),ambientIntensity:1};
             this.sunLightDirection=new Vector3(0,1,0);this.celestial={moonDirection:new Vector3(0,-1,0)};}
@@ -423,6 +431,7 @@ const resourceSource = `
         render(){this.fixture.draws.sky++;}
     }
     export class FarTerrain extends Resource {
+        shown = new Set();
         constructor(){super();this.scene={};this.active=false;this.positions=[];}
         setDetail(...args){this.detail=args;}
         setRange(inner,outer){this.inner=inner;this.outer=outer;this.active=outer>inner;}
@@ -752,6 +761,25 @@ equal(renderTarget, previousTarget, 'Przerwana klatka przywraca poprzedni frameb
 equal(interruptedRender.renderer.autoClear, true, 'Przerwana klatka przywraca również autoClear');
 interruptedRender.dispose();
 check(allocated.resources.every(item => item.disposals === 1), 'Po przerwaniu renderowania można zwolnić wszystkie zasoby menu');
+
+allocated = resources();
+let menuClouds = 'pelne';
+const cloudy = makeWorld({ settings: { get: key => key === 'clouds' ? menuClouds : worldSettings.get(key) } });
+await cloudy.warmup;
+controlledTime(allocated, () => { cloudy.update(.02); cloudy.update(.02); cloudy.render(); });
+const weather = cloudy.sky.clouds.weather;
+check(weather.kind === 'pierzaste' && weather.maps === 1 && weather.days > MENU_SCENE.time && allocated.cloudPasses === 1,
+    'Niebo dryfuje nad menu bez odświeżania mapy opadów');
+menuClouds = 'brak';
+cloudy.applySettings(); cloudy.render();
+check(!cloudy.sky.clouds.weather && allocated.cloudPasses === 1 && weather.disposals === 1,
+    'Wyłączenie chmur zatrzymuje ich rysowanie i zwalnia mapę');
+menuClouds = 'plaskie';
+cloudy.applySettings();
+check(cloudy.sky.clouds.quality === 'plaskie' && cloudy.sky.clouds.weather !== weather,
+    'Ponowne włączenie respektuje niższą jakość chmur');
+cloudy.dispose();
+check(allocated.resources.every(item => item.disposals === 1), 'Mapa nieba zwolniona razem z menu');
 
 // Prawdziwy WorldOutput, bez WebGL: naturalne menu przygotowuje wodę
 // dla tego samego liniowego celu, a obie ścieżki błędu oddają renderer.

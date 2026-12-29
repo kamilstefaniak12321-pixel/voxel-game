@@ -39,6 +39,22 @@ const SHELTER_ROWS = 2;
 
 const mod = (value, size) => ((value % size) + size) % size;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
+const ICE = new THREE.Color(0.82, 0.94, 1);
+
+// Krople i płatki łapią ten sam kolor co niebo nad nimi. Stała, słaba
+// składowa w nocy pozwala dostrzec opad przed ciemnym lasem.
+export function tintPrecipitation(color, sky, snow) {
+
+    if (!sky?.horizon) return;
+
+    const sun = sky.daylight ?? 1;
+    const moon = sky.moonLightIntensity ?? 0;
+    const light = (0.12 + 0.88 * sun + 0.45 * moon) * (1 - 0.75 * (sky.eclipseDarkness ?? 0));
+    color.copy(sky.horizon).lerp(ICE, snow ? 0.83 : 0.39);
+    if (sky.sunsetColor) color.lerp(sky.sunsetColor, (sky.sunset ?? 0) * (snow ? 0.23 : 0.36));
+    color.multiplyScalar(light);
+
+}
 
 
 export class RainShelter {
@@ -327,7 +343,9 @@ export class RainStreaks {
                     float nearDownpour = (1.0 - smoothstep(3.0, 13.0, distanceToEye))
                         * smoothstep(0.28, 0.85, uRainShape.x);
                     float streakLength = uRainShape.x * speed * (1.0 - 0.52 * nearDownpour);
-                    vec3 world = p - dir * (streakLength * position.y) + side * (position.x * uRainShape.y);
+                    // U dołu widać kroplę, wyżej cieńszy ślad jej lotu.
+                    float width = uRainShape.y * (1.32 - 0.72 * position.y) * (0.82 + 0.38 * aSeed.x);
+                    vec3 world = p - dir * (streakLength * position.y) + side * (position.x * width);
 
                     // Pod dachem kropli nie ma; przy brzegu pudełka i tuż
                     // przed twarzą znika łagodnie.
@@ -355,7 +373,9 @@ export class RainStreaks {
                     if (uUnderwater > 0.5) discard;
 
                     // Jasny dół kropli, ogon gaśnie ku górze.
-                    gl_FragColor = vec4(uRainColor, vAlpha * (1.0 - vAlong * vAlong));
+                    float bead = 1.0 - step(0.14, vAlong);
+                    vec3 tint = mix(vec3(0.78, 0.91, 1.0), vec3(1.38, 1.32, 1.21), bead);
+                    gl_FragColor = vec4(uRainColor * tint, vAlpha * (1.0 - vAlong) * (1.0 + 0.38 * bead));
 
                     #include <tonemapping_fragment>
                     #include <colorspace_fragment>
@@ -385,6 +405,7 @@ export class RainStreaks {
                 uniform vec4 uRainShape;
                 varying float vAlpha;
                 varying vec2 vSpot;
+                varying float vSpray;
 
                 void main() {
 
@@ -401,6 +422,14 @@ export class RainStreaks {
 
                     float size = mix(0.05, 0.26, life);
                     vec3 world = p + vec3((position.x) * size, 0.0, (position.y - 0.5) * size);
+                    // Część uderzeń wybija dwie iskierki po krótkim łuku.
+                    // Losowane z tej samej puli co kręgi, w jednym przejściu.
+                    vSpray = step(1.0 - 0.35 * smoothstep(0.14, 0.4, uRainShape.x), aSeed.w);
+                    if (vSpray > 0.0) {
+                        vec3 right = vec3(viewMatrix[0][0], 0.0, viewMatrix[2][0]);
+                        world = p + right * (position.x * (0.09 + size));
+                        world.y += position.y * 0.1 + 0.48 * life * (1.0 - life) * vSpray;
+                    }
                     float edge = 1.0 - smoothstep(uRainShape.w * 0.6, uRainShape.w * 0.95, length(p.xz - uRainCamera.xz));
 
                     // Nie na wodzie (tam są kręgi), nie tam, gdzie nic nie
@@ -420,19 +449,23 @@ export class RainStreaks {
                 uniform float uUnderwater;
                 varying float vAlpha;
                 varying vec2 vSpot;
+                varying float vSpray;
 
                 void main() {
 
                     if (uUnderwater > 0.5) discard;
 
-                    // Pierścień z grubych pikseli.
-                    vec2 q = (floor(vSpot * 4.0) + 0.5) / 4.0;
-                    float r = length(q);
-                    float ring = step(0.45, r) * step(r, 0.95);
+                    if (vSpray > 0.0) {
+                        // Dwa schodkowe odpryski, drugi nieco wyżej.
+                        vec2 q = floor(vSpot * vec2(4.0, 2.0));
+                        if (!(q.x == -3.0 && q.y == -1.0 || q.x == 2.0 && q.y == 0.0)) discard;
+                    } else {
+                        vec2 q = (floor(vSpot * 4.0) + 0.5) / 4.0;
+                        float r = length(q);
+                        if (r < 0.45 || r > 0.95) discard;
+                    }
 
-                    if (ring < 0.5) discard;
-
-                    gl_FragColor = vec4(uRainColor, vAlpha * 0.8);
+                    gl_FragColor = vec4(uRainColor * (1.0 + 0.4 * vSpray), vAlpha * (0.8 + 0.2 * vSpray));
 
                     #include <tonemapping_fragment>
                     #include <colorspace_fragment>
@@ -526,13 +559,7 @@ export class RainStreaks {
         this.uniforms.uRainCamera.value.copy(position);
         this.uniforms.uRainShape.value.set(shape.length, shape.width, shape.alpha, RAIN_STREAKS.radius);
 
-        // Krople nie świecą: nocą i pod ciemną chmurą ciemnieją razem
-        // z niebem.
-        const light = sky ? 0.2 + 0.8 * (sky.daylight ?? 1) : 1;
-
-        if (sky?.horizon) {
-            this.uniforms.uRainColor.value.copy(sky.horizon).lerp(WHITE, 0.35).multiplyScalar(light * 0.9);
-        }
+        tintPrecipitation(this.uniforms.uRainColor.value, sky, false);
 
         const active = this.intensity > 0.01;
         const splashLimit = this.amount <= 0.35 ? RAIN_STREAKS.potatoSplashes : RAIN_STREAKS.splashes;
@@ -572,5 +599,3 @@ export class RainStreaks {
     }
 
 }
-
-const WHITE = new THREE.Color(1, 1, 1);

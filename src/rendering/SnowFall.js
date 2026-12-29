@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { RAIN_COMMON_GLSL, RAIN_STREAKS } from './RainStreaks.js';
+import { RAIN_COMMON_GLSL, RAIN_STREAKS, tintPrecipitation } from './RainStreaks.js';
 
 // ------------------------------------------------------------
 // ŚNIEG: PŁATKI I ZAMIEĆ (1.14.0)
@@ -34,7 +34,6 @@ export const SNOW = Object.freeze({
     driftFrom: 4.5, driftFull: 9
 });
 
-const WHITE = new THREE.Color(1, 1, 1);
 const mod = (value, size) => ((value % size) + size) % size;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 
@@ -108,14 +107,27 @@ export class SnowFall {
             // piksel: w wierzchołkach (oba końce smugi) byłoby zerem
             // i smugi nie byłoby widać wcale (błąd 1.14.0).
             varying vec2 vStreak;
+            // x współrzędna w poprzek płatka, y widoczność ramion,
+            // z jasność kołyszącego się kryształka.
+            varying vec3 vCrystal;
 
             void main() {
 
                 float alpha = vAlpha * (1.0 - vStreak.y * abs(vStreak.x * 2.0 - 1.0));
 
+                vec3 tint = uSnowFlakeColor * vCrystal.z;
+                if (vCrystal.y > 0.0) {
+                    // Pikselowy kryształ 5 × 5. Z daleka i w śnieżycy
+                    // wraca pełny płatek, bez migoczących wycięć.
+                    vec2 cell = floor(vec2(vCrystal.x, vStreak.x) * 5.0) - 2.0;
+                    float arms = step(abs(cell.x) + abs(cell.y), 2.0);
+                    alpha *= mix(1.0, arms, vCrystal.y);
+                    tint *= 1.0 + vec3(0.14, 0.1, 0.05) * cell.y * vCrystal.y;
+                }
+
                 if (uUnderwater > 0.5 || alpha <= 0.004) discard;
 
-                gl_FragColor = vec4(uSnowFlakeColor, alpha);
+                gl_FragColor = vec4(tint, alpha);
 
                 #include <tonemapping_fragment>
                 #include <colorspace_fragment>
@@ -138,6 +150,7 @@ export class SnowFall {
                 uniform float uRainTime;
                 varying float vAlpha;
                 varying vec2 vStreak;
+                varying vec3 vCrystal;
 
                 void main() {
 
@@ -150,20 +163,25 @@ export class SnowFall {
                     // Kołysanie: każdy płatek krąży po swojemu.
                     float phase = aSeed.w * 41.0 + uRainTime * (0.7 + 0.9 * aSeed.x);
 
-                    p.xz += uSnowShape.w * vec2(sin(phase), cos(phase * 0.83 + aSeed.z * 6.0));
+                    vec2 sway = vec2(sin(phase), cos(phase * 0.83 + aSeed.z * 6.0));
+                    p.xz += uSnowShape.w * sway;
 
                     // Kwadrat zwrócony do kamery; w śnieżycy rozciągnięty
                     // w smugę wzdłuż lotu.
                     vec3 dir = normalize(uSnowFall);
                     vec3 toCamera = uRainCamera - p;
                     vec3 side = normalize(cross(dir, toCamera) + vec3(1e-5));
+                    vec3 up = normalize(cross(side, toCamera) + vec3(1e-5));
                     float size = uSnowShape.x * (0.6 + 0.8 * aSeed.w);
-                    vec3 world = p - dir * (size * (1.0 + uSnowStretch) * (position.y - 0.5)) + side * (position.x * size);
+                    vec3 world = p + (up - dir * uSnowStretch) * (size * (position.y - 0.5)) + side * (position.x * size);
+                    float distanceToEye = length(toCamera);
+                    float detail = smoothstep(0.009, 0.02, size / max(distanceToEye, 0.1)) * (1.0 - smoothstep(0.0, 1.0, uSnowStretch));
+                    vCrystal = vec3(position.x + 0.5, detail, 0.91 + 0.18 * sway.x * sway.y);
 
                     float roof = rainShelter(p.xz).r;
                     float edge = 1.0 - smoothstep(uSnowShape.z * 0.72, uSnowShape.z, length(toCamera.xz));
 
-                    vAlpha = uSnowShape.y * edge * step(roof, p.y) * smoothstep(1.8, 4.2, length(toCamera));
+                    vAlpha = uSnowShape.y * edge * step(roof, p.y) * smoothstep(1.8, 4.2, distanceToEye);
 
                     gl_Position = vAlpha > 0.004
                         ? projectionMatrix * viewMatrix * vec4(world, 1.0)
@@ -197,11 +215,13 @@ export class SnowFall {
                 uniform float uRainTime;
                 varying float vAlpha;
                 varying vec2 vStreak;
+                varying vec3 vCrystal;
 
                 void main() {
 
                     // Końce smugi gasną (liczone w shaderze pikseli).
                     vStreak = vec2(position.y, 1.0);
+                    vCrystal = vec3(0.0, 0.0, 1.0);
 
                     // Smuga sunie z wiatrem tuż nad ziemią (albo dachem).
                     float speed = 0.8 + 0.1 * floor(aSeed.w * 5.0);
@@ -328,12 +348,7 @@ export class SnowFall {
 
         this.uniforms.uDriftShape.value.set(0.4 + 0.07 * speed, 0.16 + 0.4 * this.driftLevel, RAIN_STREAKS.radius);
 
-        // Śnieg nie świeci: nocą ciemnieje razem z niebem.
-        const light = sky ? 0.3 + 0.7 * (sky.daylight ?? 1) : 1;
-
-        if (sky?.horizon) {
-            this.uniforms.uSnowFlakeColor.value.copy(sky.horizon).lerp(WHITE, 0.82).multiplyScalar(light);
-        }
+        tintPrecipitation(this.uniforms.uSnowFlakeColor.value, sky, true);
 
         const flakes = this.intensity > 0.01 ? Math.round((potato ? SNOW.potatoFlakes : SNOW.flakes) * shape.density) : 0;
         const drift = this.driftLevel > 0.03 ? Math.round((potato ? SNOW.potatoDrift : SNOW.drift) * clamp01(0.25 + 0.75 * this.driftLevel)) : 0;

@@ -165,30 +165,34 @@ export class Galaxies {
 
                     // Obłoki gwiazd i drobne ziarno.
 
-                    float clouds = fbm(direction * 4.0);
-                    float grain = fbm(direction * 16.0);
+                    // Faktura przypięta do obracającej się sfery, a nie
+                    // ekranu. Rozmiar oczka jak na tarczy księżyca.
+                    vec3 cell = (floor(direction * 230.0) + 0.5) / 230.0;
+                    float clouds = fbm(cell * 4.0);
+                    float grain = fbm(cell * 16.0);
 
                     float brightness =
-                        band * (0.3 + 0.7 * clouds) * (0.65 + 0.35 * grain) *
+                        band * (0.13 + 0.96 * clouds) * (0.38 + 0.74 * grain) *
                         (0.55 + 1.1 * pow(core, 3.0));
 
 
                     // Ciemne pasma pyłu wzdłuż środka pasa.
 
-                    float wobble = (fbm(direction * 6.0) - 0.5) * 0.05;
+                    float wobble = (clouds - 0.5) * 0.13 + (grain - 0.5) * 0.04;
 
                     float laneWidth = 0.03 + 0.03 * core;
 
-                    float lane = exp(-pow((latitude + wobble) / laneWidth, 2.0));
-
-                    float dust = lane * smoothstep(0.35, 0.65, fbm(direction * 9.0 + 3.0));
+                    float across = (latitude + wobble) / laneWidth;
+                    float lane = exp(-across * across);
+                    float dust = lane * smoothstep(0.28, 0.62, fbm(cell * 9.0 + 3.0));
 
                     brightness *= 1.0 - 0.8 * dust;
 
 
                     // Kolor: chłodny pas, cieplejsze jądro.
 
-                    vec3 color = mix(vec3(0.55, 0.62, 0.9), vec3(1.0, 0.85, 0.66), core * core) * brightness;
+                    vec3 cold = mix(vec3(0.34, 0.43, 0.94), vec3(0.18, 0.84, 0.92), clouds);
+                    vec3 color = mix(cold, vec3(1.0, 0.76, 0.55), core * core) * brightness;
 
                     ${galaxyCode()}
 

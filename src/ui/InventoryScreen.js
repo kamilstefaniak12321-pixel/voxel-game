@@ -40,6 +40,7 @@ import { emberNotes } from '../items/prochno.js';
 import { wearNotes } from '../items/toolWear.js';
 import { garmentInfo, fitsSlot, lookText, SLOTS as CLOTHING_SLOTS, SLOT_LABELS, GARMENTS } from '../items/clothing.js';
 import { garmentIcon } from './garmentIcons.js';
+import { uiIcon } from './UiIcons.js';
 
 // ------------------------------------------------------------
 // EKWIPUNEK (klawisz E)
@@ -47,13 +48,13 @@ import { garmentIcon } from './garmentIcons.js';
 // Układ (0.77.0, projekt Kamila): nad ramą mały pasek (tytuł albo
 // wyszukiwanie, przejście Bloki / Ekwipunek, Przepisy, kosz, zamknięcie),
 // pod ramą krótka pomoc.
-// Ekwipunek: postać gracza (2 kolumny) | 3 miejsca na przyszłe ubrania,
-// plecaki i paski na narzędzia | STREFA RZEMIEŚLNICZA (siatka 2 x 2
+// Ekwipunek: postać gracza (2 kolumny) | ubrania, plecak i pas na
+// narzędzia | STREFA RZEMIEŚLNICZA (siatka 2 x 2
 // i wynik - src/crafting/); pod spodem 27 miejsc i pasek - razem 4 x 9. Przycisk KSIĘGI
 // PRZEPISÓW otwiera panel z lewej (przepisy według kategorii, klik
 // układa składniki w siatce).
 // Skrzynia ma osobne okno: 27 miejsc, ekwipunek gracza i pasek.
-// Kreatywny ("Bloki"): 9 łukowatych zakładek kategorii (ponowny klik -
+// Kreatywny ("Bloki"): 9 zakładek kategorii (ponowny klik -
 // wszystko), 5 przewijanych rzędów bloków, pod nimi pasek; wyszukiwanie
 // szuka we wszystkich kategoriach.
 //
@@ -80,24 +81,23 @@ const TABS = {
     inventory: 'Ekwipunek'
 };
 
-// Trzy miejsca obok postaci - na przyszłe ubrania, plecaki i paski na
-// narzędzia (na razie nic się w nich nie kładzie).
 // Miejsca na sobie: cztery na ubrania (1.27.0 - items/clothing.js),
 // plecak i pas na narzędzia - wkrótce.
 export const EQUIPMENT_SLOTS = ['Głowa', 'Tułów', 'Nogi', 'Stopy', 'Plecak', 'Pas na narzędzia'];
 export const CLOTHING_SLOT_COUNT = CLOTHING_SLOTS.length;
+const CLOTHING_ICONS = ['cap', 'shirt', 'pants', 'boots'];
 
 const HELP = {
     chest: 'Klik – weź lub połóż stos · PPM – weź połowę lub połóż jedną sztukę · Shift + klik – przenieś stos · [inventory] – zamknij',
-    blocks: 'Klik - weź stos | PPM - jedna sztuka | Shift + klik - na pasek | 1-9 - na to miejsce paska | kosz - usuń | [inventory] - zamknij',
-    inventory: 'Klik - weź / połóż | PPM - połowa / jedna sztuka | Shift + klik - pasek ↔ ekwipunek | wynik: klik - weź, Shift + klik - ile się da | 1-9 - zamiana z paskiem | [drop] albo klik obok okna - wyrzuć | [inventory] - zamknij'
+    blocks: 'Klik – weź stos · PPM – jedna sztuka · Shift + klik – na pasek · 1–9 – wybierz miejsce na pasku · Kosz – usuń · [inventory] – zamknij',
+    inventory: 'Klik – weź lub połóż · PPM – połowa lub sztuka · Shift + klik – przenieś stos lub wytwórz, ile się da · 1–9 – zamień z paskiem · [drop] lub klik obok – wyrzuć · [inventory] – zamknij'
 };
 
 // Na telefonie (stuknięcia zamiast myszy i klawiszy).
 const HELP_TOUCH = {
     chest: 'Stuknięcie – weź lub połóż stos · Przytrzymanie – opis',
-    blocks: 'Stuknięcie w blok - weź stos, potem stuknięcie w miejsce paska - połóż | kosz - usuń',
-    inventory: 'Stuknięcie - weź / połóż stos | przytrzymanie - opis | stuknięcie obok okna - wyrzuć | wynik - wyrób prosto do ekwipunku | 📖 Przepisy - stuknięcie układa składniki w siatce'
+    blocks: 'Stuknij blok, żeby wziąć stos, a potem miejsce na pasku, żeby go odłożyć. Kosz usuwa stos.',
+    inventory: 'Stuknięcie - weź lub połóż stos · przytrzymanie - opis · stuknięcie obok okna - wyrzuć · wynik - wyrób do ekwipunku · przepis - ułóż składniki'
 };
 
 // Ile trzeba przytrzymać palec na stosie, żeby zobaczyć opis (ms, 1.29.0).
@@ -489,8 +489,8 @@ export class InventoryScreen {
         }
         else {
 
-            // Ekwipunek: postać, 3 miejsca na przyszłe ubrania, plecaki
-            // i paski, strefa rzemieślnicza; pod spodem 3 rzędy
+            // Ekwipunek: postać, ubrania, plecak i pas,
+            // strefa rzemieślnicza; pod spodem 3 rzędy
             // przedmiotów i pasek.
 
             panel.classList.add('inv-crafting');
@@ -510,6 +510,7 @@ export class InventoryScreen {
                 const slot = this.slotElement(index, soon ? 'soon' : 'equip');
                 slot.dataset.label = label;
                 slot.setAttribute('aria-label', soon ? `${label} (wkrótce)` : label);
+                if (!soon) slot.append(uiIcon(CLOTHING_ICONS[index]));
                 (soon ? later : clothes).append(slot);
             });
 
@@ -640,7 +641,9 @@ export class InventoryScreen {
         }
         else {
 
-            bar.append(el('h2', 'inv-title', title));
+            const heading = el('h2', 'inv-title', title);
+            heading.prepend(uiIcon(this.chest ? 'place' : 'inventory'));
+            bar.append(heading);
 
         }
 
@@ -670,6 +673,7 @@ export class InventoryScreen {
 
         if (!this.chest && this.tab === 'inventory') {
             const toggle = el('button', `inv-book-toggle${this.book.open ? ' selected' : ''}`, 'Przepisy');
+            toggle.prepend(uiIcon('book'));
             toggle.type = 'button';
             toggle.title = 'Pokaż lub schowaj księgę przepisów';
             toggle.setAttribute('aria-pressed', String(this.book.open));
@@ -678,16 +682,19 @@ export class InventoryScreen {
 
         if (creative) {
 
-            const trash = el('div', 'inv-slot inv-trash', '🗑');
+            const trash = el('div', 'inv-slot inv-trash');
+            trash.append(uiIcon('trash'));
 
             trash.dataset.kind = 'trash';
             trash.title = 'Kosz - upuść tu blok, żeby go usunąć';
+            trash.setAttribute('aria-label', trash.title);
 
             actions.append(trash);
 
         }
 
-        const close = el('button', 'inv-close', '✕');
+        const close = el('button', 'inv-close');
+        close.append(uiIcon('close'));
         close.type = 'button';
         close.title = this.chest ? 'Zamknij skrzynię' : 'Zamknij ekwipunek';
         close.setAttribute('aria-label', close.title);
@@ -777,9 +784,11 @@ export class InventoryScreen {
         // (inv-fresh: pasek wilgotności świeżo porąbanych polan, 1.33.0.)
         result.append(el('img'), el('span', 'inv-count'), el('span', 'inv-fresh'));
 
-        area.append(grid, el('span', 'inv-craft-arrow', '➜'), result);
+        const arrow = el('span', 'inv-craft-arrow');
+        arrow.append(uiIcon('arrow'));
+        area.append(grid, arrow, result);
 
-        box.append(area);
+        box.append(el('div', 'inv-craft-title', 'Wytwarzanie'), area);
 
         return box;
 
@@ -884,7 +893,8 @@ export class InventoryScreen {
 
         const head = el('div', 'inv-book-head');
 
-        const close = el('button', 'inv-book-close', '✕');
+        const close = el('button', 'inv-book-close');
+        close.append(uiIcon('close'));
 
         close.type = 'button';
         close.title = 'Zamknij księgę';
@@ -929,7 +939,9 @@ export class InventoryScreen {
             this.chipRow('book', this.book.category),
             filter,
             scroll,
-            el('p', 'inv-help', 'Klik - ułóż w siatce | Shift + klik - ile się da | szare - brak składników')
+            el('p', 'inv-help', this.game.touchMode
+                ? 'Stuknij przepis, żeby ułożyć składniki. Szary oznacza, że czegoś brakuje.'
+                : 'Klik – ułóż w siatce · Shift + klik – ile się da · Szary – brak składników')
         );
 
         this.fillBook();
@@ -2131,7 +2143,7 @@ export class InventoryScreen {
             this.tooltip.replaceChildren(...this.itemTooltip(hovered));
         }
         else {
-            this.tooltip.replaceChildren(getItemLabel(label), el('span', 'inv-tooltip-id', label), ...this.fireNote(label, hovered), ...this.freshNote(hovered, kind === 'chest' ? this.game.spoilage?.placeOf?.(this.chest) : 'pack'));
+            this.tooltip.replaceChildren(el('div', 'inv-tooltip-title', getItemLabel(label)), el('span', 'inv-tooltip-id', label), ...this.fireNote(label, hovered), ...this.freshNote(hovered, kind === 'chest' ? this.game.spoilage?.placeOf?.(this.chest) : 'pack'));
         }
 
         this.placeTooltip(event);
@@ -2146,7 +2158,7 @@ export class InventoryScreen {
         const info = garmentInfo(item.type);
 
         if (!info) {
-            return [getItemLabel(item.type), el('span', 'inv-tooltip-id', item.type), ...this.fireNote(item.type, item), ...this.freshNote(item)];
+            return [el('div', 'inv-tooltip-title', getItemLabel(item.type)), el('span', 'inv-tooltip-id', item.type), ...this.fireNote(item.type, item), ...this.freshNote(item)];
         }
 
         return [

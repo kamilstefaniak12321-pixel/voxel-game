@@ -483,6 +483,12 @@ function worldFixture() {
     const day = streaks.uniforms.uRainColor.value.r;
     streaks.update(0.016, camera, 1, 0, { x: 0, z: 0 }, { daylight: 0, horizon: new THREE.Color(0.02, 0.03, 0.05) });
     check(streaks.uniforms.uRainColor.value.r < day * 0.25, 'Nocą krople są ciemne');
+    const dusk = { ...sky, sunset: 1, sunsetColor: new THREE.Color(1, 0.35, 0.02) };
+    streaks.update(0, camera, 1, 0, null, dusk);
+    const drops = streaks.uniforms.uRainColor.value;
+    check(drops.r > drops.b && drops.r > day, 'Krople odbijają łunę zachodu');
+    streaks.update(0, camera, 1, 0, null, sky);
+    near(drops.r, day, 1e-9, 'Po zachodzie nie zostaje poprzednie zabarwienie');
 
     // Tryb ziemniaka.
     streaks.setAmount(0.35);

@@ -16,12 +16,27 @@ for (const name of ['borowka', 'jezyna', 'chili', 'truskawka', 'leszczyna']) {
         const faces = makePlaneModel(spec, name, i);
         assert.ok(faces.some(face => face.weights.includes(0)), `${name} bez zakorzenienia`);
         // Dwie strony karty opisują ten sam owoc. Miejsce zaczepienia
-        // wyznacza środek dolnej krawędzi bez względu na obrót karty.
+        // wyznacza środek górnej krawędzi bez względu na obrót karty.
         const fruit = faces.filter((face, index) => index % 2 === 0 &&
             face.uv.every(([u,v]) => u >= 10/16 && v >= 8/16));
-        const positions = fruit.map(({ vertices: [, , a, b] }) =>
+        const positions = fruit.map(({ vertices: [a, b] }) =>
             a.map((n, axis) => ((n + b[axis]) / 2).toFixed(5)).join());
         assert.equal(new Set(positions).size, spec.kwiat.ile, `${name} ma nakładające się owoce`);
+    }
+}
+
+// Oś obu kart dzwonka powinna zaczynać się dokładnie na końcu
+// łodygi, nawet gdy podmuch porusza kwiatem.
+const bell = mature('dzwonek');
+const top = ({ vertices: [a, b] }) => a.map((n, i) => (n + b[i]) / 2);
+for (let variant = 0; variant < 8; variant++) {
+    const faces = makePlaneModel(bell, 'dzwonek', variant).filter((_, i) => i % 2 === 0);
+    const stems = faces.filter(f => f.uv.every(([u, v]) => u >= 8/16 && u <= 10/16 && v >= 8/16));
+    const flowers = faces.filter(f => f.uv.every(([u, v]) => u <= 8/16 && v <= 8/16));
+    assert.equal(flowers.length, 2 * bell.lodygi.ile);
+    for (const flower of flowers) {
+        assert.ok(stems.some(s => s.weights[0] === flower.weights[0] &&
+            top(s).every((n, i) => Math.abs(n - top(flower)[i]) < 1e-8)), 'Oderwany kwiat dzwonka');
     }
 }
 
@@ -52,4 +67,4 @@ for (const kind of ['lily', 'milfoil', 'duckweed']) {
     assert.equal(shapes.size, 8, `${kind} powtarza geometrię`);
 }
 
-console.log('OK: zakorzenienie i rozstaw owoców, zgięcia paproci oraz odmiany roślin wodnych.');
+console.log('OK: zakorzenienie i rozstaw owoców, zwis dzwonków, zgięcia paproci oraz odmiany roślin wodnych.');

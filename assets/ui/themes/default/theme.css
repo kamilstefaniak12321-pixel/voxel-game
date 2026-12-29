@@ -1,5 +1,5 @@
 /* ============================================================
-   MOTYW: domyślny (ziemia)
+   MOTYW: domyślny (leśne szlaki)
    ------------------------------------------------------------
    Jak zrobić własny motyw:
      1. Skopiuj cały ten folder (np. jako "moj-motyw").
@@ -21,32 +21,32 @@
     /* --- Tło menu ------------------------------------------ */
 
     /* Kolor pod teksturą (widać go, zanim tekstura się wczyta). */
-    --menu-background-color: #2b1d14;
+    --menu-background-color: #122723;
 
     /* Przyciemnienie tekstury - im większa ostatnia liczba, tym ciemniej. */
-    --menu-background-tint: rgba(0, 0, 0, 0.55);
+    --menu-background-tint: rgba(8, 29, 25, .89);
 
     /* Rozmiar jednego kafelka tekstury na ekranie. */
     --menu-background-size: 64px;
 
     /* Przyciemnienie gry w czasie pauzy. */
-    --pause-background: rgba(0, 0, 0, 0.6);
+    --pause-background: rgba(5, 20, 19, .58);
 
     /* --- Tytuł gry ----------------------------------------- */
 
     --title-size: 64px;
-    --title-color: #ffffff;
-    --title-shadow: #3f3f3f;
+    --title-color: #fff4d6;
+    --title-shadow: #50391e;
     --title-shadow-offset: 4px;
 
     /* --- Tekst --------------------------------------------- */
 
     --heading-size: 28px;
-    --text-color: #ffffff;
-    --text-muted: #b0b0b0;
-    --text-danger: #ff6b6b;
-    --text-shadow: #3f3f3f;
-    --text-shadow-offset: 2px;
+    --text-color: #f6edce;
+    --text-muted: #bbceb9;
+    --text-danger: #ffb398;
+    --text-shadow: #0a1a16;
+    --text-shadow-offset: 1px;
 
     /* --- Przyciski ----------------------------------------- */
 
@@ -55,69 +55,69 @@
     --button-gap: 8px;
     --button-radius: 0;
 
-    --button-background: #6f6f6f;
-    --button-background-hover: #7d86b8;
-    --button-text: #e0e0e0;
-    --button-text-hover: #ffffa0;
+    --button-background: #264a40;
+    --button-background-hover: #396151;
+    --button-text: #f6edce;
+    --button-text-hover: #fff3bb;
 
     /* Obramowanie zewnętrzne */
-    --button-outline: #000000;
-    --button-outline-hover: #ffffff;
-    --button-outline-width: 2px;
+    --button-outline: #587868;
+    --button-outline-hover: #e5b967;
+    --button-outline-width: 1px;
 
     /* "Wypukłość": jaśniejsza krawędź u góry, ciemniejsza u dołu */
     --button-bevel: 2px;
-    --button-border-light: #a8a8a8;
-    --button-border-dark: #4c4c4c;
+    --button-border-light: #3e6353;
+    --button-border-dark: #152e28;
 
-    --button-disabled-background: #2c2c2c;
-    --button-disabled-text: #808080;
+    --button-disabled-background: #192e29;
+    --button-disabled-text: #8caa9b;
 
     /* Przycisk "Usuń" po najechaniu */
-    --button-danger-hover: #a54848;
+    --button-danger-hover: #893f31;
 
     /* --- Pola tekstowe ------------------------------------- */
 
-    --input-background: #000000;
-    --input-text: #e0e0e0;
-    --input-border: #a0a0a0;
-    --input-border-focus: #ffffff;
-    --input-placeholder: #6a6a6a;
+    --input-background: #0e201f;
+    --input-text: #f6edce;
+    --input-border: #4e6d58;
+    --input-border-focus: #e5b967;
+    --input-placeholder: #90aa98;
 
     /* --- Lista światów ------------------------------------- */
 
     --list-width: 600px;
-    --list-background: rgba(0, 0, 0, 0.45);
-    --list-border: #000000;
-    --list-item-hover: rgba(255, 255, 255, 0.06);
-    --list-item-selected: rgba(255, 255, 255, 0.04);
-    --list-item-selected-border: #ffffff;
+    --list-background: #0e211e;
+    --list-border: #4e6d58;
+    --list-item-hover: #1e3d34;
+    --list-item-selected: #305045;
+    --list-item-selected-border: #e5b967;
 
     /* --- Pasek bloków w grze ------------------------------- */
 
     /* Rozmiar jednego miejsca na pasku. */
     --hotbar-slot-size: 48px;
 
-    --hotbar-background: rgba(0, 0, 0, 0.45);
-    --hotbar-border: #000000;
-    --hotbar-slot-border: #8b8b8b;
-    --hotbar-selected-border: #ffffff;
+    --hotbar-background: #122723ed;
+    --hotbar-border: #0b1916;
+    --hotbar-slot-border: #4e6d58;
+    --hotbar-selected-border: #e5b967;
 
     /* Nazwa bloku pokazywana nad paskiem przy zmianie. */
-    --hotbar-name-color: #ffffff;
+    --hotbar-name-color: #f6edce;
     --hotbar-name-size: 18px;
 
     /* --- Czat w grze (T) ----------------------------------- */
 
     --chat-font-size: 16px;
-    --chat-background: rgba(0, 0, 0, 0.5);
-    --chat-text: #ffffff;
-    --chat-command: #b0b0b0;
+    --chat-background: #122723de;
+    --chat-text: #f6edce;
+    --chat-command: #b8cdb2;
     --chat-success: #8cff8c;
     --chat-error: #ff7b7b;
-    --chat-hint: #ffe58a;
-    --chat-input-background: rgba(0, 0, 0, 0.7);
-    --chat-input-border: #a0a0a0;
+    --chat-hint: #e5b967;
+    --chat-input-background: #122723f5;
+    --chat-input-border: #4e6d58;
 
 }
 

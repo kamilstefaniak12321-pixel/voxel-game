@@ -129,12 +129,15 @@ export const SKY_COLOR_GLSL = /* glsl */ `
         // Zachód: pomarańczowa łuna nisko nad horyzontem od strony
         // słońca i różowy pas trochę wyżej dookoła nieba.
 
-        float glow = uSunset * exp(-height * 7.0) * pow(towardSun, 2.5) * aboveGround;
+        float glow = uSunset * exp(-height * 4.8) * pow(max(towardSun, 0.0), 2.5) * aboveGround;
 
         color = mix(color, uSunsetColor, clamp(glow, 0.0, 1.0));
 
 
-        float band = uSunset * exp(-abs(height - 0.15) * 10.0) * (0.25 + 0.2 * (1.0 - towardSun));
+        // Po stronie przeciwnej do słońca spod różowej wstęgi wyłania
+        // się chłodny cień Ziemi. Od strony słońca pas przechodzi w łunę.
+        float offset = (height - 0.12 - 0.09 * towardSun) * 8.0;
+        float band = uSunset * exp(-offset * offset) * (0.47 - 0.23 * towardSun) * aboveGround;
 
         color = mix(color, uSunsetHigh, clamp(band, 0.0, 1.0));
 

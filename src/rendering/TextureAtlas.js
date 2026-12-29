@@ -10,6 +10,7 @@ import { GRASS_TOP_TEXTURES } from './SurfaceTextureVariants.js';
 import { drawItemArt } from './ItemPixelArt.js';
 import { drawBarkArt } from './BarkArt.js';
 import { drawLeafArt } from './LeafArt.js';
+import { drawPlantArt } from './PlantArt.js';
 import { LEAF_TILES } from './LeafPatterns.js';
 
 import { getPackInfo, loadPackTiles, gameResolution, safeResolution, startSucceeded } from './TexturePacks.js';
@@ -156,6 +157,7 @@ async function buildBaseAtlas() {
     drawMeadowArt(read, paint, GRASS_TOP_TEXTURES.slice(1));
     drawBarkArt(read, paint);
     drawLeafArt(read, paint);
+    drawPlantArt(read, paint, ATLAS_TILES);
     drawSurfaceArt(paint);
     drawItemArt(paint);
 

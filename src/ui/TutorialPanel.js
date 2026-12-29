@@ -8,6 +8,8 @@
 // rozglądaniem - te same przyciski są w menu pauzy).
 // ------------------------------------------------------------
 
+import { uiIcon } from './UiIcons.js';
+
 function element(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -39,20 +41,24 @@ export class TutorialPanel {
         this.root.classList.toggle('done', view.completed);
 
         const head = element('div', 'tutorial-head');
-        head.append(element('span', 'tutorial-label', 'Samouczek'), element('span', 'tutorial-count', `${view.index} / ${view.total}`));
+        head.append(uiIcon(view.completed ? 'check' : 'sprout'),
+            element('span', 'tutorial-label', 'Samouczek'),
+            element('span', 'tutorial-count', `${view.index} / ${view.total}`));
         const bar = element('div', 'tutorial-bar');
-        const fill = element('div', 'tutorial-bar-fill');
-        fill.style.width = `${Math.round((view.index - (view.completed ? 0 : 1)) / view.total * 100)}%`;
-        bar.append(fill);
+        const done = view.index - (view.completed ? 0 : 1);
+        for (let i = 0; i < view.total; i++) {
+            bar.append(element('span', i < done ? 'finished' : i === done && !view.completed ? 'current' : ''));
+        }
         this.root.append(head, bar);
 
         if (view.completed) {
-            this.root.append(element('div', 'tutorial-title', `✓ ${view.title}`), element('div', 'tutorial-text', 'Zrobione!'));
+            this.root.append(element('div', 'tutorial-title', view.title), element('div', 'tutorial-text', 'Zrobione!'));
             return;
         }
 
-        this.root.append(element('div', 'tutorial-title', view.title), element('div', 'tutorial-text', view.text));
-        if (view.wait) this.root.append(element('div', 'tutorial-wait', view.wait));
+        const text = element('div', 'tutorial-text', view.text);
+        if (view.wait) text.append(element('div', 'tutorial-wait', view.wait));
+        this.root.append(element('div', 'tutorial-title', view.title), text);
         if (view.hint) this.root.append(element('div', 'tutorial-hint', view.hint));
 
         if (touch) {
@@ -66,7 +72,9 @@ export class TutorialPanel {
             this.root.append(buttons);
         }
         else {
-            this.root.append(element('div', 'tutorial-foot', 'Esc - pauza: pomiń krok albo wyłącz samouczek'));
+            const foot = element('div', 'tutorial-foot');
+            foot.append(element('kbd', '', 'Esc'), 'Pomiń krok lub wyłącz samouczek w pauzie');
+            this.root.append(foot);
         }
     }
 

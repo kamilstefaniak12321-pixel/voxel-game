@@ -23,7 +23,7 @@ import { seaLevelUniform } from '../world/seaLevel.js';
 export const CLOUD_CELL = 8;
 
 // Wysokości (y świata): podstawa chmur niskich, chmury średnie, wysokie.
-// Teren kończy się na 128, więc chmury zawsze są nad nim.
+// Weather.updateUniforms przesuwa poziomy zgodnie z profilem gór.
 export const CLOUD_LEVELS = { low: 210, mid: 470, high: 760 };
 
 // Grubość kolumny: od cienkiej warstwy do chmury burzowej (piętrzenie 0-1).
@@ -158,9 +158,12 @@ export const CLOUD_FIELD_GLSL = /* glsl */ `
 
     // Zapas: > 0 - w punkcie p jest chmura niska (im więcej, tym głębiej
     // w chmurze). cover - kanał R mapy pogody w tym miejscu.
-    float lowCloudMargin(vec2 p, float cover, float lod) {
-        float puffs = textureLod(uCloudNoise, (p + uCloudDrift[0].xy) / ${CLOUD_TILES.low.toFixed(1)}, lod).r;
+    float lowCloudMargin(vec2 p, float cover, float lod, out float rough) {
+        // Ta sama próbka daje sylwetkę i nierówność wierzchołka.
+        vec4 localNoise = textureLod(uCloudNoise, (p + uCloudDrift[0].xy) / ${CLOUD_TILES.low.toFixed(1)}, lod);
+        float puffs = localNoise.r;
         float groups = textureLod(uCloudNoise, (p + uCloudDrift[0].zw) / ${CLOUD_TILES.group.toFixed(1)}, max(0.0, lod - 1.8)).g;
+        rough = localNoise.a;
         return cloudThreshold(cover) - (0.62 * puffs + 0.38 * groups);
     }
 
@@ -343,7 +346,7 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
     uniform vec3 uCloudShade;       // kolor chmury w cieniu (światło z nieba)
     uniform vec3 uCloudGlow;        // światło od spodu o wschodzie i zachodzie
     uniform vec3 uCloudLayerLit;    // ile światła dostają: niskie, średnie, wysokie
-    uniform vec4 uCloudView;        // x przebieg, y jakość, z kąt piksela, w widoczność
+    uniform vec4 uCloudView;        // x droga pierzastych z wiatrem, y jakość, z kąt piksela, w widoczność
     uniform vec4 uCloudSegment;     // chmury niskie: xy odcinek (bloki w poziomie), z rodzaj rysowania
     uniform vec2 uCloudFlow;        // kierunek, z którego płyną (smugi pierzastych)
     uniform sampler2D uWeatherRain; // R opad, G burza, B mokra ziemia, A pył
@@ -373,7 +376,8 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
 
         vec2 c = cloudCell(p, uCloudDrift[0].xy, CLOUD_CELL, snap);
         vec4 weather = textureLod(uWeatherMap, c * uWeatherScale, 0.0);
-        float margin = lowCloudMargin(c, weather.r, lod);
+        float rough;
+        float margin = lowCloudMargin(c, weather.r, lod, rough);
 
         if (margin <= 0.0) {
             return 0.0;
@@ -381,7 +385,6 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
 
         // Wierzch: tym wyżej, im głębiej w chmurze; z bliska układa się
         // w tarasy po dwa oczka wysokości - jak chmura z klocków.
-        float rough = textureLod(uCloudNoise, (c + uCloudDrift[0].xy) / 2048.0, lod).a;
         float full = mix(${CLOUD_THICKNESS[0].toFixed(1)}, ${CLOUD_THICKNESS[1].toFixed(1)}, weather.g);
         float height = full * smoothstep(-0.02, 0.3, margin) * (0.8 + 0.4 * rough);
         float step2 = CLOUD_CELL * 2.0;
@@ -593,41 +596,40 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
 
         }
 
-        // Wierzch dostaje światło według wysokości słońca; boki jednakowo
-        // (osobne cieniowanie ścian x i z dawało pasy na wysokich chmurach)
-        // - o tym, czy bok jest jasny, decyduje to, co stoi przed słońcem.
-        float facing = normal.y > 0.5 ? mix(0.6, max(uCloudLight.y, 0.0), snap) : 0.6;
-
-        // Światło: ile chmury stoi między tym miejscem a słońcem
-        // (dwie próbki w stronę światła; dla spodu - własna grubość).
+        // Dwie kolumny w stronę źródła światła dają zarazem cień i
+        // prześwity na krawędzi. W trybie płaskim wystarczy bliższa.
         vec2 toLight = uCloudLight.xz / max(length(uCloudLight.xz), 1e-3);
         float rise = uCloudLight.y / max(length(uCloudLight.xz), 0.08);
-        float blocked =
-            max(0.0, lowColumn(p.xz + toLight * 24.0, lod, snap) - above - rise * 24.0) +
-            max(0.0, lowColumn(p.xz + toLight * 72.0, lod, snap) - above - rise * 72.0);
-        float depth = exp(-column / 170.0);
+        float nearHeight = lowColumn(p.xz + toLight * 24.0, lod, snap);
+        float blocked = max(0.0, nearHeight - above - rise * 24.0);
+        if (uCloudView.y > 0.5) {
+            blocked += max(0.0, lowColumn(p.xz + toLight * 72.0, lod, snap) - above - rise * 72.0);
+        }
+        float light = exp(-blocked / 64.0);
+        float thin = exp(-column / 52.0);
+        float backlight = smoothstep(0.56, 1.0, dot(rd, uCloudLight));
 
-        // Każdy klocek trochę jaśniejszy albo ciemniejszy - jak piksele
-        // tekstury.
-        vec2 cell = floor((p.xz + uCloudDrift[0].xy) / CLOUD_CELL);
-        float grain = 1.0 + snap * 0.07 * (fract(sin(dot(mod(cell, 509.0), vec2(12.9898, 78.233))) * 43758.5453) - 0.5);
-
-        // Kłęby: boki i wierzch raz jaśniejsze, raz ciemniejsze (z bliska
-        // klocek po klocku) - bez tego daleka ściana chmur byłaby gładka.
-        vec2 spot = mix(p.xz, (cell + 0.5) * CLOUD_CELL - uCloudDrift[0].xy, snap) + uCloudDrift[0].xy;
+        // Na bokach wiatr wyciąga wierzchołki. Duże, stopniowane
+        // płaty cienia i drobny rysunek komórek z jednego odczytu.
+        vec2 spot = cloudCell(p.xz, uCloudDrift[0].xy, CLOUD_CELL, snap) + uCloudDrift[0].xy;
         float level = mix(above, floor(above / CLOUD_CELL) * CLOUD_CELL, snap);
-        float billow = textureLod(uCloudNoise, (spot + vec2(level * 0.9, level * 0.5)) / 512.0, lod).a;
+        vec4 curl = textureLod(uCloudNoise, (spot - uCloudFlow * (level * 0.85)) / 1024.0, lod);
+        float billow = clamp((0.7 * curl.r + 0.3 * curl.a) * 1.3 - 0.15, 0.0, 1.0);
+        billow = mix(billow, floor(billow * 5.0 + 0.5) * 0.2, snap * 0.75);
+        float cap = smoothstep(0.0, 90.0, above);
+        float facing = 0.45 + 0.22 * max(dot(normal, uCloudLight), 0.0) + 0.18 * cap;
+        float direct = mix(facing * (0.62 + 0.55 * billow), 0.73 * thin, bottom) * (0.25 + 0.75 * light);
+        float ambient = mix(0.6 + 0.29 * cap, 0.5 + 0.45 * exp(-column / 115.0), bottom)
+            * (0.67 + 0.6 * billow);
 
-        float direct = mix((0.25 + 0.75 * facing) * exp(-blocked / 70.0) * (0.66 + 0.6 * billow), 0.85 * exp(-column / 45.0), bottom);
-        float ambient = grain * mix(
-            mix(0.7, 1.0, clamp(above / 160.0, 0.0, 1.0)) * (normal.y > 0.5 ? 1.0 : 0.84),
-            mix(0.3, 0.96, exp(-column / 200.0)),
-            bottom);
-
-        // Spód o wschodzie i zachodzie świeci od dołu.
+        // Pod światło prześwieca cienki skraj kłębu. O świcie i zachodzie
+        // łuna pada na spód, ale nawet wtedy środek pozostaje chłodny.
+        float rim = mix(1.0 - smoothstep(0.0, 30.0, column - above), thin, bottom);
+        rim *= (0.22 + 0.58 * backlight) * light;
+        vec3 rimTint = mix(vec3(1.0), vec3(1.12, 0.95, 0.7), smoothstep(-0.2, 0.05, uSunDirection.y));
         vec3 color = uCloudShade * ambient
-            + uCloudLit * uCloudLayerLit.x * direct
-            + uCloudGlow * (0.3 + 0.7 * bottom) * (0.35 + 0.65 * depth);
+            + uCloudLit * uCloudLayerLit.x * (direct + rimTint * rim)
+            + uCloudGlow * (0.22 + 0.78 * bottom) * (0.14 + 0.86 * max(light * thin, rim));
 
         // Chmura burzowa jest ciemna i sina - tym bardziej, im silniejsza
         // burza w tym miejscu (kanał G drugiej mapy pogody).
@@ -686,21 +688,26 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
             return vec4(0.0);
         }
 
-        float cells = textureLod(uCloudNoise, (c + uCloudDrift[1].xy) / 768.0, lod).r;
-        float sheets = textureLod(uCloudNoise, (c + uCloudDrift[1].xy) / 3072.0, max(0.0, lod - 2.0)).g;
-        float margin = cloudThreshold(cover) - (0.62 * cells + 0.38 * sheets);
+        // Ławice z krótszych kłębków. Smugi po zawietrznej wyginają się
+        // razem z całą ławicą, z tą samą prędkością i bez nowych próbek.
+        vec2 d = c + uCloudDrift[1].xy;
+        vec4 sheets = textureLod(uCloudNoise, d / 3072.0, max(0.0, lod - 2.0));
+        vec2 curl = uCloudFlow * (sheets.r - 0.5) * 176.0;
+        vec4 cells = textureLod(uCloudNoise, (d + curl) / 768.0, lod);
+        float margin = cloudThreshold(cover) - (0.62 * cells.r + 0.38 * sheets.g);
 
         if (margin <= 0.0) {
             return vec4(0.0);
         }
 
         float dense = smoothstep(0.0, 0.3, margin);
-        float alpha = (0.55 + 0.35 * dense) * cloudFade(range);
+        float alpha = (0.48 + 0.43 * dense) * cloudFade(range);
 
         // Widziane od spodu: cienkie brzegi jasne, środek szarzeje.
-        vec3 color = uCloudShade * mix(0.95, 0.62, dense)
-            + uCloudLit * uCloudLayerLit.y * mix(0.7, 0.22, dense)
-            + uCloudGlow * 0.8;
+        float flank = (1.0 - dense) * (0.66 + 0.34 * cells.g);
+        vec3 color = uCloudShade * mix(0.88, 0.61, dense)
+            + uCloudLit * uCloudLayerLit.y * (0.1 + 0.78 * flank)
+            + uCloudGlow * (0.24 + 0.66 * flank);
 
         // Błysk pod chmurami średnimi (kowadło burzy) - słabszy.
         if (uStorm.y > 0.5) {
@@ -737,11 +744,14 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
         // wyznacza szerokie prześwity i odchylenie włókien wewnątrz grupy.
         vec2 d = c + uCloudDrift[1].zw;
         vec4 cluster = textureLod(uCloudNoise, d / 3072.0, max(0.0, lod - 2.0));
-        float envelope = smoothstep(0.18, 0.68, cluster.g + (cover - 0.65) * 0.24);
-        vec2 along = vec2(dot(d, uCloudFlow), dot(d, vec2(-uCloudFlow.y, uCloudFlow.x)));
-        along.y += 105.0 * (cluster.r - 0.5) + 28.0 * sin(along.x / 210.0 + cluster.g * 4.0);
+        float envelope = smoothstep(0.26, 0.73, cluster.g + (cover - 0.65) * 0.24);
+        // Włókna mają oś obróconą względem świata. Używamy ich własnego
+        // przesunięcia wzdłuż wiatru. Cztery fale domykają cały kafel.
+        vec2 along = vec2(dot(c, uCloudFlow) + uCloudView.x, dot(c, vec2(-uCloudFlow.y, uCloudFlow.x)));
+        along.y += 68.0 * (cluster.r - 0.5) + 17.0 * sin(along.x * (6.2831853 / 768.0) + cluster.g * 4.0);
 
-        float streaks = textureLod(uCloudNoise, along / 768.0, lod).b;
+        vec4 fibers = textureLod(uCloudNoise, along / 768.0, lod);
+        float streaks = 0.84 * fibers.b + 0.16 * fibers.r;
         float margin = cloudThreshold(cover * 0.75) - streaks - 0.31 * (1.0 - envelope);
 
         if (margin <= 0.0) {
@@ -749,8 +759,9 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
         }
 
         float dense = smoothstep(0.0, 0.36, margin);
-        float alpha = smoothstep(0.0, 0.07, margin) * (0.09 + 0.41 * dense) * envelope * cloudFade(range);
-        vec3 color = uCloudShade * 0.5 + uCloudLit * uCloudLayerLit.z * 0.9 + uCloudGlow * 0.6;
+        float alpha = smoothstep(0.0, 0.07, margin) * (0.08 + 0.5 * dense) * envelope * cloudFade(range);
+        vec3 color = uCloudShade * 0.48 + uCloudLit * uCloudLayerLit.z * (0.74 + 0.34 * dense)
+            + uCloudGlow * 0.72;
 
         if (uStorm.y > 0.5) {
             color += uCloudFlashColor * cloudFlash(point) * 0.3;
@@ -802,6 +813,9 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
         // Stromo w górę zasłona jest cienka - zanika łagodnie (bez kręgu
         // nad głową).
         float alpha = (1.0 - exp(-depth / 380.0)) * (0.72 + 0.4 * streaks) * smoothstep(220.0, 800.0, reach);
+        // Z wysokiej grani widać również niebo poniżej poziomu oczu.
+        // Dolny kraniec kurtyny rozpływa się we mgle horyzontu.
+        alpha *= smoothstep(0.0, 0.042, rd.y);
         vec3 color = mix(uRainVeilColor, sky, 0.1);
 
         // Deszcz rozprasza błysk: zasłona jaśnieje razem z chmurą.

@@ -4,13 +4,13 @@
         "clover"
     ],
     "kolory": {
-        "lisc": "#4c9a30",
-        "liscJasny": "#70ba48",
-        "liscCiemny": "#317022",
-        "lodyga": "#43852a",
-        "kwiat": "#e8a2c4",
-        "kwiatJasny": "#f8cce0",
-        "kwiatCiemny": "#b86a94"
+        "lisc": "#558b43",
+        "liscJasny": "#85b554",
+        "liscCiemny": "#295938",
+        "lodyga": "#3d7638",
+        "kwiat": "#e292ad",
+        "kwiatJasny": "#f8c9cd",
+        "kwiatCiemny": "#ac6383"
     },
     "etapy": [
         {

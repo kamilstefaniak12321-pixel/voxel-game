@@ -23,10 +23,10 @@ const STAR_SEED = 20261010;
 // Kolory gwiazd i jak często występują.
 
 const STAR_COLORS = [
-    { color: new THREE.Color('#ffffff'), weight: 5 },
-    { color: new THREE.Color('#cad8ff'), weight: 3 },
-    { color: new THREE.Color('#fff1d0'), weight: 3 },
-    { color: new THREE.Color('#ffd2a8'), weight: 1 }
+    { color: new THREE.Color('#edf9ff'), weight: 5 },
+    { color: new THREE.Color('#a7d6ff'), weight: 3 },
+    { color: new THREE.Color('#ffe7af'), weight: 3 },
+    { color: new THREE.Color('#ffba89'), weight: 1 }
 ];
 
 
@@ -89,7 +89,9 @@ export class Stars {
 
             ranks[i] = rank;
 
-            sizes[i] = 1.2 + brightness * 2.6;
+            // Kilka drogowskazów na niebie. Krzyżyk ma nieparzysty
+            // rozmiar, żeby jego środek był pojedynczym pikselem.
+            sizes[i] = rank > 0.995 ? 7 : rank > 0.98 ? 5 : rank > 0.88 ? 3 : rank > 0.65 ? 2 : 1;
 
 
             let pick = random() * totalWeight;
@@ -107,7 +109,7 @@ export class Stars {
 
             }
 
-            const light = 0.35 + 0.65 * brightness;
+            const light = (0.14 + 0.86 * brightness) * (sizes[i] === 2 ? 0.55 : 1);
 
             colors[i * 3] = starColor.r * light;
             colors[i * 3 + 1] = starColor.g * light;
@@ -171,6 +173,7 @@ export class Stars {
                 uniform float uPixelRatio;
 
                 varying vec3 vColor;
+                varying float vSize;
 
                 void main() {
 
@@ -184,7 +187,7 @@ export class Stars {
 
                     float aboveHorizon = mix(smoothstep(-0.02, 0.2, height), 1.0, uSpace);
 
-                    float twinkle = 0.75 + 0.25 * sin(uTime * (1.3 + aPhase * 0.3) + aPhase * 40.0);
+                    float twinkle = 0.82 + 0.18 * sin(uTime * (0.9 + aPhase * 0.24) + aPhase * 40.0);
 
                     twinkle = mix(twinkle, 1.0, uSpace);
 
@@ -194,7 +197,8 @@ export class Stars {
 
                     vColor = aColor * uVisibility * aboveHorizon * twinkle * shown;
 
-                    gl_PointSize = aSize * uPixelRatio;
+                    vSize = aSize;
+                    gl_PointSize = aSize * max(1.0, floor(uPixelRatio + 0.5));
 
                     gl_Position = projectionMatrix * viewMatrix * world;
 
@@ -203,12 +207,16 @@ export class Stars {
 
             fragmentShader: /* glsl */ `
                 varying vec3 vColor;
+                varying float vSize;
 
                 void main() {
 
-                    float d = length(gl_PointCoord - 0.5) * 2.0;
-
-                    float shape = 1.0 - smoothstep(0.35, 1.0, d);
+                    float shape = 1.0;
+                    if (vSize >= 3.0) {
+                        vec2 cell = abs(floor(gl_PointCoord * vSize) - floor(vSize * 0.5));
+                        float arm = max(cell.x, cell.y);
+                        shape = min(cell.x, cell.y) > 0.0 ? 0.0 : 1.0 / (1.0 + 2.8 * arm * arm);
+                    }
 
                     gl_FragColor = vec4(vColor * shape, 1.0);
 

@@ -31,7 +31,12 @@ export class SkyDome {
 
         this.material = new THREE.ShaderMaterial({
 
-            uniforms: { ...skyUniforms, uLightingNatural: lightingUniforms.uLightingNatural },
+            uniforms: {
+                ...skyUniforms,
+                uLightingNatural: lightingUniforms.uLightingNatural,
+                uMoonDirection: { value: new THREE.Vector3() },
+                uMoonGlow: { value: new THREE.Color(0, 0, 0) }
+            },
 
             vertexShader: /* glsl */ `
                 varying vec3 vDirection;
@@ -48,6 +53,8 @@ export class SkyDome {
                 uniform float uSpace;
                 uniform float uHorizonDip;
                 uniform float uLightingNatural;
+                uniform vec3 uMoonDirection;
+                uniform vec3 uMoonGlow;
 
                 ${SKY_COLOR_GLSL}
 
@@ -63,6 +70,13 @@ export class SkyDome {
                     skyDirection.y = (direction.y - uHorizonDip) / (1.0 - uHorizonDip);
 
                     vec3 color = skyColor(normalize(skyDirection));
+
+                    // Lokalna poświata pełni, przed zasłonięciem przez
+                    // chmury. Gaśnie przy linii, w której niebo łączy się
+                    // z mgłą. Środek podąża za tarczą także ponad górami.
+                    float separation = max(0.0, 1.0 - dot(direction, uMoonDirection));
+                    float halo = 1.0 / (1.0 + 180.0 * separation);
+                    color += uMoonGlow * halo * halo * smoothstep(0.0, 0.18, skyDirection.y);
 
                     // Kosmos: czernieje od zenitu w dół.
 
@@ -102,9 +116,13 @@ export class SkyDome {
     }
 
 
-    // Kolory kopuły ustawia Sky.js przez wspólne skyUniforms.
+    update(state, celestial) {
 
-    update() {}
+        const uniforms = this.material.uniforms;
+        uniforms.uMoonDirection.value.copy(celestial.moonDirection);
+        uniforms.uMoonGlow.value.copy(state.moonLightColor).multiplyScalar(state.moonLightIntensity);
+
+    }
 
 
     dispose() {

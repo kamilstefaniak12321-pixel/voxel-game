@@ -430,7 +430,7 @@ export const GAME_TITLE = 'Various Roots';
 // Nowy motyw: skopiuj folder motywu, zmień jego theme.css
 // i dopisz go tutaj.
 export const UI_THEMES = {
-    default: 'Ziemia',
+    default: 'Leśne szlaki',
     lepidolit: 'Lepidolit',
     'grey-wood': 'Szare drewno'
 };

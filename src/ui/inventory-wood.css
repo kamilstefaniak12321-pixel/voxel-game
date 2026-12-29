@@ -3,7 +3,7 @@
    ------------------------------------------------------------
    Działa, gdy <html data-inv-style="wood"> (ustawienie "Wygląd
    ekwipunku", main.js). Okno z desek z mchem i liśćmi, ciemne
-   przegródki na przedmioty w drewnianych ramkach ze złotym brzegiem.
+   zielone przegródki na przedmioty w drewnianych ramkach.
 
    Tekstury: wspólny arkusz interfejsu, regiony w UiTextureSheets.js.
    Piksel tekstury = 3 piksele ekranu.
@@ -15,42 +15,43 @@
 :root[data-inv-style="wood"] {
 
     /* Kolory wspólne z jasnym wyglądem (inventory-theme.css) */
-    --inv-overlay: rgba(12, 8, 6, 0.55);
-    --inv-panel-bg: #7c5030;
-    --inv-surface-bg: #2b1d15;
-    --inv-slot-bg: #2f2018;
-    --inv-hover-bg: #45301f;
-    --inv-selected-bg: #45301f;
-    --inv-border: #22150d;
-    --inv-border-strong: #22150d;
-    --inv-text: #fbe7c6;
-    --inv-muted: #e9c995;
-    --inv-accent: #e2b347;
-    --inv-shadow: rgba(0, 0, 0, 0.45);
-    --inv-highlight: rgba(255, 220, 160, 0.08);
-    --inv-positive: #a6d86a;
-    --inv-negative: #ff8f73;
-    --inv-missing-bg: #1f150f;
-    --inv-tooltip-bg: #2b1d15;
-    --inv-tooltip-border: #22150d;
-    --inv-count-text: #fff4dc;
-    --inv-count-shadow: #1a0f08;
-    --inv-result-bg: #3d2c15;
+    --inv-overlay: rgba(5, 20, 19, .58);
+    --inv-panel-bg: #19372f;
+    --inv-surface-bg: #122723;
+    --inv-slot-bg: #19372f;
+    --inv-hover-bg: #335344;
+    --inv-selected-bg: #484933;
+    --inv-border: #4e6d58;
+    --inv-border-strong: #658163;
+    --inv-text: #f6edce;
+    --inv-muted: #c2d3b3;
+    --inv-accent: #e5b967;
+    --inv-shadow: rgba(4, 17, 15, 0.46);
+    --inv-highlight: rgba(255, 238, 178, 0.11);
+    --inv-positive: #b7df8b;
+    --inv-negative: #ff9a79;
+    --inv-missing-bg: #122722;
+    --inv-tooltip-bg: #122723;
+    --inv-tooltip-border: #4e6d58;
+    --inv-count-text: #fff5d5;
+    --inv-count-shadow: #071613;
+    --inv-result-bg: #424629;
 
-    /* Drewno */
-    --wood-outline: #22150d;
+    /* Zewnętrzna rama i listwy pozostają drewniane. Wnęki są
+       wyłożone ciemną zielenią, jak pasek w grze. */
+    --wood-outline: #211d13;
     --wood-dark: #3e2817;
-    --wood-mid: #7c5030;
+    --wood-mid: #64472b;
     --wood-light: #a26c40;
-    --wood-lip: #b97f4c;
-    --wood-gold: #e2b347;
-    --wood-gold-light: #f6dc77;
-    --wood-hole: #2f2018;
-    --wood-hole-dark: #1d130d;
+    --wood-lip: #af7947;
+    --wood-gold: var(--inv-accent);
+    --wood-gold-light: #f5d894;
+    --wood-hole: var(--inv-slot-bg);
+    --wood-hole-dark: #0c211b;
     --wood-text-dark: #2a170b;
 
     /* Ramka okna: grubość (układ), obrazek i jak daleko liście
-       wystają na zewnątrz. Ramki siatek: 3 px obrysu + 3 px złota. */
+       wystają na zewnątrz. Ramki siatek: 3 px obrysu + 3 px listwy. */
     --wood-frame: 24px;
     --wood-pad: 14px;
     --wood-image: var(--texture-wood-frame) 28 / 84px / 36px repeat;
@@ -73,7 +74,7 @@
     padding: var(--wood-pad);
     border: var(--wood-frame) solid transparent;
     border-image: var(--wood-image);
-    background: var(--texture-wood-planks) 0 0 / 480px 270px repeat;
+    background: linear-gradient(#101f1c59, #101f1c59), var(--texture-wood-planks) 0 0 / 480px 270px repeat;
     background-origin: border-box;
     box-shadow: none;
     image-rendering: pixelated;
@@ -106,8 +107,8 @@
 
 :root[data-inv-style="wood"] .inv-section-label,
 :root[data-inv-style="wood"] .inv-craft-title {
-    color: var(--inv-muted);
-    text-shadow: 2px 2px 0 var(--wood-outline);
+    color: var(--wood-gold-light);
+    text-shadow: 1px 1px 0 var(--wood-outline);
 }
 
 /* Pomoc na dole i w księdze: na ciemnej, wpuszczonej tabliczce
@@ -115,7 +116,7 @@
 :root[data-inv-style="wood"] .inv-help {
     padding: 6px 9px;
     color: var(--inv-muted);
-    background: rgba(29, 19, 13, 0.62);
+    background: var(--inv-surface-bg);
     box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.35), 0 2px 0 rgba(207, 154, 95, 0.35);
 }
 
@@ -161,7 +162,7 @@
 }
 
 
-/* --- Ramki siatek: ciemny obrys, złoty brzeg z lewej i u góry,
+/* --- Ramki siatek: ciemny obrys, jasny brzeg z lewej i u góry,
        drewniane przegródki między miejscami ------------------- */
 
 :root[data-inv-style="wood"] .inv-items,
@@ -173,7 +174,7 @@
     background: var(--wood-mid);
     border: 3px solid var(--wood-outline);
     box-shadow:
-        inset 3px 3px 0 var(--wood-gold),
+        inset 2px 2px 0 var(--wood-lip),
         inset -3px -3px 0 var(--wood-dark),
         0 3px 0 rgba(0, 0, 0, 0.35);
 }
@@ -208,19 +209,19 @@
     background: var(--wood-hole);
     border: 0;
     box-shadow:
-        inset 0 3px 0 var(--wood-hole-dark),
-        inset 3px 0 0 var(--wood-hole-dark),
-        inset 0 -3px 0 var(--wood-lip),
-        inset 0 -6px 0 #5a3a22;
+        inset 2px 2px var(--wood-hole-dark),
+        inset -1px -2px var(--inv-border),
+        inset 0 -4px #254439;
 }
 
 :root[data-inv-style="wood"] .inv-slot:hover {
     background: var(--inv-hover-bg);
+    box-shadow: inset 0 0 0 2px var(--inv-muted);
 }
 
 :root[data-inv-style="wood"] .inv-slot.selected {
     background: var(--inv-selected-bg);
-    outline: 3px solid var(--wood-gold-light);
+    outline: 3px solid var(--wood-gold);
     outline-offset: -3px;
 }
 
@@ -228,7 +229,7 @@
     border: 3px solid var(--wood-outline);
     box-shadow:
         inset 0 3px 0 var(--wood-hole-dark),
-        inset 0 -3px 0 var(--wood-lip),
+        inset 0 -3px 0 var(--inv-border),
         0 0 0 3px var(--wood-mid),
         0 0 0 6px var(--wood-outline);
     margin: 6px;
@@ -240,8 +241,7 @@
     box-shadow:
         inset 0 0 0 3px var(--wood-gold),
         0 0 0 3px var(--wood-mid),
-        0 0 0 6px var(--wood-outline),
-        0 0 14px rgba(246, 220, 119, 0.45);
+        0 0 0 6px var(--wood-outline);
 }
 
 :root[data-inv-style="wood"] .inv-recipe.missing {
@@ -261,20 +261,10 @@
 }
 
 
-/* --- Strzałka wytwarzania: okrągła, ciemna tabliczka ------ */
+/* --- Strzałka wytwarzania ---------------------------------- */
 
 :root[data-inv-style="wood"] .inv-craft-arrow {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 33px;
-    height: 33px;
-    font-size: 20px;
     color: var(--wood-gold);
-    text-shadow: 2px 2px 0 var(--wood-outline);
-    background: var(--wood-hole);
-    clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%);
-    box-shadow: inset 0 0 0 3px var(--wood-outline), inset 0 -6px 0 #4a301d;
 }
 
 
@@ -285,7 +275,7 @@
     border: 3px solid var(--wood-outline);
     box-shadow:
         inset 3px 3px 0 var(--wood-hole-dark),
-        inset -3px -3px 0 #4a301d,
+        inset -2px -2px var(--inv-border),
         0 0 0 3px var(--wood-mid),
         0 3px 0 3px rgba(0, 0, 0, 0.35);
     margin: 3px;
@@ -346,7 +336,7 @@
 }
 
 :root[data-inv-style="wood"] .inv-search::placeholder {
-    color: #b58c62;
+    color: var(--inv-muted);
 }
 
 :root[data-inv-style="wood"] .inv-search:focus {
@@ -359,8 +349,8 @@
 :root[data-inv-style="wood"] .inv-tooltip {
     color: var(--inv-text);
     background: var(--inv-tooltip-bg);
-    border: 3px solid var(--wood-outline);
-    box-shadow: inset 0 0 0 2px var(--wood-light), 0 4px 0 rgba(0, 0, 0, 0.4);
+    border: 2px solid var(--inv-tooltip-border);
+    box-shadow: 0 0 0 2px var(--wood-hole-dark), 0 4px 0 var(--inv-shadow);
     text-shadow: 1px 1px 0 var(--wood-outline);
 }
 
@@ -394,7 +384,7 @@
     :root[data-inv-style="wood"] .inv-footer { padding: 6px 9px 4px; }
 }
 
-@media (max-width: 480px), (max-height: 520px) {
+@media (max-width: 540px), (max-height: 520px) {
     :root[data-inv-style="wood"] {
         --wood-frame: 15px;
         --wood-pad: 8px;

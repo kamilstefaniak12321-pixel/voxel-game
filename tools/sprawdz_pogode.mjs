@@ -594,6 +594,17 @@ const random = () => { state = (Math.imul(state, 1664525) + 1013904223) | 0; ret
     weather.update(seasonStart(3) + 3.5, 0.1, 0, 0);
     check(weather.base < CLOUD_LEVELS.low, 'Zimą podstawa chmur jest niżej');
 
+    // Na granicy kafla X pole grup zawija się w świecie, a ukośne
+    // włókna mają dalej przesunąć się tylko o drogę przebytą z wiatrem.
+    const speed = FLOW_SPEED * 1.9;
+    const seam = CLOUD_TILES.high / (speed * Math.cos(weather.cirrusAngle));
+    weather.updateUniforms((seam - 0.01) / DAY_SECONDS);
+    const shift = weather.cirrusShift, beforeX = drift[1].z;
+    weather.updateUniforms((seam + 0.01) / DAY_SECONDS);
+    const delta = (shift - weather.cirrusShift + CLOUD_TILES.high) % CLOUD_TILES.high;
+    check(Math.abs(beforeX - drift[1].z) > CLOUD_TILES.high - 1, 'Wzór przeszedł przez brzeg kafla na osi X');
+    check(Math.abs(delta - speed * 0.02) < 1e-6, 'Pierzaste nie przeskakują po zawinięciu pola grup');
+
     weather.dispose();
     check(cloudUniforms.uWeatherMap.value === null && cloudUniforms.uCloudShadow.value.x === 0, 'Po wyjściu ze świata chmury i cienie znikają');
 }
@@ -706,6 +717,7 @@ const random = () => { state = (Math.imul(state, 1664525) + 1013904223) | 0; ret
     clouds.quality = 'brak';
     check(!clouds.active, 'Chmury da się wyłączyć');
     clouds.quality = 'pelne';
+    weather.update(2.1, 0.016, 0, 0);
 
     // Kolory: dzień, zachód, noc.
     const state = (daylight, sunset, moon) => ({
@@ -723,6 +735,8 @@ const random = () => { state = (Math.imul(state, 1664525) + 1013904223) | 0; ret
     check(luma(dayLit) > 0.9 && luma(dayShade) < luma(dayLit) * 0.75 && luma(dayShade) > 0.3, 'Dzień: chmura biała w słońcu, szara w cieniu');
     equal(clouds.uniforms.uCloudLayerLit.value.toArray(), [1, 1, 1], 'Dzień: słońce oświetla wszystkie piętra');
     check(clouds.uniforms.uCloudGlow.value.r === 0, 'Dzień: bez podświetlenia od spodu');
+    check(dayLit.r > dayLit.b && dayShade.r < dayShade.b, 'Ciepłe światło i chłodne cienie chmur');
+    equal(clouds.uniforms.uCloudView.value.x, weather.cirrusShift, 'Przesunięcie włókien dociera do shadera');
 
     clouds.update(state(0.6, 1, 0), celestial(0.0));
 
@@ -739,6 +753,9 @@ const random = () => { state = (Math.imul(state, 1664525) + 1013904223) | 0; ret
     clouds.update(state(0, 0, 0.3), celestial(-0.6));
     check(luma(clouds.uniforms.uCloudShade.value) < 0.15 && luma(clouds.uniforms.uCloudShade.value) > 0.02, 'Noc: chmury ciemne, rozjaśnione księżycem');
     check(clouds.uniforms.uCloudLight.value.x < 0, 'Noc: światło chmur od księżyca');
+    check(layers.x > 0 && layers.y > 0 && layers.z > 0, 'Księżyc oświetla brzegi chmur na każdym piętrze');
+    clouds.update(state(0, 0, 0), celestial(-0.6));
+    equal(layers.toArray(), [0, 0, 0], 'W nowiu brzegi nie świecą');
     check(clouds.uniforms.uCloudFlow.value.length() > 0.99, 'Smugi pierzastych ułożone z przepływem');
 
     clouds.update({ ...state(1, 0, 0), space: 0.8 }, celestial(0.8));

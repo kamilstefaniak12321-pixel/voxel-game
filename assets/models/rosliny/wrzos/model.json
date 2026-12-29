@@ -4,13 +4,13 @@
         "heather"
     ],
     "kolory": {
-        "lisc": "#4a6a3a",
-        "liscJasny": "#6a8a52",
-        "liscCiemny": "#2e4a26",
-        "lodyga": "#5a4a34",
-        "kwiat": "#c46aa8",
-        "kwiatJasny": "#e090c8",
-        "kwiatCiemny": "#8e4478",
+        "lisc": "#4b713c",
+        "liscJasny": "#73914c",
+        "liscCiemny": "#29472b",
+        "lodyga": "#62422e",
+        "kwiat": "#b75f8e",
+        "kwiatJasny": "#fbbbd0",
+        "kwiatCiemny": "#7f3b56",
         "srodek": "#e090c8"
     },
     "etapy": [
@@ -27,6 +27,7 @@
                 },
                 "kwiat": {
                     "rodzaj": "owoce",
+                    "wzniesione": true,
                     "ile": 5,
                     "rozmiar": 3
                 }

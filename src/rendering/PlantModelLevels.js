@@ -79,7 +79,7 @@ export function applyPlantModelLevel(level) {
 
                     const kind = `plane:${model.id}:${index}:simple`;
 
-                    registerPlaneModel(kind, { krzyz: { rozmiar: size * 16 } }, stage.simple.texture, index);
+                    registerPlaneModel(kind, { krzyz: { rozmiar: size * 16 } }, stage.simple.texture);
 
                     data.cross = null;
                     data.riverPlant = { kind, waterlogged, tint, uv: getAtlasUV(stage.simple.texture) };
@@ -100,7 +100,7 @@ export function applyPlantModelLevel(level) {
 
                 const kind = `plane:${model.id}:${index}`;
 
-                registerPlaneModel(kind, stage.semi.spec, stage.semi.texture, index * 31 + model.id.length);
+                registerPlaneModel(kind, stage.semi.spec, stage.semi.texture);
 
                 data.cross = null;
                 data.riverPlant = withRegionalPlanes(model, { kind, waterlogged, tint, uv: getAtlasUV(stage.semi.texture) });

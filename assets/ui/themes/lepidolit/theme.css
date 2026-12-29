@@ -16,6 +16,12 @@
     /* --- Tło menu ------------------------------------------ */
 
     --menu-background-color: #3a2c4f;
+    --trail-panel: #2e2440f7;
+    --trail-edge: #967eb0;
+    --trail-rim: #e4c4fa;
+    --trail-button: #4d3a72;
+    --trail-button-hover: #725996;
+    --trail-shadow: #1e1230;
     --menu-background-tint: rgba(30, 10, 50, 0.5);
     --menu-background-size: 64px;
     --pause-background: rgba(25, 10, 40, 0.65);

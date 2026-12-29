@@ -1,3 +1,5 @@
+import { uiIcon } from '../ui/UiIcons.js';
+
 // ------------------------------------------------------------
 // STEROWANIE DOTYKOWE (telefon, tablet)
 //
@@ -40,24 +42,6 @@ const TAP_MOVE = 14;
 const HOLD_MS = 400;
 
 
-// Ikonki przycisków (proste rysunki SVG, kolor = kolor tekstu).
-
-const ICONS = {
-    jump: '<path d="M4 15 L12 7 L20 15" />',
-    down: '<path d="M4 9 L12 17 L20 9" />',
-    break: '<path d="M5 19 L14 10" /><path d="M9 5 C13 3 18 5 20 10 C17 8 14 8 12 9" />',
-    place: '<path d="M12 3 L20 7.5 L20 16.5 L12 21 L4 16.5 L4 7.5 Z" /><path d="M4 7.5 L12 12 L20 7.5 M12 12 L12 21" />',
-    pause: '<path d="M5 6 H19 M5 12 H19 M5 18 H19" />',
-    inventory: '<rect x="4" y="7" width="16" height="13" rx="1" /><path d="M9 7 V4 H15 V7" />',
-    chat: '<path d="M4 5 H20 V16 H11 L6 20 V16 H4 Z" />',
-    book: '<path d="M5 4 H17 a2 2 0 0 1 2 2 V20 H7 a2 2 0 0 1 -2 -2 Z" /><path d="M5 18 a2 2 0 0 1 2 -2 H19" />',
-    camera: '<circle cx="12" cy="12" r="3" /><path d="M2 12 C5 6 19 6 22 12 C19 18 5 18 2 12 Z" />',
-    map: '<path d="M3 6 L9 4 L15 6 L21 4 V18 L15 20 L9 18 L3 20 Z M9 4 V18 M15 6 V20" />',
-    fullscreen: '<path d="M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15" />',
-    close: '<path d="M6 6 L18 18 M18 6 L6 18" />'
-};
-
-
 // Wszystkie ruchy tego palca trafiają do elementu, na którym się
 // zaczęły (nawet gdy palec z niego zjedzie).
 
@@ -83,13 +67,6 @@ function stamp(event) {
     const time = event.timeStamp;
 
     return time > 0 && time <= now + 50 && now - time < 5000 ? time : now;
-
-}
-
-
-function icon(name) {
-
-    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
 
 }
 
@@ -216,7 +193,7 @@ export class TouchControls {
 
         element.type = 'button';
         element.className = `touch-button touch-${name}`;
-        element.innerHTML = icon(name);
+        element.appendChild(uiIcon(name));
         element.setAttribute('aria-label', label);
 
         parent.appendChild(element);

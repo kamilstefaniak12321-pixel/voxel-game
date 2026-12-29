@@ -50,6 +50,14 @@ for (const degrees of [-90, -30, -12, -SUN_DIAMETER / 2, -1, 0, 1, 30, 90]) {
 assert.deepEqual(at(35, { eclipse: 1 }).direct, [0, 0, 0]);
 assert.ok(luminance(at(-6).sky) > 0, 'Zmierzch nie znika razem ze słońcem');
 
+// Rozróżnienie wschodu i zachodu dotyczy łuny, nie energii oświetlenia.
+const dawn = at(0, { sunEast: 1 }), dusk = at(0, { sunEast: -1 });
+assert.deepEqual(energy(dawn), energy(dusk));
+assert.ok(dawn.visual.sunsetColor[2] > dusk.visual.sunsetColor[2]);
+assert.ok(dawn.visual.sunsetHigh[2] > dusk.visual.sunsetHigh[2]);
+assert.equal(at(0, { cloudCover: 1 }).visual.sunset, 0);
+assert.equal(at(-30).visual.sunset, 0);
+
 // Księżyc nie jest ogólnym podbiciem nocnego obrazu. Faza, położenie
 // i chmury zmieniają jego osobny składnik; słońce nadal pozostaje zerem.
 const moon = at(-30, fullMoon), noMoon = at(-30);
@@ -141,6 +149,10 @@ assert.equal(sky.lightSets[0].diffuse.intensity, 1);
 const naturalPower = sky.lightSets[0].sun.intensity;
 sky.applyShadowContrast(1);
 assert.equal(sky.lightSets[0].sun.intensity, naturalPower, 'Cienie nie dodają drugiego mnożnika źródła');
+sky.variant.sunsetColor = sky.state.sunsetColor.clone().setRGB(0, 1, 0);
+sky.update(1.25, 0);
+assert.deepEqual(sky.state.sunsetColor.toArray(), [0, 1, 0], 'Własny kolor łuny działa w palecie naturalnej');
+sky.variant.sunsetColor = null;
 
 sky.lightingLook = 'baseline';
 sky.update(1.3, 0);

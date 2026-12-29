@@ -127,6 +127,8 @@ const equal = (a, b, text) => { checks++; assert.deepEqual(a, b, text); };
         const colors = new Set(pixels.values());
         ok(colors.has(HEART_COLORS[state].fill) && colors.has(HEART_COLORS[state].outline) &&
             colors.has(HEART_COLORS[state].shade) && colors.has(HEART_COLORS[state].shine), `${state}: wypełnienie, cień, połysk, obrys`);
+        ok(colors.has(HEART_COLORS[state].light) && colors.has(HEART_COLORS[state].rim),
+            `${state}: półtony światła i górna krawędź`);
         ok([...pixels.keys()].every((k) => { const [x, y] = k.split(',').map(Number); return x >= 0 && y >= 0 && x < HEART_WIDTH && y < HEART_HEIGHT; }),
             `${state}: mieści się w obrazku`);
         // Symetria kształtu (obrys + wnętrze) względem środka.

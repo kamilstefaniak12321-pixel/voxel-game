@@ -1,19 +1,20 @@
 // Scenografia menu: prawdziwy generator i zasoby aktualnej wersji gry.
 // Kolejne duże wydania mogą wymienić ten opis, zachowując nawigację UI.
 export const MENU_SCENE = {
-    id: 'autumn-cascades-0.86',
+    id: 'forest-trail-1.68',
     seed: 86,
     terrain: 'realistic',
-    time: 10.7 / 24,
+    time: 8.6 / 24,
+    clouds: 'pierzaste',
     // Naturalne kaskady tego seeda: 80 -> 73 -> 62. Nie przebudowujemy
     // generatora ani świata gracza dla scenografii menu.
     waterfalls: [{ x: -768, z: 192, top: 80, bottom: 73 },
         { x: -752, z: 208, top: 73, bottom: 62 }],
     views: {
-        home: { position: [-779, 77, 257], target: [-731, 70, 242], atmosphere: 'warm' },
-        river: { position: [-752, 76, 236], target: [-776, 72, 199], atmosphere: 'waterfall' },
-        forest: { position: [-775, 80, 266], target: [-741, 67, 300], atmosphere: 'neutral' },
-        mountains: { position: [-773, 82, 244], target: [-725, 73, 229], atmosphere: 'warm' }
+        home: { position: [-752, 89, 247], target: [-774, 82, 278], atmosphere: 'warm' },
+        river: { position: [-754, 80, 238], target: [-779, 72, 195], atmosphere: 'waterfall' },
+        forest: { position: [-775, 80, 266], target: [-735, 73, 255], atmosphere: 'neutral' },
+        mountains: { position: [-758, 102, 274], target: [-699, 88, 319], atmosphere: 'warm' }
     }
 };
 

@@ -27,7 +27,7 @@ import { cloudUniforms, CLOUD_LAYERS_GLSL } from '../../weather/cloudShader.js';
 // średnie i wysokie pod kamerą (lot wysoko) - renderBelow.
 // ------------------------------------------------------------
 
-const WHITE = new THREE.Color(1, 0.98, 0.95);
+const WHITE = new THREE.Color(1, 0.94, 0.78);
 
 function smoothstep(a, b, x) {
 
@@ -153,39 +153,41 @@ export class Clouds {
         // Światło: słońce, dopóki choć trochę świeci zza horyzontu,
         // potem księżyc.
 
-        const moonUp = celestial.moonHeight > 0.02;
+        const moonUp = celestial.moonHeight > 0;
+        const moon = state.moonLightIntensity * (1 - day);
+        const moonbeam = moon * (1 - smoothstep(-0.27, -0.2, sunHeight))
+            * smoothstep(0, 0.08, celestial.moonHeight);
 
-        uniforms.uCloudLight.value.copy(sunHeight > -0.14 || !moonUp ? celestial.sunDirection : celestial.moonDirection);
+        // Zmiana kierunku następuje dopiero, gdy zgasło ostatnie piętro.
+        uniforms.uCloudLight.value.copy(sunHeight > -0.2 || !moonUp ? celestial.sunDirection : celestial.moonDirection);
 
         // Kolor w pełnym świetle: w dzień biel, nisko nad horyzontem barwa
         // zachodu.
 
-        const warm = Math.min(1, state.sunset * 1.1);
+        const warm = Math.min(1, state.sunset * 1.35);
+        const transmission = (1 - 0.6 * (this.weather?.depth ?? 0)) * (1 - (state.eclipse ?? 0));
 
-        uniforms.uCloudLit.value.copy(WHITE).lerp(this.color.copy(state.sunsetColor).multiplyScalar(1.25), warm * 0.9)
-            .multiplyScalar(0.3 + 0.7 * smoothstep(-0.25, 0.1, sunHeight));
+        uniforms.uCloudLit.value.copy(WHITE).lerp(state.sunsetColor, warm * 0.94)
+            .multiplyScalar((0.3 + 0.7 * smoothstep(-0.25, 0.1, sunHeight)) * transmission)
+            .lerp(state.moonLightColor, 1 - smoothstep(-0.25, -0.2, sunHeight));
 
         // Słońce pod horyzontem oświetla już tylko wyższe piętra.
 
         uniforms.uCloudLayerLit.value.set(
-            smoothstep(-0.07, 0.05, sunHeight),
-            smoothstep(-0.12, 0.02, sunHeight),
-            smoothstep(-0.2, -0.04, sunHeight)
+            smoothstep(-0.07, 0.05, sunHeight) + moonbeam * 0.35,
+            smoothstep(-0.12, 0.02, sunHeight) + moonbeam * 0.4,
+            smoothstep(-0.2, -0.04, sunHeight) + moonbeam * 0.45
         );
 
         // Cień: kolor nieba (trochę zenitu, trochę horyzontu), w dzień
         // rozjaśniony; nocą dochodzi światło księżyca.
 
-        const moon = state.moonLightIntensity * (1 - day);
-
-        // Szarzeje względem nieba (chmura w cieniu nie jest niebieska).
-
-        const shade = uniforms.uCloudShade.value.copy(state.zenith).lerp(state.horizon, 0.5);
+        const shade = uniforms.uCloudShade.value.copy(state.zenith).lerp(state.horizon, 0.42);
         const grey = 0.3 * shade.r + 0.55 * shade.g + 0.15 * shade.b;
 
-        shade.lerp(this.color.setRGB(grey, grey, grey * 1.04), 0.55).multiplyScalar(0.84)
-            .add(this.color.copy(WHITE).multiplyScalar(0.1 * day))
-            .add(this.color.copy(state.moonLightColor).multiplyScalar(0.35 * moon));
+        shade.lerp(this.color.setRGB(grey * 0.82, grey, grey * 1.35), 0.52).multiplyScalar(0.88)
+            .add(this.color.copy(WHITE).multiplyScalar(0.085 * day))
+            .add(this.color.copy(state.moonLightColor).multiplyScalar(0.18 * moon));
 
         // Zasłona deszczu pod chmurami: ciemniejsza od cienia chmury,
         // z odrobiną koloru horyzontu.
@@ -209,17 +211,15 @@ export class Clouds {
 
         // Podświetlenie od spodu o wschodzie i zachodzie.
 
-        uniforms.uCloudGlow.value.copy(state.sunsetColor).multiplyScalar(0.45 * state.sunset * smoothstep(-0.12, 0.0, sunHeight));
+        uniforms.uCloudGlow.value.copy(state.sunsetColor).multiplyScalar(0.56 * state.sunset * smoothstep(-0.12, 0.0, sunHeight));
 
         // W kosmosie chmury ma kula Ziemi (space/Globe.js).
 
         uniforms.uCloudView.value.w = 1 - smoothstep(0.05, 0.6, state.space);
 
-        const flow = this.weather?.field.flow;
-
-        if (flow) {
-            uniforms.uCloudFlow.value.set(Math.cos(flow.angle), Math.sin(flow.angle));
-        }
+        const angle = this.weather?.cirrusAngle ?? 0;
+        uniforms.uCloudFlow.value.set(Math.cos(angle), Math.sin(angle));
+        uniforms.uCloudView.value.x = this.weather?.cirrusShift ?? 0;
 
     }
 
@@ -258,7 +258,6 @@ export class Clouds {
 
         const view = this.uniforms.uCloudView.value;
 
-        view.x = 0;
         view.y = this.quality === 'pelne' ? 1 : 0;
 
         // Kąt jednego piksela ekranu (radiany) - do doboru szczegółów.

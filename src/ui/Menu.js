@@ -206,11 +206,15 @@ export class Menu {
         if (view) {
             screen.classList.add('scene-menu');
             screen.dataset.sceneView = view;
+        } else if (!textured) {
+            screen.classList.add('camp-menu');
+        }
 
+        if (view || !textured) {
             const panel = el('div', 'menu-scene-panel');
             screen.append(panel);
 
-            this.handlers.onSceneView?.(view);
+            if (view) this.handlers.onSceneView?.(view);
             return panel;
         }
 
@@ -242,16 +246,16 @@ export class Menu {
         const screen = this.newScreen('title');
 
         screen.append(
-            el('p', 'menu-scene-eyebrow', 'Świat czeka'),
+            el('div', 'menu-crest'),
             el('h1', 'menu-title', this.title),
             el('div', 'menu-buttons')
         );
 
         screen.querySelector('.menu-buttons').append(
-            button(TEXTS.play, () => this.handlers.openWorldList()),
-            ...(this.handlers.joinGame ? [button(TEXTS.multiplayer, () => this.showJoin())] : []),
-            button(TEXTS.achievements, () => this.showAchievements('title')),
-            button(TEXTS.settings, () => this.showSettings('title'))
+            button(TEXTS.play, () => this.handlers.openWorldList(), 'menu-play'),
+            ...(this.handlers.joinGame ? [button(TEXTS.multiplayer, () => this.showJoin(), 'menu-company')] : []),
+            button(TEXTS.achievements, () => this.showAchievements('title'), 'menu-trophy'),
+            button(TEXTS.settings, () => this.showSettings('title'), 'menu-gear')
         );
 
         screen.append(this.appInfoElement());
@@ -755,7 +759,8 @@ export class Menu {
 
         const screen = this.newScreen('loading');
 
-        screen.append(el('h2', 'menu-heading', text));
+        screen.setAttribute('role', 'status');
+        screen.append(el('div', 'menu-crest'), el('h2', 'menu-heading', text), el('div', 'menu-sunlight'));
 
     }
 

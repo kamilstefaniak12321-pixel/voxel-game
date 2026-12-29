@@ -11,6 +11,16 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.68.0 - Leśne szlaki
+
+Wersja robocza. Zmiany względem 1.67.1.
+
+- Nowe menu otwiera widok na zakole rzeki. Nad lasem płyną chmury, a przy wyborze świata kamera zbliża się do kaskad. Podczas wczytywania widać pikselową panoramę gór.
+- Menu, pauza, samouczek, pasek przedmiotów, ekwipunek, skrzynie i sterowanie dotykowe mają wspólną oprawę. Domyślny motyw łączy ciemną zieleń z miodowymi podświetleniami. Nadal można wybrać Lepidolit i Szare drewno.
+- Nowe rysunki traw, liści, kwiatów, krzewów i upraw są widoczne w świecie i na ikonach. Po zbiorze owoce znikają, a pędy zostają na swoich miejscach.
+- Chmury mają wyraźniej oświetlone krawędzie i chłodniejsze spody. Zmieniają barwy o świcie i zmierzchu. Odświeżyliśmy też słońce, księżyc, nocne niebo, deszcz i śnieg.
+- Zachowane zostały dotychczasowe światy, reguły pogody, pory wzrostu roślin i pierwszeństwo własnych paczek tekstur.
+
 ## 1.67.1 - Płynniejsze wczytywanie i rysowanie świata
 
 Wersja robocza. Zmiany względem 1.67.0.

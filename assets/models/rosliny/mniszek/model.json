@@ -15,8 +15,8 @@
                 "lodygi": { "ile": [1, 2], "wysokosc": [5, 8], "promien": 1 },
                 "kwiaty": { "rodzaj": "pompon", "rozmiar": 2 },
                 "kolory": {
-                    "lisc": "#4e9e28", "liscJasny": "#6cba36", "liscCiemny": "#327c20", "lodyga": "#5aa02c",
-                    "kwiat": "#f6cc20", "kwiatJasny": "#ffe45c", "kwiatCiemny": "#c48c12", "srodek": "#e9b119"
+                    "lisc": "#548335", "liscJasny": "#7ca647", "liscCiemny": "#214734", "lodyga": "#446c32",
+                    "kwiat": "#efac24", "kwiatJasny": "#ffef92", "kwiatCiemny": "#c07b21", "srodek": "#e9b119"
                 }
             }
         }

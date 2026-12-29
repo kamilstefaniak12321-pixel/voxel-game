@@ -4,10 +4,10 @@
         "dune_grass"
     ],
     "kolory": {
-        "lisc": "#9aaa7a",
-        "liscJasny": "#bcc89a",
-        "liscCiemny": "#6e7c54",
-        "lodyga": "#a8b080"
+        "lisc": "#ada054",
+        "liscJasny": "#d1bb70",
+        "liscCiemny": "#605534",
+        "lodyga": "#88743d"
     },
     "etapy": [
         {

@@ -40,8 +40,8 @@
     align-items: center;
     gap: 14px;
     padding: 12px 18px 12px 14px;
-    background: rgba(12, 12, 16, 0.88);
-    border: 2px solid #000000;
+    background: var(--hotbar-background, #122723ed);
+    border: 2px solid var(--hotbar-border, #0b1916);
     box-shadow:
         inset 0 0 0 2px color-mix(in srgb, var(--tier) 55%, transparent),
         0 6px 18px rgba(0, 0, 0, 0.45);
@@ -182,6 +182,7 @@
 }
 
 .achievements-progress {
+    box-sizing: border-box;
     width: min(var(--list-width, 600px), calc(100vw - 32px));
     height: 10px;
     background: rgba(0, 0, 0, 0.5);
@@ -260,11 +261,11 @@
 }
 
 .achievement-entry.locked .achievement-icon {
-    border-color: #2c2c2c;
+    border-color: var(--list-border, #4e6d58);
 }
 
 .achievement-entry.locked .achievement-icon img {
-    filter: grayscale(1) brightness(0.45);
+    filter: grayscale(.85) brightness(.77);
 }
 
 .achievement-entry.secret .achievement-icon::after {

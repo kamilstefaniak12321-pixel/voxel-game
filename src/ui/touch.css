@@ -9,13 +9,13 @@
 body.touch {
     --touch-button: 58px;
     --touch-jump: 74px;
-    --touch-top: 44px;
+    --touch-top: min(44px, (100vw - var(--touch-left) - var(--touch-right) - 56px) / 8);
+    --touch-y: max(10px, env(safe-area-inset-top));
     --touch-gap: 10px;
     --touch-left: calc(10px + env(safe-area-inset-left, 0px));
     --touch-right: calc(14px + env(safe-area-inset-right, 0px));
-    /* O ile wyżej od dolnej krawędzi są przyciski i joystick (pionowo -
-       nad paskiem bloków, który wtedy zajmuje całą szerokość). */
-    --touch-base: 0px;
+    /* Odstęp od dolnej krawędzi na joystick i przyciski akcji. */
+    --touch-base: env(safe-area-inset-bottom, 0px);
 
     /* Bez przewijania, powiększania, zaznaczania tekstu i menu
        przy przytrzymaniu palca. */
@@ -62,7 +62,7 @@ body.touch textarea {
 .touch-move {
     position: fixed;
     left: 0;
-    top: calc(var(--touch-top) + 20px);
+    top: calc(var(--touch-y) + var(--touch-top) + 10px);
     bottom: 0;
     width: 42%;
     z-index: 4;
@@ -80,10 +80,11 @@ body.touch textarea {
     height: 112px;
     margin: -56px 0 0 -56px;
     border-radius: 50%;
-    border: 2px solid rgba(255, 255, 255, 0.4);
-    background: rgba(0, 0, 0, 0.2);
+    border: 2px solid var(--hud-muted);
+    background: color-mix(in srgb, var(--hud-panel) 48%, transparent);
+    box-shadow: inset 0 0 0 4px var(--hud-dark), 0 0 0 2px var(--hud-dark);
     pointer-events: none;
-    opacity: 0.45;
+    opacity: 0.6;
     transition: opacity 0.15s;
 }
 
@@ -100,9 +101,12 @@ body.touch textarea {
     height: 50px;
     margin: -25px 0 0 -25px;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.6);
-    border: 2px solid rgba(0, 0, 0, 0.45);
+    background: var(--hud-rim);
+    border: 2px solid var(--hud-ink);
+    box-shadow: inset 0 3px #fff3bb44, inset 0 -3px #0005, 0 2px var(--hud-dark);
 }
+
+.touch-stick.active .touch-knob { border-color: var(--hud-accent); }
 
 /* Przytrzymanie palca (niszczenie bloku): kółko pod palcem. */
 
@@ -113,7 +117,7 @@ body.touch textarea {
     height: 70px;
     margin: -35px 0 0 -35px;
     border-radius: 50%;
-    border: 3px solid rgba(255, 255, 255, 0.75);
+    border: 3px solid var(--hud-accent);
     box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
     pointer-events: none;
     opacity: 0;
@@ -143,25 +147,29 @@ body.touch textarea {
     padding: 0;
     display: grid;
     place-items: center;
-    color: #ffffff;
-    background: rgba(0, 0, 0, 0.32);
-    border: 2px solid rgba(255, 255, 255, 0.5);
-    border-radius: 12px;
-    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+    color: var(--hud-ink);
+    --icon-accent: var(--hud-accent);
+    background: color-mix(in srgb, var(--hud-panel) 74%, transparent);
+    border: 2px solid var(--hud-muted);
+    border-radius: 0;
+    box-shadow: var(--hud-ledge), 0 0 0 1px var(--hud-dark), 0 3px #0005;
     cursor: pointer;
     outline: none;
 }
 
-.touch-button svg {
-    width: 55%;
-    height: 55%;
-    filter: drop-shadow(1px 1px 0 rgba(0, 0, 0, 0.6));
-    pointer-events: none;
+.touch-button .ui-icon {
+    width: min(70%, 32px);
+    height: min(70%, 32px);
 }
 
-.touch-button.pressed {
-    background: rgba(255, 255, 255, 0.34);
-    border-color: #ffffff;
+.touch-down .ui-icon { transform: rotate(180deg); }
+
+.touch-button.pressed, .touch-button:focus-visible {
+    color: var(--hud-dark);
+    --icon-accent: currentColor;
+    background: var(--hud-accent);
+    border-color: var(--hud-dark);
+    box-shadow: inset 0 3px #0003;
 }
 
 /* Akcje - prawy dolny róg (kciuk prawej ręki). */
@@ -171,13 +179,13 @@ body.touch textarea {
     bottom: calc(22px + var(--touch-base));
     width: var(--touch-jump);
     height: var(--touch-jump);
-    border-radius: 50%;
+    color: var(--hud-accent);
+    border-color: currentColor;
 }
 
 .touch-down {
     right: calc(var(--touch-right) + (var(--touch-jump) - var(--touch-button)) / 2);
     bottom: calc(22px + var(--touch-base) + var(--touch-jump) + var(--touch-gap));
-    border-radius: 50%;
 }
 
 .touch-break {
@@ -196,10 +204,10 @@ body.touch textarea {
    w środku byłyby pod strefą rozglądania, mimo większego z-index) */
 
 .touch-top .touch-button {
-    top: 10px;
+    top: var(--touch-y);
     width: var(--touch-top);
     height: var(--touch-top);
-    border-radius: 10px;
+    border-color: var(--hud-rim);
     pointer-events: auto;
 }
 
@@ -221,12 +229,11 @@ body.touch textarea {
 /* "Zamknij" - nad czatem i ekwipunkiem. */
 
 .touch-close .touch-button {
-    top: 10px;
+    top: var(--touch-y);
     right: var(--touch-right);
     z-index: 25;
     width: var(--touch-top);
     height: var(--touch-top);
-    background: rgba(0, 0, 0, 0.55);
 }
 
 
@@ -252,13 +259,15 @@ body.touch textarea {
 @media (orientation: portrait) {
 
     body.touch {
-        --touch-base: 64px;
+        /* Stałe miejsce na dziewięć pól, nazwę przedmiotu i narzędzia.
+           Kiedy zbieramy materiały, przyciski nie uciekają spod palca. */
+        --touch-base: calc(66px + 92px * var(--hud-scale, 1) + env(safe-area-inset-bottom));
     }
 
     .touch-rotate {
         display: block;
         position: fixed;
-        top: calc(var(--touch-top) + 22px);
+        top: calc(var(--touch-y) + var(--touch-top) + 12px);
         left: 50%;
         z-index: 8;
         transform: translateX(-50%);
@@ -268,8 +277,9 @@ body.touch textarea {
         font-family: var(--ui-font, monospace);
         font-size: 15px;
         text-align: center;
-        color: #ffffff;
-        background: rgba(0, 0, 0, 0.55);
+        color: var(--hud-ink);
+        background: var(--hud-panel);
+        box-shadow: inset 0 -2px var(--hud-rim);
         pointer-events: none;
     }
 
@@ -283,11 +293,24 @@ body.touch textarea {
 /* Pasek bloków: da się w niego stukać, miejsca trochę mniejsze. */
 
 body.touch #hotbar {
-    --slot: min(
-        42px,
-        calc((100vw - 24px) / 9 / var(--hud-scale, 1))
-    );
+    --slot: min(42px, (var(--bar-room) / var(--hud-scale, 1) - 16px) / 9);
+    bottom: max(10px, env(safe-area-inset-bottom));
+    gap: 8px;
 }
+
+/* W poziomie zarezerwuj miejsce na przyciski stawiania i kopania. */
+@media (orientation: landscape) {
+    body.touch #hotbar {
+        --bar-room: calc(100vw - (max(var(--touch-left), var(--touch-right)) + var(--touch-jump) + var(--touch-button) + var(--touch-gap) + 12px) * 2);
+    }
+}
+
+@media (orientation: landscape) and (max-width: 720px), (orientation: landscape) and (max-height: 360px) {
+    body.touch { --touch-button: 46px; --touch-jump: 54px; --touch-gap: 8px; }
+    .touch-stick { left: calc(var(--touch-left) + 60px); }
+}
+
+#tutorial:not([hidden]) ~ #touch .touch-rotate { display: none; }
 
 body.touch .hotbar-slots {
     pointer-events: auto;
@@ -296,18 +319,46 @@ body.touch .hotbar-slots {
 /* Napisy F3, licznik FPS - pod górnymi przyciskami. */
 
 body.touch #info {
-    top: calc(var(--touch-top) + 20px);
+    top: calc(var(--touch-y) + var(--touch-top) + 10px);
 }
 
 body.touch #fps {
-    top: calc(var(--touch-top) + 20px);
+    top: calc(var(--touch-y) + var(--touch-top) + 10px);
+}
+
+body.touch #chat {
+    left: var(--touch-left);
+    width: min(470px, calc((100vw - var(--touch-left) - var(--touch-right)) / var(--hud-scale, 1)));
+}
+
+body.touch #chat:not(.open) {
+    font-size: 13px;
+    bottom: calc(var(--touch-base) + var(--touch-button) * 2 + var(--touch-gap) + 38px);
+}
+
+@media (orientation: landscape) and (max-width: 1000px) {
+    body.touch #chat:not(.open) {
+        width: calc(min(204px, 50vw - var(--touch-left) - 18px) / var(--hud-scale, 1));
+    }
+}
+
+@media (orientation: portrait) {
+    body.touch .hotbar-name { max-width: min(27em, 70vw / var(--hud-scale, 1)); }
+    body.touch #chat:not(.open) {
+        bottom: calc(var(--touch-base) + var(--touch-button) * 2 + var(--touch-gap) + 52px);
+    }
+}
+
+body.touch #chat.open {
+    bottom: max(8px, env(safe-area-inset-bottom));
+    z-index: 10;
 }
 
 /* Mapa terenu: mniejsza, w lewym górnym rogu; palce przez nią
    przechodzą (joystick działa także pod mapą). */
 
 body.touch #terrain-map {
-    top: calc(var(--touch-top) + 20px);
+    top: calc(var(--touch-y) + var(--touch-top) + 10px);
     right: auto;
     left: var(--touch-left);
     width: min(54vh, 280px);

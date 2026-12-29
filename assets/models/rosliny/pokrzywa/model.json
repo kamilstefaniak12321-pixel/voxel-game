@@ -4,13 +4,13 @@
         "nettle"
     ],
     "kolory": {
-        "lisc": "#3e7a28",
-        "liscJasny": "#5c9c38",
-        "liscCiemny": "#24561a",
-        "lodyga": "#3a6a22",
-        "kwiat": "#9aaa6a",
-        "kwiatJasny": "#bcc888",
-        "kwiatCiemny": "#6e7a44"
+        "lisc": "#51813d",
+        "liscJasny": "#76a34c",
+        "liscCiemny": "#254b34",
+        "lodyga": "#3f6938",
+        "kwiat": "#9caf72",
+        "kwiatJasny": "#c5ce92",
+        "kwiatCiemny": "#6c7f51"
     },
     "etapy": [
         {

@@ -43,11 +43,11 @@ async function setupUi(iconNames) {
     // Tak jak w grze: konstruktor chowa wiersz zamkniętego czatu.
     const chat = new Chat(document.querySelector('#chat'), { submit() {}, cancel() {} });
     chat.close();
-    const menu = new Menu(document.querySelector('#menu'), 'Voxel Game', { openWorldList() {} }, settings, UI_THEMES);
+    const menu = new Menu(document.querySelector('#menu'), 'Various Roots', { openWorldList() {} }, settings, UI_THEMES);
     const tick = async () => {
         await new Promise(r => requestAnimationFrame(r)); screen.update(); await document.fonts.ready;
         await Promise.all([...document.images].filter(img => img.getAttribute('src')).map(img => img.decode()));
-        // Uchwyć gotowy panel, nie środkową klatkę wejścia (420 ms).
+        // Uchwyć gotowy panel po zakończeniu animacji wejścia.
         // Animacje ciągłe, np. migający kursor, nie zatrzymują sprawdzenia.
         const finite = document.getAnimations().filter(animation => animation.playState === 'running'
             && Number.isFinite(animation.effect?.getComputedTiming().endTime));
@@ -74,7 +74,8 @@ async function setupUi(iconNames) {
         const rect = panel.getBoundingClientRect();
         check(rect.left >= -1 && rect.right <= innerWidth + 1, `Okno wychodzi poza ekran ${innerWidth}: ${rect.left}..${rect.right}`);
         check(document.documentElement.scrollWidth <= innerWidth + 1, 'Cała strona przewija się poziomo');
-        check(getComputedStyle(panel).borderImageOutset === '0', 'Rama wystaje poza panel');
+        const outset = settings.get('theme') === 'default' && settings.get('inventoryStyle') === 'wood' && innerWidth > 540 && innerHeight > 520 ? 36 : 0;
+        check(parseFloat(getComputedStyle(panel).borderImageOutset) === outset, 'Nieprawidłowy zasięg ramy');
         const slots = [...document.querySelectorAll('.inv-hotbar .inv-slot')];
         check(slots.length === 9, 'Nie ma dziewięciu miejsc paska');
         const frame = document.querySelector('.inv-window').getBoundingClientRect();
@@ -105,6 +106,29 @@ async function setupUi(iconNames) {
     window.uiQA = {
         errors, tests, settings, game, screen, menu,
         async verify() {
+            for (const name of ['dolina', 'szlak', 'znaki']) {
+                const image = new Image();
+                image.src = '/assets/ui/' + name + '.svg';
+                await image.decode();
+                check(image.naturalWidth > 0, 'Nie wczytano grafiki menu ' + name);
+            }
+            menu.showTitle();
+            await tick();
+            const title = document.querySelector('.screen-title .menu-title');
+            check(title.offsetHeight < 1.5 * parseFloat(getComputedStyle(title).fontSize),
+                'Tytuł łamie się na dwie linie na ekranie komputera');
+            const icons = Array.from(document.querySelectorAll('.screen-title .menu-buttons button'),
+                el => getComputedStyle(el, '::before'));
+            check(icons.length >= 3 && icons.every(s => s.backgroundImage.includes('znaki.svg')) &&
+                new Set(icons.map(s => s.backgroundPositionX)).size === icons.length,
+                'Każda akcja menu ma własny znak niezależnie od dostępności gry sieciowej');
+            menu.showLoading('Przygotowywanie świata…');
+            check(document.querySelector('.screen-loading[role="status"] .menu-crest'), 'Brak ekranu wczytywania');
+            menu.showTutorialOffer();
+            check(document.querySelectorAll('.camp-menu .menu-scene-panel button').length === 3 &&
+                !document.querySelector('.scene-menu'), 'Samouczek wstrzymuje grę bez włączania panoramy');
+            menu.hide();
+            tests.push('Grafika menu, przyciski, wczytywanie i samouczek');
             for (const name of ['planks', 'board', 'frame']) {
                 const texture = new Image(); texture.src = greyTextures[name];
                 await texture.decode(); check(texture.naturalWidth > 0, `Brak tekstury ${name}`);
@@ -272,6 +296,76 @@ async function setupUi(iconNames) {
             tests.push('Rozmiar ekwipunku:175% domyślnie,75–200%, trwały suwak, dopasowanie, rzeczywiste trafienia slotów i 27 miejsc skrzyni, niezależnyHUD');
             return measurements;
         },
+        async prepareHud() {
+            const { QuickTools } = await import('/src/ui/QuickTools.js');
+            const { TutorialPanel } = await import('/src/ui/TutorialPanel.js');
+            const { Tutorial } = await import('/src/game/Tutorial.js');
+            const { StatusPanel } = await import('/src/ui/StatusPanel.js');
+            const { Wellbeing } = await import('/src/game/Wellbeing.js');
+            const { TouchControls } = await import('/src/input/TouchControls.js');
+            const { TEXTS } = await import('/src/ui/texts.js');
+            settings.set('inventoryStyle', 'wood');
+            await theme('default');
+            game.inventory.set(5, { type: 'blueberry', count: 16, fresh: 0.6 });
+            game.inventory.set(6, { type: 'stone', count: 3 });
+            game.touchMode = true;
+            await inventory();
+            const rect = selector => document.querySelector(selector).getBoundingClientRect();
+            const hit = selector => {
+                const r = rect(selector);
+                return document.querySelector(selector).contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+            };
+            const last = rect('.inv-hotbar .inv-slot:last-child');
+            check(last.right <= rect('.inv-storage-scroll').right + 1, 'Dziewięć pól mieści się na ekranie');
+            check(getComputedStyle(hotbar.root).visibility === 'hidden', 'Dwa paski przedmiotów w oknie ekwipunku');
+            const status = new StatusPanel();
+            const tutorial = new TutorialPanel();
+            const quick = new QuickTools(hotbar.root, icons, {open: () => quick.open(game), close: () => quick.close()});
+            game.tutorial = new Tutorial(game, { step: 3 });
+            game.wellbeing = Wellbeing.load(null);
+            game.inventory.selected = 5;
+            let touch;
+            this.checkHud = async (mobile, tools = false) => {
+                screen.close();
+                game.touchMode = mobile;
+                if (mobile && !touch) {
+                    touch = new TouchControls({ keys: {}, keyPressed: new Set(), mouseDown: new Set(), mousePressed: new Set() }, { fullscreen() {} }, hotbar.root);
+                    touch.setState('playing');
+                }
+                if (mobile) status.close(); else status.open();
+                status.update(1, game);
+                quick.nextCheck = 0;
+                quick.update(game, true, mobile, performance.now());
+                hotbar.update(game.inventory.slots.slice(0, 9), 5, true);
+                tutorial.update(game);
+                chat.clear();
+                if (mobile) chat.print(TEXTS.touchHint, 'hint');
+                await tick();
+                check(document.querySelectorAll('.tutorial-bar .finished').length === 3, 'Postęp samouczka nie odpowiada krokowi');
+                check(document.querySelector('.hotbar-slot.selected .hotbar-fresh:not([hidden])'), 'Brak świeżości w wybranym polu');
+                check(hit('#quick-tools-button'), 'Przycisk narzędzi zasłonięty');
+                if (mobile) {
+                    check(hit('.touch-book') && hit('#wellbeing') && hit('.tutorial-buttons button')
+                        && hit('.tutorial-buttons button:last-child'), 'Zasłonięte sterowanie u góry');
+                    check(rect('#tutorial').left > innerWidth / 2 + 8 || rect('#tutorial').bottom <= innerHeight / 2 - 8,
+                        'Samouczek zasłania celownik');
+                    check(rect('#chat').right < rect('#tutorial').left || rect('#chat').top > rect('#tutorial').bottom,
+                        'Samouczek zasłania podpowiedź sterowania');
+                    check(hit('.hotbar-slot:last-child') && (rect('.hotbar-slots').right <= rect('.touch-break').left + 1
+                        || rect('.hotbar-slots').top >= rect('.touch-break').bottom), 'Pasek zasłania kopanie');
+                    check(rect('#quick-tools-button').right <= rect('.touch-break').left + 1
+                        || rect('#quick-tools-button').top >= rect('.touch-break').bottom, 'Przycisk kopania zasłania narzędzia');
+                    const input = touch.input;
+                    document.querySelector('.hotbar-slot:last-child').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+                    check(input.keyPressed.delete('Digit9'), 'Stuknięcie nie wybiera dziewiątego pola');
+                }
+                if (tools) {
+                    quick.launcher.click(); await tick();
+                    check(hit('#quick-tools-panel [data-tool=axe]') && hit('#quick-tools-panel .inv-close'), 'Okno narzędzi niedostępne');
+                }
+                tests.push(`Pasek, samouczek i narzędzia ${innerWidth}×${innerHeight}`);
+            };
+        },
         async show(view) {
             if (view === 'menu') { screen.close(); menu.showTitle(); }
             else if (view === 'settings') { screen.close(); menu.showSettings('title', 'look'); }
@@ -310,7 +404,7 @@ assert.ok(loadTheme, 'Brak funkcji loadTheme w main.js');
 const iconNames = (await readdir(resolve(root, 'docs/wiki/ikony'))).filter(x => x.endsWith('.png')).map(x => x.slice(0,-4));
 const index = await readFile(resolve(root, 'index.html'), 'utf8');
 const html = index.replace('<script type="module" src="./src/bootstrap.js"></script>', `<script type="module">import { installUiTextureSheets } from "/src/ui/UiTextureSheets.js"; await installUiTextureSheets(); ${loadTheme}\n(${setupUi.toString()})(${JSON.stringify(iconNames)}).then(()=>document.body.dataset.qa='ready').catch(e=>{document.body.dataset.qa='failed';document.body.dataset.error=e.stack;console.error(e)})</script>`);
-const mime = { '.js':'text/javascript', '.css':'text/css', '.json':'application/json', '.png':'image/png', '.jpg':'image/jpeg', '.woff2':'font/woff2', '.ogg':'audio/ogg' };
+const mime = { '.js':'text/javascript', '.css':'text/css', '.json':'application/json', '.png':'image/png', '.jpg':'image/jpeg', '.svg':'image/svg+xml', '.woff2':'font/woff2', '.ogg':'audio/ogg' };
 const server = createServer(async(req,res) => {
     try {
         const path = decodeURIComponent(new URL(req.url,'http://localhost').pathname);
@@ -355,9 +449,18 @@ try {
             console.log(`UI_SCREENSHOT_${name}=${preview.data}`);
         }
     }
+    await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:false});
+    await evaluate('uiQA.prepareHud()');
+    for (const [name,width,height] of [['drewno-telefon',390,844],['drewno',1280,800],['hud',1280,800],['hud-pion',390,844],['hud-poziom',740,400],['hud-narzedzia',664,360]]) {
+        await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+        if (name.startsWith('hud')) await evaluate(`uiQA.checkHud(${width < 800}, ${name === 'hud-narzedzia'})`);
+        else await evaluate(`uiQA.game.touchMode = ${width < 800}; uiQA.show('inventory')`);
+        const shot = await call('Page.captureScreenshot',{format:'png'});
+        await writeFile(resolve(output,`${name}.png`),Buffer.from(shot.data,'base64'));
+    }
     const errors=await evaluate('uiQA.errors');assert.deepEqual(errors,[]);
     const tests=await evaluate('uiQA.tests');
-    const result={status:'passed',tests,layouts,scaleMeasurements};await writeFile(resolve(output,'result.json'),JSON.stringify(result,null,2));console.log('OK: motyw GUI i regulacja rozmiaru; rzeczywiste trafienia slotów/skrzyni, zapis,15 ujęć desktop/telefon.');console.log(JSON.stringify(result));
+    const result={status:'passed',tests,layouts,scaleMeasurements};await writeFile(resolve(output,'result.json'),JSON.stringify(result,null,2));console.log('OK: motyw GUI i regulacja rozmiaru, rzeczywiste trafienia pól i skrzyni, zapis, HUD, 21 ujęć desktop/telefon.');console.log(JSON.stringify(result));
 } finally {
     await writeFile(resolve(output,'chrome.log'),logs);socket?.close();
     if(chrome?.pid&&chrome.exitCode===null&&!chrome.signalCode){const ended=once(chrome,'exit');chrome.kill('SIGKILL');await ended;}

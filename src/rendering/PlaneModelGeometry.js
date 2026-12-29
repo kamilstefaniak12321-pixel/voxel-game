@@ -151,10 +151,9 @@ function flower(faces, texture, kind, top, size, yaw, height, random) {
         // Cztery płatki odchylone na zewnątrz i dno kielicha z góry.
         for (let i = 0; i < 4; i++) {
             const angle = yaw + Math.PI / 4 + i * Math.PI / 2;
-            const up = scale(direction(angle, 0.45 + random() * 0.15), s);
+            const up = scale(direction(angle, 0.44 + random() * 0.34), s * (0.9 + random() * 0.1));
             const right = [Math.cos(angle) * s * 0.42, 0, -Math.sin(angle) * s * 0.42];
-            const base = add(top, [Math.sin(angle) * s * 0.12, 0, Math.cos(angle) * s * 0.12]);
-            card(faces, texture, PLANE_REGIONS.petal, base, up, right, height, i % 2 === 1);
+            card(faces, texture, PLANE_REGIONS.petal, top, up, right, height, i % 2 === 1);
         }
 
         flatCard(faces, texture, PLANE_REGIONS.top, add(top, [0, s * 0.18, 0]), s * 0.7, yaw, 0, height);
@@ -183,12 +182,12 @@ function flower(faces, texture, kind, top, size, yaw, height, random) {
 
     else if (kind === 'dzwonek') {
 
-        // Dzwonek: kwiat zwisa z wygiętej łodygi - dwie skrzyżowane karty
-        // z boku, trochę niżej i na zewnątrz końca łodygi.
-        const out = [Math.sin(yaw) * s * 0.35, -s * 0.85, Math.cos(yaw) * s * 0.35];
+        // Górna krawędź obu kart styka się z końcem łodygi. Dopiero
+        // sam kielich odchyla się pod własnym ciężarem na zewnątrz.
+        const up = scale(direction(yaw, -0.48 - random() * 0.32), s);
         for (let i = 0; i < 2; i++) {
             const angle = yaw + i * Math.PI / 2;
-            card(faces, texture, PLANE_REGIONS.side, add(top, out), [0, s, 0], [Math.cos(angle) * s / 2, 0, -Math.sin(angle) * s / 2], height, i === 1);
+            card(faces, texture, PLANE_REGIONS.side, sub(top, up), up, [Math.cos(angle) * s / 2, 0, -Math.sin(angle) * s / 2], height, i === 1);
         }
 
     }
@@ -208,10 +207,11 @@ function flower(faces, texture, kind, top, size, yaw, height, random) {
 
     else if (kind === 'klos') {
 
-        // Kłos: dwie skrzyżowane, wąskie karty nad łodygą.
+        // Obie karty kłosa dzielą tę samą, lekko odgiętą oś.
+        const up = scale(direction(yaw, 0.06 + random() * 0.28), s * 4 / 3);
         for (let i = 0; i < 2; i++) {
             const angle = yaw + i * Math.PI / 2;
-            card(faces, texture, PLANE_REGIONS.petal, top, [0, s * 4 / 3, 0], [Math.cos(angle) * s / 2, 0, -Math.sin(angle) * s / 2], height, i === 1);
+            card(faces, texture, PLANE_REGIONS.petal, top, up, [Math.cos(angle) * s / 2, 0, -Math.sin(angle) * s / 2], height, i === 1);
         }
 
     }
@@ -253,6 +253,7 @@ export function makePlaneModel(spec, texture, variant, seed = 0) {
 
     const marsh = leaves.uklad === 'szuwar';
     const paired = leaves.uklad === 'parami';
+    const onStem = (leaves.uklad ?? 'wokol') === 'wokol' && leaves.wysokosc > 0 && stems.ile > 0;
     const sparse = (marsh || paired) && stems.ile > 1 && variant % 3 === 1;
     const stemCount = (stems.ile ?? 0) - (sparse ? 1 : 0);
     const stemHeight = (stems.wysokosc ?? 8) * PX;
@@ -283,13 +284,18 @@ export function makePlaneModel(spec, texture, variant, seed = 0) {
             // dolny okółek wyrasta z ziemi i podtrzymuje wyższe piętra.
             const root = leaves.pien ? 0 : out * 0.34;
             const y = leaves.pien ? level * 0.8 : Math.max(0, (i - 2) / Math.max(1, count - 3)) * dome * 0.78;
-            const base = [Math.sin(yaw) * root, y, Math.cos(yaw) * root];
+            const origin = [Math.sin(yaw) * root, y, Math.cos(yaw) * root];
             const reach = out * 0.7 - root;
-            const up = add(scale(direction(yaw, Math.min(1.45, tilt)), length),
+            const shoot = add(scale(direction(yaw, Math.min(1.45, tilt)), length),
                 [Math.sin(yaw) * reach, (level * 0.8 - y) * 0.65, Math.cos(yaw) * reach]);
-            const right = [Math.cos(yaw) * length / 2, 0, -Math.sin(yaw) * length / 2];
+            // Wyższe liście bez pnia wyrastają z dolnego pędu. Pięć
+            // kroków spirali to kolejna gałązka po tej samej stronie.
+            const base = !leaves.pien && i >= 3 ? spots[i >= 5 ? i - 5 : i - 3].joint : origin;
+            const up = sub(add(origin, shoot), base);
+            const halfWidth = length * (leaves.pien ? 0.5 : 0.62 - 0.1 * t);
+            const right = [Math.cos(yaw) * halfWidth, 0, -Math.sin(yaw) * halfWidth];
             card(faces, texture, PLANE_REGIONS.leaf, base, up, right, height, i % 2 === 1);
-            spots.push(add(base, scale(up, 0.65)));
+            spots.push({ yaw, joint: add(base, scale(up, 0.46)), tip: add(base, scale(up, 0.7)) });
         }
 
         // Pień / gałązki w środku (sadzonki, krzaki).
@@ -305,9 +311,16 @@ export function makePlaneModel(spec, texture, variant, seed = 0) {
             for (let i = 0; i < (bloom.ile ?? 4); i++) {
                 // Liście są już rozłożone spiralnie. Przeskok o trzy
                 // powtarzał pozycje owoców na krzewach z 9 lub 12 liśćmi.
-                const spot = spots[(i + variant) % spots.length];
-                const yaw = yaw0 + i * 1.7;
-                card(faces, texture, PLANE_REGIONS.petal, add(spot, [0, -s * 0.5, 0]), [0, s * 4 / 3, 0], [Math.cos(yaw) * s / 2, 0, -Math.sin(yaw) * s / 2], height, i % 2 === 1);
+                const { tip, yaw } = spots[(i + variant) % spots.length];
+                // Najniższe owoce nie mogą przechodzić przez ziemię.
+                // Wiszą na gałązkach zwrócone na zewnątrz krzewu.
+                const length = s * (1.13 + random() * 0.2);
+                const tilt = 0.22 + random() * 0.2;
+                // Wrzos i indygowiec mają na końcach kwitnące grona.
+                const up = bloom.wzniesione ? scale(direction(yaw, tilt), length)
+                    : scale(direction(yaw, -tilt), Math.min(tip[1], length));
+                const base = bloom.wzniesione ? tip : sub(tip, up);
+                card(faces, texture, PLANE_REGIONS.petal, base, up, [Math.cos(yaw) * s / 2, 0, -Math.sin(yaw) * s / 2], height, i % 2 === 1);
             }
         }
 
@@ -341,16 +354,18 @@ export function makePlaneModel(spec, texture, variant, seed = 0) {
 
         const radius = (leaves.promien ?? 3) * PX;
         const count = leaves.ile ?? 6;
+        const vigor = 0.83 + random() * 0.24;
+        const spread = 0.86 + random() * 0.55;
 
         for (let i = 0; i < count; i++) {
             const yaw = yaw0 + i * 2.39996 + (random() - 0.5) * 0.6;
             const edge = (i + 0.5) / count;
             const out = radius * Math.sqrt(edge) * (0.45 + random() * 0.5);
             // W środku młode źdźbła są wyższe i bardziej pionowe.
-            const length = (leaves.dlugosc ?? 12) * PX * (0.91 - 0.24 * edge + random() * 0.28);
-            const tilt = ((leaves.nachylenie ?? 12) * (0.22 + edge + random() * 0.46)) * Math.PI / 180;
+            const length = (leaves.dlugosc ?? 12) * PX * vigor * (0.96 - 0.28 * edge + random() * 0.24);
+            const tilt = Math.min(82, (leaves.nachylenie ?? 12) * (0.2 + 1.65 * edge * edge + random() * 0.48) * spread) * Math.PI / 180;
             const base = [Math.sin(yaw) * out, 0, Math.cos(yaw) * out];
-            const width = length * 0.5;
+            const width = length * (0.55 + edge * 0.13);
             const turn = yaw + (random() - 0.5) * 1.8;
             const right = [Math.cos(turn) * width / 2, 0, -Math.sin(turn) * width / 2];
             card(faces, texture, PLANE_REGIONS.leaf, base, scale(direction(yaw, tilt), length), right, height, i % 2 === 1);
@@ -361,15 +376,16 @@ export function makePlaneModel(spec, texture, variant, seed = 0) {
 
     // Liście przy łodydze, rozłożone dookoła.
 
-    else if (!paired) for (let i = 0; i < (leaves.ile ?? 0); i++) {
+    else if (!paired && !onStem) for (let i = 0; i < (leaves.ile ?? 0); i++) {
 
         const yaw = yaw0 + i * 2.39996 + (random() - 0.5) * 0.46;
         const length = (leaves.dlugosc ?? 6) * PX * (0.85 + random() * 0.3);
-        const tilt = ((leaves.nachylenie ?? 50) + (random() - 0.5) * 16) * Math.PI / 180;
+        const spread = (i + 0.5) / leaves.ile - 0.5;
+        const tilt = Math.min(84, (leaves.nachylenie ?? 50) + 22 * spread + (random() - 0.5) * 12) * Math.PI / 180;
         const base = [Math.sin(yaw) * PX * 0.6, (leaves.wysokosc ?? 0) * PX, Math.cos(yaw) * PX * 0.6];
         const right = [Math.cos(yaw) * length / 2, 0, -Math.sin(yaw) * length / 2];
 
-        if (!stemCount && !leaves.wysokosc && leaves.dlugosc >= 10 && tilt > Math.PI / 5) {
+        if (!stemCount && !leaves.wysokosc && leaves.dlugosc >= 10 && (leaves.nachylenie ?? 50) > 36) {
             // Tylko długie, rozłożyste liście wyrastające z ziemi (paproć
             // i orlica) dostają zgięcie. Pionowe liście trawy leśnej
             // pozostają na jednej karcie. Obie połowy zgiętego liścia
@@ -392,18 +408,21 @@ export function makePlaneModel(spec, texture, variant, seed = 0) {
     for (let i = 0; i < stemCount; i++) {
 
         const yaw = yaw0 + i * 2 * Math.PI / Math.max(1, stemCount) + random();
-        const offset = stemCount > 1 ? (stems.promien ?? 2) * PX * (0.5 + random() * 0.5) : 0;
+        const offset = stemCount > 1 ? (stems.promien ?? 2) * PX * (0.32 + random() * 0.58) : 0;
         const base = [Math.sin(yaw) * offset, 0, Math.cos(yaw) * offset];
-        const lean = ((stems.pochylenie ?? 6) + random() * 6) * Math.PI / 180 * (stemCount > 1 ? 1 : 0.5);
+        const lean = ((stems.pochylenie ?? 6) + random() * 6) * Math.PI / 180 * (stemCount > 1 ? 1 : 0.78);
         const stature = marsh || paired
             ? Math.max(0.55, (sparse ? 0.81 : 0.93) - 0.12 * i + random() * 0.09)
-            : (i > 0 ? 0.9 : 1);
+            : (i > 0 ? 0.78 + random() * 0.22 : 1);
         const length = stemHeight * (0.85 + random() * 0.15) * stature;
         const up = scale(direction(yaw, lean), length);
 
         // Łodyga: odcinki po 8 pikseli (cała wysokość obszaru tekstury).
         // (stems.cienkie - jedna karta na całą wysokość: mniej ścian.)
         const segments = stems.cienkie ? 1 : Math.max(1, Math.ceil(length / (8 * PX)));
+        // Dwa odcienie z arkusza na jednym smukłym pędzie. Szuwary
+        // i grubsze łodygi roślin przybrzeżnych zachowują pełną szerokość.
+        const stemRadius = PX * (marsh || paired ? 1 : stems.cienkie ? 0.53 : 0.6);
         for (let k = 0; k < segments; k++) {
             // Młoda łodyga wyrasta pionowo, dopiero bliżej kwiatostanu
             // odchyla się na bok. Używamy istniejących odcinków karty.
@@ -413,21 +432,24 @@ export function makePlaneModel(spec, texture, variant, seed = 0) {
             const part = [up[0] * reach, up[1] / segments, up[2] * reach];
             for (let j = 0; j < (stems.cienkie ? 1 : 2); j++) {
                 const angle = yaw + j * Math.PI / 2;
-                card(faces, texture, PLANE_REGIONS.stem, from, part, [Math.cos(angle) * PX, 0, -Math.sin(angle) * PX], height, j === 1);
+                card(faces, texture, PLANE_REGIONS.stem, from, part, [Math.cos(angle) * stemRadius, 0, -Math.sin(angle) * stemRadius], height, j === 1);
             }
         }
 
-        if (paired) {
+        if (paired || onStem) {
             // Osadź nasady na faktycznej, odcinkowej osi łodygi. Bez
             // tego nawet małe pochylenie odrywa wyższe liście od pędu.
-            for (let k = 0; k < leaves.ile; k++) {
-                const t = (1 + Math.floor(k / 2)) / (1 + Math.ceil(leaves.ile / 2));
+            // Rozetę powyżej ziemi rozdzielamy między istniejące pędy.
+            const count = paired ? leaves.ile : Math.ceil((leaves.ile - i) / stemCount);
+            for (let k = 0; k < count; k++) {
+                const t = paired ? (1 + Math.floor(k / 2)) / (1 + Math.ceil(count / 2))
+                    : Math.min(0.82, leaves.wysokosc * PX / up[1] + k * 0.49 / count);
                 const start = Math.floor(t * segments) / segments;
                 const shift = start * start + (t - start) * (2 * start + 1 / segments);
                 const joint = add(base, [up[0] * shift, up[1] * t, up[2] * shift]);
-                const angle = yaw + Math.floor(k / 2) * Math.PI / 2 + (k % 2) * Math.PI;
-                const size = leaves.dlugosc * PX * (1.0 - 0.42 * t);
-                const tilt = leaves.nachylenie * Math.PI / 180 * (1.1 - 0.5 * t);
+                const angle = paired ? yaw + Math.floor(k / 2) * Math.PI / 2 + (k % 2) * Math.PI : yaw + k * 2.39996;
+                const size = (leaves.dlugosc ?? 6) * PX * (1.0 - 0.42 * t);
+                const tilt = (leaves.nachylenie ?? 50) * Math.PI / 180 * (1.1 - 0.5 * t);
                 card(faces, texture, PLANE_REGIONS.leaf, joint, scale(direction(angle, tilt), size),
                     [Math.cos(angle) * size * 0.42, 0, -Math.sin(angle) * size * 0.42], height, k % 2 === 1);
             }
@@ -451,8 +473,12 @@ export function makePlaneModel(spec, texture, variant, seed = 0) {
 const REGISTERED = new Map();
 const FACES = new Map();
 
-export function registerPlaneModel(kind, spec, texture, seed) {
+export function registerPlaneModel(kind, spec, texture) {
 
+    // Wszystkie etapy jednego krzaka używają tego samego arkusza.
+    // Dojrzewanie i zbiór zmieniają owoce, nie obracają całej korony.
+    let seed = 0;
+    for (const char of texture) seed = (Math.imul(seed, 31) + char.charCodeAt(0)) | 0;
     REGISTERED.set(kind, { spec, texture, seed });
 
     for (let variant = 0; variant < 8; variant++) {

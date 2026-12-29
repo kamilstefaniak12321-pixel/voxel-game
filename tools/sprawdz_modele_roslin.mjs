@@ -57,6 +57,8 @@ console.warn = () => {};
 const { PLANT_MODELS, PLANT_MODEL_ERRORS, PLANT_MODEL_LEVELS, PLANT_MODEL_TEXTURES, resolvePlantModel } = await import('../src/blocks/plantModels.js');
 const { applyPlantModelLevel, plantModelLevel } = await import('../src/rendering/PlantModelLevels.js');
 const { PLANE_REGIONS, makePlaneModel } = await import('../src/rendering/PlaneModelGeometry.js');
+const { drawPlantArt } = await import('../src/rendering/PlantArt.js');
+const { WORLD_ATLAS_TILES } = await import('../src/rendering/TextureSheetData.js');
 const { blockRenderData, plantDepthMaterial } = await import('../src/rendering/BlockRenderData.js').then(async (m) => ({ ...m, ...(await import('../src/rendering/Shadows.js')) }));
 const { getBlockId } = await import('../src/blocks/BlockRegistry.js');
 const { getRiverPlantFaces } = await import('../src/rendering/RiverPlantGeometry.js');
@@ -145,6 +147,20 @@ check(applyPlantModelLevel('semi') === 0, 'Ten sam poziom - bez przebudowy');
 check(blockRenderData[poppyId].cross === null && blockRenderData[poppyId].riverPlant.kind.startsWith('plane:'), 'Mak - płaszczyzny');
 check(getRiverPlantFaces(blockRenderData[poppyId].riverPlant.kind, 2).length > 0, 'Mak - ściany z płaszczyzn');
 
+// Zbiór zmienia tylko liczbę owoców. Gałązki i nieliczne owoce,
+// które zostają na krzaku, nie mogą obracać się ani zmieniać pozycji.
+for (const name of ['jezyna', 'truskawka', 'leszczyna', 'borowka', 'chili']) {
+    const kinds = PLANT_MODELS.find(m => m.id === name).stages.slice(1)
+        .map(stage => blockRenderData[getBlockId(stage.type)].riverPlant.kind);
+    for (let v = 0; v < 8; v++) {
+        const [empty, few, full] = kinds.map(kind => getRiverPlantFaces(kind, v));
+        check(full.length > few.length && few.length > empty.length, name + ' - kolejne plony');
+        assert.deepEqual(full.slice(0, few.length), few);
+        assert.deepEqual(few.slice(0, empty.length), empty);
+        check(full.every(f => f.vertices.every(p => p[1] >= 0)), name + ' - owoce nad ziemią');
+    }
+}
+
 applyPlantModelLevel('detailed');
 check(blockRenderData[poppyId].riverPlant.tuft && blockRenderData[poppyId].riverPlant.uv.name === 'snow', 'Mak - model z pikseli');
 check(getRiverPlantFaces(blockRenderData[poppyId].riverPlant.kind, 2, false, blockRenderData[poppyId].riverPlant.tuft).length > 50, 'Mak - dużo pikseli');
@@ -206,10 +222,29 @@ const { plantSelectionBoxes } = await import('../src/interaction/PlantSelection.
 const { VoxelRaycast } = await import('../src/interaction/VoxelRaycast.js');
 const { Vector3 } = await import('three');
 const masks = new Map();
+const painted = new Map();
+const read = key => new Uint8ClampedArray(readTextureRegion(WORLD_ATLAS_TILES[key].region).rgba);
+drawPlantArt(read, (key, rgba) => painted.set(key, rgba), WORLD_ATLAS_TILES);
+for (const [key, rgba] of painted) {
+    const orig = read(key);
+    check(orig.length === rgba.length, key + ' - rozmiar kafelka');
+    check(rgba.every((c, i) => i % 4 !== 3 || c === 0 || c === 255), key + ' - ostre brzegi');
+    if (!key.startsWith('models/rosliny/') || key.includes('prosty')) {
+        check(rgba.every((c, i) => i % 4 !== 3 || c === orig[i]), key + ' - zachowany obrys');
+    }
+}
+for (const id of ['paproc', 'rumianek', 'krotka-trawa', 'borowka', 'len', 'chili']) {
+    const key = 'models/rosliny/' + id + '/polrealistyczny';
+    const tile = painted.get(key);
+    assert.notDeepEqual(tile, read(key));
+    check(tile[(15 * 16 + 3) * 4 + 3] || tile[(15 * 16 + 4) * 4 + 3], id + ' - ogonek na osi liścia');
+}
+check(!painted.has('item_raspberry') && !painted.has('blueberry'), 'Ręczne ikony owoców bez zmian');
 function authoredMask(texture) {
     if (!texture) return null;
     if (masks.has(texture)) return masks.get(texture);
-    const { width, height, rgba } = readTextureRegion(PLANT_MODEL_TEXTURES[texture] ?? texture);
+    const { width, height, rgba: original } = readTextureRegion(PLANT_MODEL_TEXTURES[texture] ?? texture);
+    const rgba = painted.get(texture) ?? original;
     const pixels = Uint8Array.from({ length: width * height }, (_, i) => Number(rgba[i * 4 + 3] >= 128));
     const mask = { width, height, pixels };
     masks.set(texture, mask);

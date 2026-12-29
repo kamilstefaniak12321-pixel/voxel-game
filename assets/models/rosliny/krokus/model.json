@@ -4,13 +4,13 @@
         "crocus"
     ],
     "kolory": {
-        "lisc": "#5a8a3a",
-        "liscJasny": "#7aaa52",
-        "liscCiemny": "#3a6428",
+        "lisc": "#548335",
+        "liscJasny": "#7ca647",
+        "liscCiemny": "#214734",
         "lodyga": "#c8d0a0",
-        "kwiat": "#9a6ad0",
-        "kwiatJasny": "#bc96e8",
-        "kwiatCiemny": "#6a42a0",
+        "kwiat": "#9861bc",
+        "kwiatJasny": "#ddb9f1",
+        "kwiatCiemny": "#79469d",
         "pak": "#9a6ad0",
         "srodek": "#f0a830"
     },

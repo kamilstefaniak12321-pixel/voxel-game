@@ -489,6 +489,12 @@ const SUMMER = middle(1);
     equal([snow.stats().flakes, snow.stats().drift, snow.stats().draws], [SNOW.flakes, 0, 1], 'Gęsty śnieg: wszystkie płatki, jedno polecenie rysowania');
     equal(snow.uniforms.uSnowStretch.value, 0, 'W spokojnym powietrzu płatki są kwadratowe');
     check(snow.velocity.y < -1 && snow.velocity.y > -4.5, 'Śnieg opada powoli');
+    const night = { daylight: 0, horizon: new THREE.Color(0.01, 0.02, 0.04) };
+    snow.update(0, 1, 0.5, null, 0, night);
+    const dark = snow.uniforms.uSnowFlakeColor.value.clone();
+    snow.update(0, 1, 0.5, null, 0, { ...night, moonLightIntensity: 0.24 });
+    const moon = snow.uniforms.uSnowFlakeColor.value;
+    check(moon.b > moon.r && moon.r > dark.r && moon.b < 0.3, 'Śnieg w pełni odbija chłodne światło księżyca');
 
     snow.update(0.016, 0.3, 0.5, { x: 1, z: 0, speed: 1 }, 0);
     check(snow.stats().flakes < SNOW.flakes && snow.stats().flakes > SNOW.flakes * 0.2, 'Słabszy śnieg - mniej płatków');

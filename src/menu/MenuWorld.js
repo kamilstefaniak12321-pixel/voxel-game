@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { World } from '../world/World.js';
 import { FarTerrain, setFarTerrainShadows } from '../world/FarTerrain.js';
 import { Sky } from '../sky/Sky.js';
+import { Weather } from '../weather/Weather.js';
+import { DAY_SECONDS } from '../weather/WeatherField.js';
 import { usesSolarAtmosphere } from '../sky/SolarAtmosphere.js';
 import { skyUniforms } from '../sky/skyShader.js';
 import { viewUniforms } from '../rendering/viewUniforms.js';
@@ -134,6 +136,26 @@ export class MenuWorld {
         applyMaterialLightingSettings(settings);
         this.shadows.setNaturalLighting(this.sky.lightingLook === 'natural');
         const potato = settings.get('potato');
+        const clouds = settings.get('clouds');
+        this.sky.clouds.quality = potato && clouds === 'pelne' ? 'plaskie' : clouds;
+        if (this.spec.clouds && clouds && clouds !== 'brak') {
+            if (!this.weather) {
+                // Wszystkie kadry leżą w obrębie jednej mapy. Przy stałej
+                // porze dnia wystarczy ją policzyć raz, a potem przesuwać
+                // wyłącznie warstwy nieba, bez symulacji frontów i opadów.
+                this.weather = new Weather(this.spec.seed);
+                this.weather.wetSurfaces = false;
+                this.cloudDay = this.spec.time ?? 0.34;
+                const { x, z } = this.focus;
+                this.weather.field.force(this.spec.clouds, x, z, this.cloudDay, { stay: true });
+                this.weather.update(this.cloudDay, 0, x, z, this.camera.position.y);
+                this.sky.clouds.weather = this.weather;
+            }
+        } else if (this.weather) {
+            this.sky.clouds.weather = null;
+            this.weather.dispose();
+            this.weather = null;
+        }
         const distance = this.viewDistance;
         this.camera.far = distance + 3 * CHUNK_SIZE + 64;
         this.camera.updateProjectionMatrix();
@@ -203,6 +225,10 @@ export class MenuWorld {
             ? Math.min(0, (this.world.generator.baseHeight + 1 - this.camera.position.y) / this.farTerrain.outer) : 0;
         // Stała wybrana pora zachowuje kompozycję; animacje nieba,
         // roślin i nurtu biegną normalnie. Kolejne scenerie mogą zmienić spec.
+        if (this.weather && this.firstReady) {
+            this.cloudDay += elapsed / DAY_SECONDS;
+            this.weather.updateUniforms(this.cloudDay, elapsed);
+        }
         this.sky.update(this.spec.time ?? 0.34, elapsed, this.renderer.getPixelRatio());
         const p = this.camera.position;
         const light = this.world.getLight(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z));
@@ -252,6 +278,10 @@ export class MenuWorld {
             this.sky.render(renderer, camera);
             renderer.clearDepth();
             this.farTerrain.render(renderer, camera);
+            if (this.weather) {
+                const depth = this.farTerrain.active && this.farTerrain.shown.size ? this.farTerrain.camera : camera;
+                this.sky.renderLowClouds(renderer, camera, depth, true, 0, 1e9);
+            }
             renderer.clearDepth();
             this.world.sectors?.cull(camera);
             renderer.render(this.scene, camera);
@@ -312,6 +342,7 @@ export class MenuWorld {
         this.lightShafts?.dispose();
         this.worldOutput?.dispose();
         this.effects?.dispose();
+        this.weather?.dispose();
         this.farTerrain?.dispose();
         this.world?.dispose();
         this.sky?.dispose();

@@ -36,6 +36,12 @@
     display: none;
 }
 
+/* W oknie jest ten sam pasek. Nie pokazuj drugiej kopii i podpowiedzi
+   ze świata pod jego dolną krawędzią. */
+body:has(> #inventory:not([hidden])) :is(#hotbar, #tutorial, #crosshair, #chat) {
+    visibility: hidden;
+}
+
 /* Ekwipunek ma zamknięcie we własnym nagłówku, także na dotyku. */
 #touch[data-state="inventory"] > .touch-close {
     display: none;
@@ -57,7 +63,7 @@
     background: var(--inv-panel-bg);
     color: var(--inv-text);
     border: 2px solid var(--inv-border-strong);
-    box-shadow: 0 4px 0 var(--inv-shadow), 0 12px 32px var(--inv-shadow);
+    box-shadow: inset 0 2px var(--inv-highlight), inset 0 -2px var(--inv-shadow), 0 4px var(--inv-shadow);
     scrollbar-color: var(--inv-border-strong) var(--inv-surface-bg);
 }
 
@@ -115,7 +121,8 @@
     padding: 6px 10px;
     border: 1px solid var(--inv-border);
     border-bottom-width: 2px;
-    border-radius: 1px;
+    border-radius: 0;
+    box-shadow: inset 0 2px var(--inv-highlight), inset 0 -1px var(--inv-shadow);
     font: inherit;
     font-size: 15px;
     color: var(--inv-text);
@@ -127,7 +134,14 @@
 .inv-book-close {
     min-width: 36px;
     padding: 5px;
+    display: grid;
+    place-items: center;
 }
+
+.inv-close .ui-icon, .inv-book-close .ui-icon { font-size: 16px; }
+.inv-title .ui-icon { margin-right: 7px; color: var(--inv-accent); font-size: 20px; }
+.inv-book-toggle .ui-icon { margin-right: 6px; font-size: 16px; }
+.inv-trash .ui-icon { font-size: 20px; }
 
 .inv-tab:hover,
 .inv-chip:hover,
@@ -254,7 +268,7 @@
     flex: 0 0 auto;
     background: var(--inv-slot-bg);
     border: 1px solid var(--inv-border);
-    box-shadow: inset 1px 1px 0 var(--inv-highlight);
+    box-shadow: inset 2px 2px var(--inv-shadow), inset -2px -2px var(--inv-highlight);
     cursor: pointer;
 }
 
@@ -284,12 +298,14 @@
 
 .inv-count {
     position: absolute;
-    right: 2px;
-    bottom: 1px;
-    font-size: max(15px, calc(var(--inv-slot-size) * 0.34));
+    right: 3px;
+    bottom: 3px;
+    font-family: var(--ui-font, monospace);
+    font-size: max(11px, calc(var(--inv-slot-size) * 0.33));
     line-height: 1;
     color: var(--inv-count-text);
-    text-shadow: 1px 1px 0 var(--inv-count-shadow), -1px 0 0 var(--inv-count-shadow);
+    text-shadow: 1px 1px var(--inv-count-shadow), -1px 1px var(--inv-count-shadow),
+        1px -1px var(--inv-count-shadow), -1px -1px var(--inv-count-shadow), 0 2px var(--inv-count-shadow);
     pointer-events: none;
 }
 
@@ -300,7 +316,8 @@
     min-height: 36px;
     padding: 7px 9px;
     border: 1px solid var(--inv-border);
-    border-radius: 1px;
+    border-radius: 0;
+    box-shadow: inset 0 2px var(--inv-shadow);
     font: inherit;
     font-size: 15px;
     color: var(--inv-text);
@@ -349,7 +366,7 @@
 
 .inv-craft-arrow {
     width: 20px;
-    font-size: 24px;
+    font-size: 20px;
     text-align: center;
     color: var(--inv-muted);
 }
@@ -397,6 +414,7 @@
 
 .inv-scroll {
     overflow-y: auto;
+    scrollbar-width: thin;
     touch-action: pan-y;
     overscroll-behavior-y: contain;
     scrollbar-color: var(--inv-border-strong) var(--inv-surface-bg);
@@ -456,9 +474,9 @@
 /* Pasek świeżości (1.29.0): pod ikonką, z lewej (liczba sztuk zostaje z prawej). */
 .inv-fresh {
     position: absolute;
-    left: 10%;
-    bottom: 2px;
-    width: 58%;
+    left: 9%;
+    bottom: 4px;
+    width: 42%;
     height: max(2px, calc(var(--inv-pointer-size, var(--inv-slot-size, 40px)) * 0.06));
     background: linear-gradient(to right, var(--fresh-color, #4caf50) calc(var(--fresh, 1) * 100%), rgba(0, 0, 0, 0.7) 0);
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
@@ -481,9 +499,9 @@
     max-width: min(360px, calc(100vw - 16px));
     max-height: calc(100vh - 16px);
     overflow: hidden;
-    padding: 8px 10px;
-    border: 1px solid var(--inv-tooltip-border);
-    box-shadow: 0 3px 10px var(--inv-shadow);
+    padding: 8px 12px;
+    border: 2px solid var(--inv-tooltip-border);
+    box-shadow: 0 3px var(--inv-shadow);
     font: 14px/1.35 var(--ui-font, monospace);
     color: var(--inv-text);
     background: var(--inv-tooltip-bg);
@@ -496,10 +514,10 @@
     display: block;
     margin-top: 3px;
     color: var(--inv-muted);
-    font-size: 12px;
+    font-size: 0.85em;
 }
 
-.inv-tooltip-title { margin-bottom: 4px; }
+.inv-tooltip-title { margin-bottom: 2px; color: var(--inv-accent); font-size: 1.09em; }
 .inv-tooltip-line { color: var(--inv-muted); }
 .inv-tooltip-line.ok { color: var(--inv-positive); }
 .inv-tooltip-line.missing { color: var(--inv-negative); }
@@ -559,10 +577,10 @@
    ------------------------------------------------------------
    Nad ramą mały pasek (tytuł albo wyszukiwanie, przyciski, kosz),
    w ramie:
-     ekwipunek  - postać (2 kolumny) | 3 miejsca na ubrania, plecaki
-                  i paski | strefa rzemieślnicza (6 kolumn); pod spodem
+     ekwipunek  - postać (2 kolumny) | ubrania, plecak i pas
+                  (2 kolumny) | strefa rzemieślnicza (5 kolumn); pod spodem
                   3 rzędy przedmiotów i pasek - razem 4 x 9,
-     kreatywny  - 9 łukowatych zakładek kategorii, 5 przewijanych
+     kreatywny  - 9 zakładek kategorii, 5 przewijanych
                   rzędów bloków i pasek.
    Pod ramą krótka pomoc. Tło i ramki zostają z motywu.
    ============================================================ */
@@ -599,10 +617,12 @@
     padding: 4px 6px;
     background: var(--inv-surface-bg);
     border: 2px solid var(--inv-border);
-    box-shadow: 0 3px 0 var(--inv-shadow);
+    box-shadow: inset 0 2px var(--inv-highlight), 0 3px var(--inv-shadow);
 }
 
 .inv-bar .inv-title {
+    display: flex;
+    align-items: center;
     padding-left: 4px;
     font-size: 18px;
     white-space: nowrap;
@@ -631,10 +651,11 @@
 }
 
 #inventory .inv-window > .inv-footer {
-    padding: 4px 6px;
-    border: 0;
-    box-shadow: none;
-    font-size: 12px;
+    padding: 5px 9px;
+    border: 1px solid var(--inv-border);
+    box-shadow: 0 2px var(--inv-shadow);
+    font-size: 13px;
+    text-wrap: pretty;
     background: var(--inv-surface-bg);
 }
 
@@ -691,17 +712,22 @@
     align-content: start;
 }
 
-/* Puste miejsce na ubranie: krótki napis, co tu pasuje. */
-.inv-slot[data-kind="equip"]:not(:has(img:not([hidden])))::before {
-    content: attr(data-label);
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 10px;
+/* Pusta przegródka ma sylwetkę i podpis. Oba znikają po założeniu ubrania. */
+.inv-slot[data-kind="equip"] .ui-icon {
+    margin-bottom: 12px;
+    font-size: calc(var(--inv-slot-size) * 0.5);
     color: var(--inv-muted);
     opacity: 0.7;
+}
+
+.inv-slot[data-kind="equip"] img:not([hidden]) ~ .ui-icon { display: none; }
+
+.inv-slot[data-kind="equip"]:has(img[hidden])::before {
+    content: attr(data-label);
+    position: absolute;
+    bottom: 4px;
+    font-size: 11px;
+    color: var(--inv-muted);
     pointer-events: none;
 }
 
@@ -725,16 +751,26 @@
     grid-column: 3;
     grid-row: 1 / 5;
     display: flex;
+    flex-direction: column;
+    gap: 7px;
     align-items: center;
     justify-content: center;
     min-width: 0;
     background: var(--inv-surface-bg);
     border: 2px solid var(--inv-border);
-    box-shadow: inset 1px 1px 0 var(--inv-shadow);
+    box-shadow: inset 2px 2px 0 var(--inv-shadow);
 }
 
 #inventory .inv-zone .inv-craft-area {
-    gap: 10px;
+    gap: 8px;
+}
+
+#inventory .inv-craft-title {
+    margin: 0;
+    color: var(--inv-accent);
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    font-size: 14px;
 }
 
 /* Rzędy przedmiotów i pasek - jedna siatka 4 x 9 (bez kreski). */
@@ -763,18 +799,42 @@
     height: calc(var(--inv-slot-size) * 0.9);
     min-width: 0;
     min-height: 0;
-    padding: 6px 0 0;
-    border-radius: 50% 50% 0 0 / 42% 42% 0 0;
+    padding: 0;
+    border-radius: 0;
     align-items: center;
 }
 
 #inventory .inv-chip.inv-cat-tab img {
-    width: 58%;
-    height: 58%;
+    width: 62%;
+    height: 68%;
 }
 
 #inventory .inv-chip.inv-cat-tab.selected {
-    filter: brightness(1.15);
+    box-shadow: inset 0 -4px var(--inv-accent);
+}
+
+@media (max-width: 480px) {
+    .inv-bar .inv-title .ui-icon, .inv-book-toggle .ui-icon { display: none; }
+    .inv-bar .inv-title { padding-left: 0; font-size: 16px; }
+    .inv-bar .inv-header-actions { gap: 3px; }
+    .inv-bar { gap: 3px; padding: 3px; }
+    .inv-bar .inv-tab, .inv-bar .inv-book-toggle { padding-inline: 5px; font-size: 14px; }
+}
+
+/* Na telefonie w pionie zachowujemy dziewięć kolumn, jeżeli zmieszczą
+   się w ramie. Dla najmniejszych ekranów zostaje przewijanie poziome. */
+@media (max-width: 540px) {
+    :root {
+        --inv-slot-size: clamp(32px, (100vw - 106px) / 9, 44px);
+        --inv-gap: 2px;
+        --inv-scrollbar-space: 0px;
+    }
+    .inv-panel { scrollbar-gutter: auto; }
+    .inv-slot[data-kind="equip"] .ui-icon { margin-bottom: 10px; }
+    .inv-slot[data-kind="equip"]:has(img[hidden])::before { font-size: 9px; bottom: 3px; }
+    #inventory .inv-zone .inv-craft-area { gap: 4px; }
+    #inventory .inv-craft-title { font-size: 12px; }
+    #inventory .inv-craft-arrow { width: 16px; font-size: 16px; }
 }
 
 #inventory .inv-creative-scroll {

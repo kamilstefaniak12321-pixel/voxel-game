@@ -6,6 +6,55 @@
    ma, działają wartości zapasowe podane po przecinku w var().
    ============================================================ */
 
+:root {
+    --hud-panel: var(--chat-input-background, #122723f5);
+    --hud-rim: var(--chat-input-border, #4e6d58);
+    --hud-dark: var(--hotbar-border, #0b1916);
+    --hud-ink: var(--chat-text, #f6edce);
+    --hud-muted: var(--chat-command, #b8cdb2);
+    --hud-accent: var(--hotbar-selected-border, #e5b967);
+    --hud-ledge: inset 0 2px #fff3bb1a, inset 0 -2px #0003;
+    --hud-frame: var(--hud-ledge), 0 0 0 2px var(--hud-dark), 0 4px 0 #0005;
+}
+
+.ui-icon {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    vertical-align: middle;
+    flex-shrink: 0;
+    pointer-events: none;
+}
+
+.ui-icon svg { display: block; width: 100%; height: 100%; }
+
+/* Cztery ramiona o stałej grubości. Prześwit zostawia widoczny punkt
+   trafienia, ciemny obrys pozwala celować również na tle śniegu. */
+#crosshair {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 3;
+    font-size: 0;
+    pointer-events: none;
+    user-select: none;
+    color: var(--hud-ink);
+}
+
+#crosshair::before, #crosshair::after {
+    content: '';
+    display: block;
+    position: absolute;
+    left: -1px;
+    top: -3px;
+    width: 2px;
+    height: 6px;
+    box-shadow: 0 -6px, 0 6px, 0 -6px 0 1px #06120fc7, 0 6px 0 1px #06120fc7;
+}
+
+#crosshair::after { transform: rotate(90deg); }
+
 /* Pasek widać tylko w trakcie gry (nie w menu i nie w pauzie). */
 
 body:not([data-screen="game"]) #hotbar {
@@ -15,32 +64,36 @@ body:not([data-screen="game"]) #hotbar {
 #hotbar {
     position: fixed;
     left: 50%;
-    bottom: 8px;
+    bottom: max(14px, env(safe-area-inset-bottom));
     transform: translateX(-50%) scale(var(--hud-scale, 1));
     transform-origin: bottom center;
     z-index: 5;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: 10px;
     pointer-events: none;
     user-select: none;
 
     /* Na wąskim ekranie miejsca się zmniejszają, żeby pasek się zmieścił. */
-    --slot: min(
-        var(--hotbar-slot-size, 48px),
-        calc((100vw - 24px) / 9 / var(--hud-scale, 1))
-    );
+    --bar-room: calc(100vw - 24px);
+    --slot: min(var(--hotbar-slot-size, 48px), (var(--bar-room) / var(--hud-scale, 1) - 16px) / 9);
 }
 
 /* Nazwa wybranego bloku - pojawia się na chwilę po zmianie. */
 
 .hotbar-name {
-    min-height: 1.4em;
+    max-width: min(36em, calc((100vw - 32px) / var(--hud-scale, 1) - 24px));
+    padding: 3px 10px 4px;
+    text-align: center;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    background: var(--chat-background, #122723de);
+    box-shadow: inset 0 -2px var(--hud-rim);
     font-family: var(--ui-font, monospace);
     font-size: var(--hotbar-name-size, 18px);
-    color: var(--hotbar-name-color, #ffffff);
-    text-shadow: 2px 2px 0 var(--text-shadow, #3f3f3f);
+    color: var(--hotbar-name-color, var(--hud-ink));
+    text-shadow: 1px 1px 0 var(--hud-dark);
     opacity: 0;
     transition: opacity 0.4s;
 }
@@ -52,9 +105,10 @@ body:not([data-screen="game"]) #hotbar {
 
 .hotbar-slots {
     display: flex;
-    padding: 2px;
-    background: var(--hotbar-background, rgba(0, 0, 0, 0.45));
-    border: 2px solid var(--hotbar-border, #000000);
+    padding: 4px;
+    background: var(--hotbar-background, var(--hud-panel));
+    border: 2px solid var(--hud-rim);
+    box-shadow: var(--hud-frame);
 }
 
 .hotbar-slot {
@@ -62,24 +116,35 @@ body:not([data-screen="game"]) #hotbar {
     width: var(--slot);
     height: var(--slot);
     box-sizing: border-box;
-    border: 2px solid var(--hotbar-slot-border, #8b8b8b);
+    background: color-mix(in srgb, var(--hud-rim) 20%, transparent);
+    border: 1px solid var(--hotbar-slot-border, var(--hud-rim));
+    box-shadow: inset 0 2px 0 #0004, inset 0 -2px 0 #fff6cf12;
     display: flex;
     align-items: center;
     justify-content: center;
 }
 
-.hotbar-slot + .hotbar-slot {
-    margin-left: -2px;
-}
+/* Wybrane miejsce ma też nacięcie nad ramką, czytelne bez koloru. */
 
-/* Wybrane miejsce: grubsza, jasna ramka nad sąsiadami. */
+.hotbar-slot:where(.selected) {
+    background: color-mix(in srgb, var(--hud-accent) 24%, var(--hud-panel));
+}
 
 .hotbar-slot.selected {
     z-index: 1;
-    border-color: var(--hotbar-selected-border, #ffffff);
-    box-shadow:
-        0 0 0 2px var(--hotbar-selected-border, #ffffff),
-        0 0 0 4px var(--hotbar-border, #000000);
+    border-color: var(--hud-accent);
+    box-shadow: inset 0 0 0 1px var(--hud-accent), 0 0 0 1px var(--hud-accent), 0 0 0 2px var(--hud-dark);
+}
+
+.hotbar-slot.selected::before {
+    content: '';
+    position: absolute;
+    top: -8px;
+    left: calc(50% - 6px);
+    width: 12px;
+    height: 4px;
+    background: var(--hud-accent);
+    box-shadow: 0 -2px 0 var(--hud-dark), 0 2px var(--hud-accent);
 }
 
 .hotbar-slot img {
@@ -97,9 +162,9 @@ body:not([data-screen="game"]) #hotbar {
 /* Pasek świeżości (1.29.0): pod ikonką, z lewej (liczba zostaje z prawej). */
 .hotbar-fresh {
     position: absolute;
-    left: 12%;
-    bottom: 3px;
-    width: 52%;
+    left: 9%;
+    bottom: 4px;
+    width: 42%;
     height: max(2px, calc(var(--slot) * 0.07));
     background: linear-gradient(to right, var(--fresh-color, #4caf50) calc(var(--fresh, 1) * 100%), rgba(0, 0, 0, 0.7) 0);
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
@@ -112,13 +177,14 @@ body:not([data-screen="game"]) #hotbar {
 
 .hotbar-count {
     position: absolute;
-    right: 2px;
-    bottom: 0;
+    right: 3px;
+    bottom: 3px;
     font-family: var(--ui-font, monospace);
     font-size: calc(var(--slot) * 0.32);
     line-height: 1;
-    color: #ffffff;
-    text-shadow: 2px 2px 0 #3f3f3f;
+    color: var(--hud-ink);
+    text-shadow: 1px 1px var(--hud-dark), -1px 1px var(--hud-dark),
+        1px -1px var(--hud-dark), -1px -1px var(--hud-dark), 0 2px var(--hud-dark);
     pointer-events: none;
 }
 
@@ -135,16 +201,19 @@ body:not([data-screen="game"]) #chat {
 
 #chat {
     position: fixed;
-    left: 8px;
-    bottom: calc((var(--hotbar-slot-size, 48px) + 56px) * var(--hud-scale, 1));
+    left: 12px;
+    bottom: calc((var(--hotbar-slot-size, 48px) + 64px + var(--launcher-room, 0px)) * var(--hud-scale, 1) + 8px);
     z-index: 6;
-    width: min(640px, calc((100vw - 16px) / var(--hud-scale, 1)));
+    width: min(568px, calc((100vw - 24px) / var(--hud-scale, 1)));
     transform: scale(var(--hud-scale, 1));
     transform-origin: bottom left;
     font-family: var(--ui-font, monospace);
     font-size: var(--chat-font-size, 16px);
     pointer-events: none;
 }
+
+/* Nad paskiem może pojawić się jeszcze przycisk narzędzi. */
+#hotbar:has(> #quick-tools-button:not([hidden])) ~ #chat { --launcher-room: 48px; }
 
 .chat-log {
     display: flex;
@@ -159,13 +228,25 @@ body:not([data-screen="game"]) #chat {
 }
 
 .chat-line {
-    padding: 2px 8px;
-    background: var(--chat-background, rgba(0, 0, 0, 0.5));
-    color: var(--chat-text, #ffffff);
-    text-shadow: 2px 2px 0 var(--text-shadow, #3f3f3f);
+    padding: 4px 10px;
+    line-height: 1.28;
+    background: var(--chat-background, #122723de);
+    border-left: 3px solid var(--hud-rim);
+    color: var(--hud-ink);
+    text-shadow: 1px 1px 0 var(--hud-dark);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+
+#chat:not(.open) .chat-line {
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: 100%;
+}
+
+.chat-line.hint,
+.chat-line.success,
+.chat-line.error { border-left-color: currentColor; }
 
 /* Przy zamkniętym czacie stare wiadomości znikają. */
 
@@ -205,11 +286,12 @@ body:not([data-screen="game"]) #chat {
     width: 100%;
     margin: 0;
     padding: 6px 8px;
-    border: 2px solid var(--chat-input-border, #a0a0a0);
+    border: 2px solid var(--hud-accent);
     border-radius: 0;
     outline: none;
-    background: var(--chat-input-background, rgba(0, 0, 0, 0.7));
-    color: var(--chat-text, #ffffff);
+    background: var(--hud-panel);
+    box-shadow: inset 0 2px #0004;
+    color: var(--hud-ink);
     font: inherit;
     line-height: 1.4;
     pointer-events: auto;
@@ -236,7 +318,8 @@ body:not([data-screen="game"]) #chat {
 }
 
 .chat-ghost-rest {
-    color: var(--chat-ghost, rgba(255, 255, 255, 0.4));
+    color: var(--chat-ghost, var(--hud-muted));
+    opacity: 0.7;
 }
 
 /* Lista podpowiedzi i sposób użycia komendy nad polem. */
@@ -262,13 +345,14 @@ body:not([data-screen="game"]) #chat {
     width: fit-content;
     max-width: 100%;
     margin-top: 4px;
-    background: var(--chat-input-background, rgba(0, 0, 0, 0.7));
+    background: var(--hud-panel);
+    box-shadow: inset 0 0 0 1px var(--hud-rim);
     pointer-events: auto;
 }
 
 .chat-suggestion {
-    padding: 1px 8px;
-    color: var(--chat-text, #ffffff);
+    padding: 3px 10px;
+    color: var(--hud-ink);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -276,7 +360,9 @@ body:not([data-screen="game"]) #chat {
 }
 
 .chat-suggestion.selected {
-    color: var(--chat-hint, #ffe58a);
+    color: var(--chat-hint, var(--hud-accent));
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    box-shadow: inset 3px 0 currentColor;
 }
 
 .chat-suggestion.more {
@@ -314,11 +400,11 @@ body:not([data-screen="game"]) #fps {
     right: 10px;
     z-index: 5;
     padding: 2px 8px;
-    font-family: monospace;
+    font-family: var(--ui-font, monospace);
     font-size: 14px;
-    color: #ffffff;
-    background: rgba(0, 0, 0, 0.45);
-    text-shadow: 0 0 2px #000000;
+    color: var(--hud-ink);
+    background: var(--chat-background, #122723de);
+    box-shadow: inset 0 -2px var(--hud-rim);
     pointer-events: none;
     user-select: none;
     transform: scale(var(--hud-scale, 1));
@@ -344,11 +430,14 @@ body:not([data-screen="game"]) #terrain-map {
     right: 12px;
     z-index: 7;
     box-sizing: border-box;
-    width: min(72vh, 540px);
+    width: min(72vh, 540px, (100vw - 24px) / var(--hud-scale, 1));
+    max-height: calc((100dvh - 24px) / var(--hud-scale, 1));
+    overflow-y: auto;
     padding: 8px;
-    background: rgba(0, 0, 0, 0.78);
-    border: 2px solid var(--chat-input-border, #a0a0a0);
-    color: #ffffff;
+    background: var(--hud-panel);
+    border: 2px solid var(--hud-rim);
+    box-shadow: var(--hud-frame);
+    color: var(--hud-ink);
     font-family: var(--ui-font, monospace);
     font-size: 13px;
     line-height: 1.35;
@@ -365,6 +454,7 @@ body:not([data-screen="game"]) #terrain-map {
     position: relative;
     width: 100%;
     aspect-ratio: 1;
+    box-shadow: 0 0 0 2px var(--hud-dark);
 }
 
 .terrain-map-view canvas {
@@ -392,7 +482,9 @@ body:not([data-screen="game"]) #terrain-map {
 }
 
 .terrain-map-title {
-    margin-bottom: 6px;
+    margin-bottom: 8px;
+    font-size: 15px;
+    color: var(--hud-accent);
 }
 
 .terrain-map-hover {
@@ -406,6 +498,7 @@ body:not([data-screen="game"]) #terrain-map {
     flex-wrap: wrap;
     gap: 4px 12px;
     margin-top: 4px;
+    color: var(--hud-muted);
 }
 
 .terrain-map-swatch {
@@ -554,8 +647,8 @@ body:not([data-screen="game"]) #status {
     width: 6px;
     height: 6px;
     border: 2px solid #d9f3ff;
-    background: rgba(120, 200, 255, 0.55);
-    box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.35);
+    background: #4a9ebbab;
+    box-shadow: inset 2px 2px #deffffaa, 0 0 0 1px #0f373f, 0 2px #0005;
     transition: opacity 0.2s steps(2), transform 0.2s steps(2);
 }
 
@@ -567,7 +660,7 @@ body:not([data-screen="game"]) #status {
 }
 
 body.touch #breath {
-    top: calc(10px + var(--touch-top) + 4px);
+    top: calc(var(--touch-y) + var(--touch-top) + 4px);
     left: calc(var(--touch-left) + (var(--touch-top) + 8px) * 3 + (var(--touch-top) - 45px) / 2);
 }
 
@@ -737,11 +830,15 @@ body.has-heart #info {
     left: 12px;
     z-index: 9;
     box-sizing: border-box;
-    width: min(340px, calc(100vw - 24px));
+    width: min(340px, (100vw - 24px) / var(--hud-scale, 1));
+    max-height: calc((100dvh - 24px) / var(--hud-scale, 1));
+    overflow-y: auto;
+    scrollbar-color: var(--hud-rim) var(--hud-dark);
     padding: 12px 14px;
-    background: rgba(0, 0, 0, 0.78);
-    border: 2px solid var(--chat-input-border, #a0a0a0);
-    color: #ffffff;
+    background: var(--hud-panel);
+    border: 2px solid var(--hud-rim);
+    box-shadow: var(--hud-frame);
+    color: var(--hud-ink);
     font-family: var(--ui-font, monospace);
     font-size: 14px;
     line-height: 1.4;
@@ -751,16 +848,20 @@ body.has-heart #info {
 }
 
 .status-title {
-    font-size: 16px;
-    margin-bottom: 8px;
-    opacity: 0.75;
+    font-size: 13px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--hud-rim);
+    color: var(--hud-accent);
 }
 
 .status-state {
     display: flex;
     align-items: center;
     gap: 12px;
-    font-size: 20px;
+    font-size: 22px;
 }
 
 .status-text {
@@ -770,17 +871,20 @@ body.has-heart #info {
 .status-rows {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 3px 14px;
+    gap: 4px 14px;
     margin: 0 0 10px;
+    padding: 8px;
+    background: #0002;
+    box-shadow: inset 0 2px #0003, 0 1px #fff3bb21;
 }
 
-.status-rows dt { opacity: 0.75; }
+.status-rows dt { color: var(--hud-muted); }
 .status-rows dd { margin: 0; }
 
 .status-note,
 .status-key,
 .status-close {
-    opacity: 0.7;
+    color: var(--hud-muted);
     font-size: 13px;
 }
 
@@ -788,8 +892,10 @@ body.has-heart #info {
 
 .status-held {
     padding-top: 8px;
-    border-top: 1px solid rgba(255, 255, 255, 0.25);
+    border-top: 1px solid var(--hud-rim);
 }
+
+.status-key { color: var(--hud-accent); margin-top: 4px; }
 
 .status-eat {
     display: none;
@@ -797,10 +903,11 @@ body.has-heart #info {
     padding: 8px 22px;
     font: inherit;
     font-size: 16px;
-    color: #ffffff;
-    background: rgba(255, 255, 255, 0.16);
-    border: 2px solid rgba(255, 255, 255, 0.6);
-    border-radius: 8px;
+    color: var(--hud-dark);
+    background: var(--hud-accent);
+    border: 2px solid var(--hud-dark);
+    box-shadow: var(--hud-ledge);
+    border-radius: 0;
 }
 
 .status-close { margin-top: 10px; }
@@ -814,15 +921,27 @@ body.touch .status-close { display: none; }
 /* Serce w rzędzie górnych przycisków (czwarte od lewej), do stuknięcia. */
 
 body.touch #wellbeing {
-    top: calc(10px + (var(--touch-top) - 39px) / 2);
-    left: calc(var(--touch-left) + (var(--touch-top) + 8px) * 3 + (var(--touch-top) - 45px) / 2);
+    top: calc(var(--touch-y) + (var(--touch-top) - 39px) / 2);
+    left: calc(var(--touch-left) + (var(--touch-top) + 8px) * 3);
     z-index: 8;
+    width: var(--touch-top);
     pointer-events: auto;
     transform: none;
 }
 
+body.touch #wellbeing .heart-pixels { width: 100%; height: 100%; object-fit: contain; }
+
 body.touch.has-heart #info { left: 10px; }
-body.touch #status { z-index: 9; top: calc(var(--touch-top) + 22px); transform: scale(var(--hud-scale, 1)); transform-origin: left top; }
+body.touch #status {
+    left: var(--touch-left);
+    top: calc(var(--touch-y) + var(--touch-top) + 8px);
+    width: min(340px, (100vw - var(--touch-left) - var(--touch-right)) / var(--hud-scale, 1));
+    max-height: calc((100dvh - var(--touch-y) - var(--touch-top) - 18px - env(safe-area-inset-bottom)) / var(--hud-scale, 1));
+    transform: scale(var(--hud-scale, 1));
+    transform-origin: left top;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+}
 
 
 /* Spadanie z kosmosu jak meteoryt: płomienie na brzegach ekranu
@@ -870,24 +989,24 @@ body.touch #status { z-index: 9; top: calc(var(--touch-top) + 22px); transform: 
    ============================================================ */
 
 #tutorial {
+    --step-color: var(--chat-hint, var(--hud-accent));
     position: fixed;
-    top: 40px;
-    right: 10px;
+    top: calc(14px + 30px * var(--hud-scale, 1));
+    right: 14px;
     z-index: 6;
     box-sizing: border-box;
-    width: min(360px, calc(100vw - 20px));
-    padding: 10px 12px 9px;
-    background: rgba(12, 16, 22, 0.80);
-    border: 2px solid #e8c468;
-    color: #ffffff;
-    font-family: var(--ui-font, monospace);
-    font-size: 14px;
-    line-height: 1.35;
+    width: min(348px, (100vw - 28px) / var(--hud-scale, 1));
+    padding: 10px 13px;
+    background: var(--hud-panel);
+    border: 2px solid var(--hud-rim);
+    box-shadow: var(--hud-frame);
+    color: var(--hud-ink);
+    font: 15px/1.3 var(--ui-font, monospace);
     pointer-events: none;
     user-select: none;
     transform: scale(var(--hud-scale, 1));
     transform-origin: top right;
-    animation: tutorial-in 0.35s ease-out;
+    animation: tutorial-in 0.25s steps(6);
 }
 
 #tutorial[hidden],
@@ -896,106 +1015,141 @@ body:not([data-screen="game"]) #tutorial {
 }
 
 #tutorial.done {
-    border-color: #86d67a;
-    animation: tutorial-done 0.5s ease-out;
+    --step-color: var(--chat-success, #badb92);
+    border-color: var(--step-color);
+    animation: tutorial-done 0.4s steps(6);
 }
 
 .tutorial-head {
     display: flex;
-    justify-content: space-between;
-    font-size: 11px;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: #e8c468;
+    color: var(--step-color);
 }
 
-#tutorial.done .tutorial-head { color: #86d67a; }
+.tutorial-head .ui-icon {
+    font-size: 20px;
+    color: var(--hud-muted);
+    --icon-accent: var(--step-color);
+}
+
+.tutorial-count { margin-left: auto; letter-spacing: 0; }
 
 .tutorial-bar {
-    height: 3px;
-    margin: 5px 0 7px;
-    background: rgba(255, 255, 255, 0.18);
+    display: flex;
+    gap: 3px;
+    margin: 6px 0 8px;
 }
 
-.tutorial-bar-fill {
-    height: 100%;
-    background: #e8c468;
-    transition: width 0.4s ease-out;
-}
+.tutorial-bar span { flex: 1; height: 4px; background: var(--hud-rim); }
+.tutorial-bar .finished { background: var(--step-color); }
+.tutorial-bar .current { background: var(--hud-ink); }
 
-#tutorial.done .tutorial-bar-fill { background: #86d67a; }
-
-.tutorial-title {
-    font-size: 16px;
-    font-weight: bold;
-    margin-bottom: 4px;
-}
-
-.tutorial-text { color: #f1f1f1; }
-
-.tutorial-wait {
-    margin-top: 6px;
-    color: #9fd0ff;
-}
+.tutorial-title { margin-bottom: 4px; font-size: 20px; }
+.tutorial-wait { margin-top: 6px; color: var(--hud-accent); }
 
 .tutorial-hint {
-    margin-top: 6px;
-    padding-top: 6px;
-    border-top: 1px solid rgba(255, 255, 255, 0.18);
-    font-size: 12px;
-    color: #c9c9c9;
+    margin-top: 8px;
+    padding-left: 8px;
+    border-left: 2px solid var(--hud-rim);
+    font-size: 14px;
+    color: var(--hud-muted);
 }
 
 .tutorial-foot {
-    margin-top: 7px;
-    font-size: 11px;
-    color: #9a9a9a;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: 9px;
+    color: var(--hud-muted);
+    font-size: 12px;
+}
+
+.tutorial-foot kbd,
+#quick-tools-button kbd:not(:empty) {
+    padding: 1px 5px;
+    font: inherit;
+    color: var(--hud-ink);
+    border: 1px solid var(--hud-rim);
+    background: var(--hud-dark);
+    box-shadow: 0 1px var(--hud-rim);
 }
 
 .tutorial-buttons {
     display: flex;
     gap: 8px;
-    margin-top: 8px;
+    margin-top: 7px;
     pointer-events: auto;
 }
 
 .tutorial-buttons button {
     flex: 1;
-    padding: 7px 4px;
-    background: rgba(255, 255, 255, 0.12);
-    border: 1px solid rgba(255, 255, 255, 0.4);
-    color: #ffffff;
+    min-height: 34px;
+    background: color-mix(in srgb, var(--hud-panel) 65%, var(--hud-rim));
+    border: 1px solid var(--hud-rim);
+    border-radius: 0;
+    box-shadow: var(--hud-ledge);
+    color: var(--hud-ink);
     font: inherit;
-    font-size: 12px;
 }
 
-/* Telefon: karta na środku u góry, między przyciskami z lewej i prawej
-   (prawy brzeg zajmują przyciski kopania i skoku). Bez dodatkowej rady -
-   na małym ekranie liczy się miejsce. */
+.tutorial-buttons button:active { color: var(--hud-accent); border-color: currentColor; }
 
+/* Na telefonie przyciski po bokach zostają wolne. Wysoki krok daje
+   się przewinąć, bez wypychania przycisków pod pasek przedmiotów. */
 body.touch #tutorial {
-    top: 6px;
+    --tutorial-top: var(--touch-y);
+    top: var(--tutorial-top);
     left: 50%;
     right: auto;
-    width: min(380px, calc(100vw - 460px));
-    padding: 7px 10px 8px;
-    font-size: 12px;
+    width: min(380px, (100vw - var(--touch-left) - var(--touch-right) - (var(--touch-top) + 8px) * 8 - 16px) / var(--hud-scale, 1));
+    padding: 6px 10px 8px;
+    font-size: 13px;
     transform: translateX(-50%) scale(var(--hud-scale, 1));
     transform-origin: top center;
 }
 
 body.touch #tutorial .tutorial-hint { display: none; }
-
-body.touch #tutorial .tutorial-title { font-size: 13px; margin-bottom: 2px; }
-
+body.touch #tutorial .tutorial-title { font-size: 15px; margin-bottom: 2px; }
 body.touch #tutorial .tutorial-bar { margin: 3px 0 5px; }
+body.touch #tutorial .tutorial-head { font-size: 12px; }
+body.touch #tutorial .ui-icon { font-size: 16px; }
+body.touch #tutorial:not(.done) .tutorial-text {
+    max-height: max(2.6em, calc((50dvh - var(--tutorial-top) - 14px) / var(--hud-scale, 1) - 108px));
+    overflow-y: auto;
+    touch-action: pan-y;
+    pointer-events: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--hud-rim) var(--hud-dark);
+}
 
-/* Wąski ekran (telefon pionowo): pod górnym rzędem przycisków. */
-
-@media (max-width: 700px) {
+/* Wąski ekran: pod przyciskami, na pełną szerokość. */
+@media (orientation: portrait) {
     body.touch #tutorial {
-        top: calc(var(--touch-top) + 22px);
-        width: min(340px, calc(100vw - 20px));
+        --tutorial-top: calc(var(--touch-y) + var(--touch-top) + 8px);
+        width: min(380px, (100vw - var(--touch-left) - var(--touch-right)) / var(--hud-scale, 1));
+    }
+}
+
+/* Na małym telefonie w poziomie środek musi zostać wolny pod celownik. */
+@media (orientation: landscape) and (max-width: 720px), (orientation: landscape) and (max-height: 360px) {
+    body.touch #tutorial {
+        --tutorial-top: calc(var(--touch-y) + var(--touch-top) + 8px);
+        left: auto;
+        right: var(--touch-right);
+        width: calc((50vw - var(--touch-right) - 16px) / var(--hud-scale, 1));
+        padding: 5px 8px;
+        transform: scale(var(--hud-scale, 1));
+        transform-origin: top right;
+        font-size: 12px;
+    }
+    body.touch #tutorial .tutorial-head { float: right; margin-left: 4px; }
+    body.touch #tutorial :is(.ui-icon, .tutorial-label, .tutorial-bar) { display: none; }
+    body.touch #tutorial:not(.done) .tutorial-text {
+        max-height: max(2.6em, calc((100dvh - var(--tutorial-top) - var(--touch-base) - var(--touch-button) * 2 - var(--touch-gap) - 36px) / var(--hud-scale, 1) - 80px));
     }
 }
 
@@ -1021,14 +1175,17 @@ body.touch #tutorial .tutorial-bar { margin: 3px 0 5px; }
     top: calc(50% + 20px);
     left: 50%;
     transform: translateX(-50%);
-    padding: 2px 8px;
+    padding: 3px 8px;
+    width: max-content;
+    max-width: calc(100vw - 40px);
+    text-align: center;
     font-family: var(--ui-font, monospace);
     font-size: 14px;
     line-height: 1.3;
-    white-space: nowrap;
-    color: #ffffff;
-    background: rgba(0, 0, 0, 0.35);
-    text-shadow: 1px 1px 0 #2b2b2b;
+    color: var(--hud-ink);
+    background: var(--chat-background, #122723de);
+    box-shadow: inset 2px 0 currentColor;
+    text-shadow: 1px 1px var(--hud-dark);
     pointer-events: none;
     user-select: none;
     z-index: 5;
@@ -1039,11 +1196,11 @@ body.touch #tutorial .tutorial-bar { margin: 3px 0 5px; }
 }
 
 #soil-hint[data-tone="rich"] {
-    color: #b9f28a;
+    color: #c1e797;
 }
 
 #soil-hint[data-tone="poor"] {
-    color: #ffc58a;
+    color: #f7bd83;
 }
 
 
@@ -1051,16 +1208,20 @@ body.touch #tutorial .tutorial-bar { margin: 3px 0 5px; }
 #quick-tools-button {
     pointer-events: auto;
     touch-action: manipulation;
-    padding: 7px 14px;
-    border: 2px solid var(--hotbar-border, #191c17);
-    border-radius: 3px;
-    background: var(--hotbar-background, #292d25);
-    color: var(--hotbar-name-color, white);
-    font: inherit;
-    font-family: var(--ui-font, monospace);
+    padding: 6px 12px;
+    border: 2px solid var(--hud-rim);
+    border-radius: 0;
+    background: var(--hud-panel);
+    color: var(--hud-ink);
+    font: 16px/1.1 var(--ui-font, monospace);
+    box-shadow: var(--hud-frame);
     cursor: pointer;
 }
 
+#quick-tools-button:not([hidden]) { display: flex; align-items: center; gap: 8px; }
+#quick-tools-button .ui-icon { font-size: 19px; --icon-accent: var(--hud-accent); }
+#quick-tools-button kbd:empty { display: none; }
+#quick-tools-button:hover, #quick-tools-button:focus-visible { border-color: var(--hud-accent); }
 body.touch #quick-tools-button { min-height: 44px; }
 
 #quick-tools-panel {
@@ -1071,6 +1232,7 @@ body.touch #quick-tools-button { min-height: 44px; }
     overscroll-behavior: contain;
     padding: 14px;
     border: 2px solid var(--inv-border-strong);
+    box-shadow: inset 0 2px var(--inv-highlight), 0 4px var(--inv-shadow);
     background: var(--inv-panel-bg);
     color: var(--inv-text);
     font: 16px/1.25 var(--ui-font, monospace);
@@ -1078,8 +1240,8 @@ body.touch #quick-tools-button { min-height: 44px; }
 
 #quick-tools-panel::backdrop { background: var(--inv-overlay); }
 #quick-tools-panel header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-#quick-tools-panel h2 { margin: 0; font-size: 20px; }
-.quick-tools-stock { margin: 5px 0 12px; color: var(--inv-muted); }
+#quick-tools-panel h2 { margin: 0; font-size: 21px; font-weight: normal; }
+.quick-tools-stock { margin: 6px 0 10px; color: var(--inv-muted); }
 .quick-tools-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .quick-tools-grid button {
     display: grid;
@@ -1090,6 +1252,7 @@ body.touch #quick-tools-button { min-height: 44px; }
     border: 1px solid var(--inv-border-strong);
     background: var(--inv-surface-bg);
     color: var(--inv-text);
+    box-shadow: inset 0 2px var(--inv-highlight), inset 0 -2px var(--inv-shadow);
     text-align: center;
     cursor: pointer;
     font: inherit;
@@ -1102,8 +1265,16 @@ body.touch #quick-tools-button { min-height: 44px; }
     cursor: default;
 }
 .quick-tools-grid button:disabled img { opacity: 0.55; }
-.quick-tools-grid button:enabled:hover { background: var(--inv-hover-bg); }
-.quick-tools-grid button:focus-visible { outline: 2px solid var(--inv-accent); }
-.quick-tools-grid img { width: 34px; height: 34px; image-rendering: pixelated; }
-.quick-tools-grid span, .quick-tools-grid small { font-size: 13px; }
-.quick-tools-grid small { color: var(--inv-muted); }
+.quick-tools-grid button:enabled:hover { background: var(--inv-hover-bg); border-color: var(--inv-accent); }
+#quick-tools-panel button:focus-visible { outline: 2px solid var(--inv-accent); outline-offset: 1px; }
+.quick-tools-grid img { width: 40px; height: 40px; image-rendering: pixelated; }
+.quick-tools-grid strong { font-weight: normal; font-size: 18px; }
+.quick-tools-grid span, .quick-tools-grid small { font-size: 14px; color: var(--inv-muted); }
+.quick-tools-grid small { color: var(--inv-accent); }
+.quick-tools-grid button:disabled small { color: var(--inv-negative); }
+
+@media (max-height: 440px) {
+    #quick-tools-panel { width: min(516px, calc(100vw - 20px)); padding: 8px; }
+    .quick-tools-grid button { padding: 5px; gap: 2px; }
+    .quick-tools-grid img { width: 32px; height: 32px; }
+}

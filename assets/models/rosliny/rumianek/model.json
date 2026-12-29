@@ -15,8 +15,8 @@
                 "lodygi": { "ile": [3, 5], "wysokosc": [7, 10], "promien": 3, "rozgalezione": true },
                 "kwiaty": { "rodzaj": "talerz", "rozmiar": 1 },
                 "kolory": {
-                    "lisc": "#327c20", "liscJasny": "#5cb02e", "liscCiemny": "#246018", "lodyga": "#3e8a26",
-                    "kwiat": "#ececE4", "kwiatJasny": "#fafaf4", "kwiatCiemny": "#bababa", "srodek": "#f6d23a"
+                    "lisc": "#548335", "liscJasny": "#7ca647", "liscCiemny": "#214734", "lodyga": "#446c32",
+                    "kwiat": "#f6f1db", "kwiatJasny": "#fffdf0", "kwiatCiemny": "#9ca892", "srodek": "#f6d23a"
                 }
             }
         }

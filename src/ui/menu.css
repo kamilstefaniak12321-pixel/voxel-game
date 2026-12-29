@@ -257,6 +257,11 @@ body:not([data-screen="game"]) #crosshair {
     color: var(--input-placeholder);
 }
 
+.menu-input::selection {
+    color: #172f25;
+    background: #f2cf87;
+}
+
 /* ------------------------------------------------------------
    Lista światów
    ------------------------------------------------------------ */

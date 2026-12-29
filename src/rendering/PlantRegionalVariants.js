@@ -22,7 +22,7 @@ function planeKind(model, variant) {
 
     if (!registered.has(kind)) {
         registered.add(kind);
-        registerPlaneModel(kind, variant.semi.spec, variant.semi.texture, variant.id.length * 13 + model.id.length);
+        registerPlaneModel(kind, variant.semi.spec, variant.semi.texture);
     }
 
     return kind;

@@ -127,6 +127,7 @@ function parseSemi(spec, what) {
         },
         kwiat: flower && {
             rodzaj: flower.rodzaj,
+            wzniesione: flower.wzniesione === true,
             rozmiar: pixels(flower.rozmiar ?? 6, `${what}.kwiat.rozmiar`, 2, 12),
             ile: pixels(flower.ile ?? 4, `${what}.kwiat.ile`, 1, 16)
         }

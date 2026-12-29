@@ -15,8 +15,8 @@
                 "lodygi": { "ile": [2, 3], "wysokosc": [9, 12], "promien": 2, "rozgalezione": true },
                 "kwiaty": { "rodzaj": "oset", "rozmiar": 1 },
                 "kolory": {
-                    "lisc": "#4a7a3a", "liscJasny": "#6e9a52", "liscCiemny": "#34582a", "lodyga": "#4f7f3c",
-                    "kwiat": "#4a70de", "kwiatJasny": "#769cf4", "kwiatCiemny": "#283e96", "pak": "#627858", "srodek": "#42306e"
+                    "lisc": "#648859", "liscJasny": "#90ae72", "liscCiemny": "#2d5146", "lodyga": "#446952",
+                    "kwiat": "#405eb7", "kwiatJasny": "#91bcfc", "kwiatCiemny": "#304485", "pak": "#627858", "srodek": "#42306e"
                 }
             }
         }

@@ -3,6 +3,7 @@ import { bindings, formatKeys } from '../input/bindings.js';
 import { getItemLabel } from '../items/ItemRegistry.js';
 import { craftStarterTool, starterMaterials, starterToolOptions } from '../crafting/StarterTools.js';
 import { playUi } from '../audio/ui.js';
+import { uiIcon } from './UiIcons.js';
 
 const USES = { knife: 'Zbieranie roślin', shovel: 'Kopanie ziemi', pickaxe: 'Kopanie skał', axe: 'Ścinanie drzew' };
 
@@ -19,6 +20,9 @@ export class QuickTools {
         this.handlers = handlers;
         this.nextCheck = 0;
         this.launcher = button('Zrób narzędzie');
+        this.shortcut = document.createElement('kbd');
+        this.launcher.prepend(uiIcon('break'));
+        this.launcher.append(this.shortcut);
         this.launcher.id = 'quick-tools-button';
         this.launcher.hidden = true;
         this.launcher.setAttribute('aria-haspopup', 'dialog');
@@ -35,7 +39,8 @@ export class QuickTools {
         const title = document.createElement('h2');
         title.id = 'quick-tools-title';
         title.textContent = 'Zrób narzędzie';
-        const close = button('×');
+        const close = button('');
+        close.append(uiIcon('close'));
         close.setAttribute('aria-label', 'Zamknij');
         close.dataset.close = '';
         close.className = 'inv-close';
@@ -89,8 +94,8 @@ export class QuickTools {
             this.refresh();
         } else {
             this.launcher.hidden = !this.available(game);
-            const label = touch ? 'Zrób narzędzie' : formatKeys('Zrób narzędzie · [quicktools]');
-            if (this.launcher.textContent !== label) this.launcher.textContent = label;
+            const label = touch ? '' : formatKeys('[quicktools]');
+            if (this.shortcut.textContent !== label) this.shortcut.textContent = label;
         }
     }
 

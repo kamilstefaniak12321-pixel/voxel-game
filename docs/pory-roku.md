@@ -85,7 +85,7 @@ jabłoń (za nią olcha), świerk.*
 |---|---|---|
 | wiosna, lato | jak w teksturze, zabarwione klimatem biomu | zbrązowiałe |
 | jesień | zielone piksele przechodzą w kolor gatunku; pełny kolor około 5. dnia | kolor gatunku |
-| zima | szarobrązowe; cienki śnieg na wierzchu, gdy śnieg leży na ziemi (od 1.14.0 decyduje pogoda - `docs/pogoda.md`; w ciepłych stronach nie leży) | szare |
+| zima | szarobrązowe, z płatami śniegu po opadach | szare |
 | przedwiośnie (pierwsze 3 dni wiosny) | szarość schodzi, wraca zieleń | brązowieją |
 
 Kolory jesieni (`LEAF_PALETTES` w `src/rendering/LeafPalettes.js`):
@@ -120,20 +120,19 @@ zmienia się tylko kolor, który liczy shader bloków z jednej liczby,
 „fazy roku" (0 = początek wiosny, 1 = lata, 2 = jesieni, 3 = zimy).
 Siatka chunka zapisuje przy liściach tylko *który to gatunek* (kod
 palety w atrybucie `tint`, `ChunkMesher.writeLeafTint`), więc zmiana pory
-nie przebudowuje żadnego chunka i nic nie trafia do zapisu.
+nie wymaga przebudowy chunka ani zapisywania koloru liści. Gra zapisuje
+osobno pokrywę śnieżną w okolicy gracza.
 
 - Każde miejsce ma własne przesunięcie terminu (gładki szum po świecie,
   ±0,15 pory) - las nie zmienia się cały naraz, a korony mienią się.
 - Kolor zwykłych liści zmienia się na zielonych pikselach tekstury.
   Wiśnia i jakaranda mają oddzielne okresy widoczności płatków.
   Opadłe liście zmieniają się całe.
-- Śnieg: drobne płaty pikseli na ścianach zwróconych do góry, najwyżej
-  połowa wierzchu - „cienka warstwa", liść spod niej prześwituje. Od
-  1.14.0 leży wtedy, gdy śnieg leży na ziemi pod graczem (pokrywa śnieżna
-  z pogody - `docs/pogoda.md`), a nie przez całą zimę. Tylko tam, gdzie
-  jest chłodno: klimat miejsca zapisany jest
-  w `chunk.tint` (czwarty bajt na róg - `Biomes.tintGrid`); na sawannie,
-  półpustyni i w tropikach śniegu nie ma.
+- W czasie opadów na koronach drzew przybywa śniegu. Od 1.70.0
+  gałęzie bieleją szybciej niż ziemia, a wiatr strąca z nich śnieg.
+  Podczas odwilży pod drzewami mogą jeszcze leżeć białe płaty,
+  choć na gałęziach śnieg już stopniał. W górach utrzymuje się dłużej
+  niż w dolinach. Więcej o [śniegu i lodzie](pogoda.md).
 - Częstotliwość opadania liści i płatków zależy od gatunku i fazy roku.
   Zimą korony drzew liściastych stają się ażurowe i przepuszczają więcej
   światła. Opcja szybkich liści zachowuje pełne korony.

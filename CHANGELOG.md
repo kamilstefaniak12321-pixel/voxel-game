@@ -11,6 +11,21 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.70.0 - Zamarznięte rozlewiska
+
+Wersja robocza. Zmiany względem 1.69.0.
+
+- Śnieg przybywa w czasie opadu, a podczas odwilży znika stopniowo.
+  Na drzewach osiada szybciej niż na ziemi. Wiatr strąca go z gałęzi.
+  Gra pamięta opady i temperaturę okolicy również po ponownym wczytaniu.
+- Zatoki, płycizny i spokojne brzegi rzek i jezior zamarzają pierwsze.
+  Na głębokiej wodzie i w szybkim nurcie potrzeba dłuższego mrozu.
+  Morza i wodospady pozostają otwarte. Wiosną lód cofa się stopniowo.
+- Cienki lód jest przejrzysty. Na grubszej tafli widać jasne rysy
+  i płaty nawianego śniegu. Po takiej tafli można chodzić i ślizgać się.
+  Tratwy zatrzymują się na krawędzi. Wodę do garnka nabierzesz tam,
+  gdzie tafla się jeszcze nie zamknęła. Ryby nadal pływają pod lodem.
+
 ## 1.69.0 - Rytm pór roku
 
 Wersja robocza. Zmiany względem 1.68.0.

@@ -1,6 +1,5 @@
 import { sampleText } from '../weather/weatherText.js';
 import { snowShare } from '../weather/WeatherField.js';
-import { snowCover } from '../weather/Weather.js';
 import { CHUNK_HEIGHT } from '../config.js';
 import { bindings } from '../input/bindings.js';
 import { getBlockTypeById } from '../blocks/BlockRegistry.js';
@@ -578,9 +577,9 @@ export class TerrainMap {
                     b += (color[2] - b) * amount;
                 };
 
-                // Zimowa pokrywa śnieżna (na poziomie morza - w górach
-                // sięga dalej): teren bieleje.
-                const lying = snowCover(0, sample.temp, sample.tempSlow);
+                // Ta sama nagromadzona pokrywa i wysokość co na blokach.
+                const y = job.heights[(j + 1) * (MAP_SIZE + 2) + i + 1] + 1;
+                const lying = weather.coverOverride ?? weather.map.snowAt(x, z, y);
 
                 if (lying > 0.02) blend(C.snow, 0.5 * lying);
 

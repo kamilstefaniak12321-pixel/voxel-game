@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { CHUNK_SIZE, CHUNK_HEIGHT, WORLD_BORDER } from '../config.js';
+import { CHUNK_SIZE, CHUNK_HEIGHT, WATER_SURFACE, WORLD_BORDER } from '../config.js';
 import { getWaterLevel, isSolidId } from '../blocks/BlockRegistry.js';
 import { waterSurfaceHeight } from '../world/WaterSurface.js';
+import { hasSolidIce, ICE_HEIGHT } from '../world/SurfaceIce.js';
 import { RAFT_THICKNESS } from '../rendering/RaftModel.js';
 
 export const RAFT_CAPS = Object.freeze({ stored: 32, active: 8, range: 48, step: 1/60, substeps: 6 });
@@ -13,7 +14,7 @@ export class RaftBody {
         this.world = world; this.id = id;
         this.pos = new THREE.Vector3(x,y,z); this.vel = new THREE.Vector3(vx,vy,vz);
         this.yaw = yaw; this.water = null; this.grounded = false; this.blocked = false;
-        this.waiting = false; this.steps = 0;
+        this.waiting = false; this.frozen = false; this.steps = 0;
     }
     state() { return { id:this.id, x:this.pos.x, y:this.pos.y, z:this.pos.z, yaw:this.yaw,
         vx:this.vel.x, vy:this.vel.y, vz:this.vel.z }; }
@@ -35,15 +36,28 @@ export class RaftBody {
         return Math.abs(dx)<hx+.5-EPS && Math.abs(dz)<hz+.5-EPS &&
             Math.abs(dx*c-dz*s)<HALF_X+projection-EPS && Math.abs(dx*s+dz*c)<HALF_Z+projection-EPS;
     }
-    collides(x=this.pos.x,y=this.pos.y,z=this.pos.z,yaw=this.yaw,rider=null) {
-        if (Math.abs(x)>WORLD_BORDER-1.2 || Math.abs(z)>WORLD_BORDER-1.2 || y<RAFT_THICKNESS) return true;
+    // Sprawdź cały obrócony kadłub, także róg wystający poza próbki wyporności.
+    hullBlocked(x,y,z,yaw,iceOnly=false) {
+        const iceY=Math.floor(y-WATER_SURFACE);
+        const checkIce=this.world.ice && y-RAFT_THICKNESS<=iceY+ICE_HEIGHT+(iceOnly?EPS:0);
+        if(iceOnly && !checkIce)return false;
         const [hx,hz]=this.extents(yaw);
         for(let bx=Math.floor(x-hx+EPS);bx<=Math.floor(x+hx-EPS);bx++)
             for(let bz=Math.floor(z-hz+EPS);bz<=Math.floor(z+hz-EPS);bz++) {
                 if(!this.overlaps(bx,bz,yaw,x,z))continue;
+                if(checkIce && hasSolidIce(this.world,bx,iceY,bz))return true;
+                if(iceOnly)continue;
                 for(let by=Math.floor(y-RAFT_THICKNESS+EPS);by<=Math.floor(y-EPS);by++)
                     if(isSolidId(this.world.getBlockId(bx,by,bz)))return true;
             }
+        return false;
+    }
+    touchesIce() {
+        return this.hullBlocked(this.pos.x,this.pos.y,this.pos.z,this.yaw,true);
+    }
+    collides(x=this.pos.x,y=this.pos.y,z=this.pos.z,yaw=this.yaw,rider=null) {
+        if (Math.abs(x)>WORLD_BORDER-1.2 || Math.abs(z)>WORLD_BORDER-1.2 || y<RAFT_THICKNESS) return true;
+        if(this.hullBlocked(x,y,z,yaw))return true;
         if(rider) {
             const h=rider.width/2;
             for(let bx=Math.floor(x-h);bx<=Math.floor(x+h);bx++)
@@ -94,6 +108,13 @@ export class RaftBody {
     }
     update(dt, input=null, rider=null) {
         this.steps=0;this.waiting=!this.loaded();if(this.waiting)return;
+        // Gdy woda zamarznie pod tratwą, zatrzymaj też dryf i kołysanie.
+        // Po odwilży znów działa wyporność i nurt.
+        this.frozen=this.touchesIce();
+        if(this.frozen) {
+            this.vel.set(0,0,0);this.water=null;this.blocked=this.grounded=true;
+            return;
+        }
         const step=Math.min(.1,Math.max(0,Number.isFinite(dt)?dt:0));
         const count=Math.min(RAFT_CAPS.substeps,Math.ceil(step/RAFT_CAPS.step));
         if(!count)return;

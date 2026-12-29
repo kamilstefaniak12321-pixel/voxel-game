@@ -202,6 +202,7 @@ export class NetHost extends NetSession {
                 name: info.name, seed: info.seed, terrain: info.terrain, gameMode: game.mode,
                 naturalTrees: info.naturalTrees === true,
                 beaverSites: info.beaverSites,
+                snowPack: game.weather?.saveSnow?.(),
                 experiments: game.world.experiments, time: game.time.getState(), speed: game.time.speed
             },
             you: { player: start, inventory: saved?.inventory ?? null, wellbeing: saved?.wellbeing ?? null,

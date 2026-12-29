@@ -1,5 +1,6 @@
 import { AIR_ID, WATER_SOURCE_ID as WATER, isOpaqueId } from '../../blocks/BlockRegistry.js';
 import { WATER_SURFACE } from '../../config.js';
+import { hasSolidIce } from '../SurfaceIce.js';
 import { seedToNumber } from '../Noise.js';
 import { random } from '../terrain/RiverVegetation.js';
 import { remember, SWIM_TICK as STEP } from './MarinePopulation.js';
@@ -21,7 +22,7 @@ function clear(world, x, z, bottom, top) {
 
 function wet(world, x, y, z, top) {
     return world.getBlockId(x, y, z) === WATER && fresh(world.biomeAt(x,z)) &&
-        clear(world, x, z, y + 1, top);
+        clear(world, x, z, y + 1, top) && !hasSolidIce(world, x, y, z);
 }
 
 function valid(world, h) {

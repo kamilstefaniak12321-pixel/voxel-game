@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 
-import { seasonBlend } from '../sky/Seasons.js';
+import { seasonBlend, seasonValue } from '../sky/Seasons.js';
 
 import { LEGACY_TERRAIN_HEIGHT, SEA_LEVEL } from '../config.js';
 
-import { WeatherField, DAY_SECONDS, FLOW_SPEED, TEMP_LAPSE, emptySample, seaState, snowShare, tempAtHeight } from './WeatherField.js';
+import { WeatherField, DAY_SECONDS, FLOW_SPEED, TEMP_LAPSE, SEASON_TEMP, emptySample, seaState, snowShare, tempAtHeight } from './WeatherField.js';
 import { cloudNoiseTexture, CLOUD_NOISE_SIZE } from './CloudNoise.js';
 import { cloudUniforms, cloudThreshold, CLOUD_CELL, CLOUD_LEVELS, CLOUD_THICKNESS, CLOUD_TILES, DUST_TOP } from './cloudShader.js';
 
@@ -45,40 +45,15 @@ const BASE_SHIFT_SECONDS = 180;
 const WETTING_DAYS = 0.02;
 const DRYING_DAYS = 0.3;
 
-// Świeży opad (od 1.14.0 - z niego bierze się świeży śnieg): po tylu
-// dobach gry ulewa zasypie ziemię całkiem (ok. 36 s; słabszy opad
-// dłużej), przy jednym stopniu ciepła topnieje w tyle dób (im cieplej,
-// tym szybciej), a na mrozie leży kilka dób.
+// Przy pełnym natężeniu opadu zasypanie ziemi zajmuje około 36 sekund.
+// Nad morzem, na stokach i na szczytach osobno liczymy przyrost i ubytek.
+// Stan pozostaje zmiennoprzecinkowy, zaokrąglamy dopiero dla GPU i zapisu.
 const SNOW_FALL_DAYS = 0.03;
-const SNOW_MELT_DAYS = 0.25;
-const SNOW_COLD_DAYS = 3;
-
-// Temperatury w teksturze: bajt 0-255 to zakres od TEMP_MIN, szeroki na
-// TEMP_SPAN stopni.
-export const TEMP_MIN = -40;
-export const TEMP_SPAN = 80;
-
-// Zimowa pokrywa śnieżna: leży cała, gdy średnia temperatura (pora roku,
-// klimat, wysokość) spada do pierwszej liczby, a znika przy drugiej.
-// Świeży śnieg trzyma się do trzeciej i znika przy czwartej (temperatura
-// chwili).
-export const SNOW_COVER = Object.freeze({ lying: [-3, 1], fresh: [-1, 1.5] });
-
-const tempByte = (temp) => Math.max(0, Math.min(255, Math.round((temp - TEMP_MIN) / TEMP_SPAN * 255)));
-
-
-// Pokrywa śnieżna 0-1 z odczytu mapy - ten sam rachunek co w shaderze
-// (cloudShader.js - snowCoverAt): zimowa pokrywa z powolnej temperatury
-// albo świeży śnieg z niedawnego opadu, gdy jest dość zimno.
-
-export function snowCover(fresh, tempNow, tempSlow) {
-
-    const lying = 1 - ramp(SNOW_COVER.lying[0], SNOW_COVER.lying[1], tempSlow);
-    const recent = fresh * (1 - ramp(SNOW_COVER.fresh[0], SNOW_COVER.fresh[1], tempNow));
-
-    return Math.max(lying, recent);
-
-}
+const HISTORY_DAYS = 1.5;
+const HISTORY_STEP = 0.125;
+const HISTORY_GRID = 8; // odtworzenie frontów co 1024 bloki
+const SAVE_SIDE = 32; // 4 × 4 km wokół gracza
+const CLOCK_TOLERANCE = 0.002; // drobne korekty zegara klienta sieciowego
 
 const mod = (value, size) => ((value % size) + size) % size;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -96,19 +71,72 @@ const smoothstep = ramp;
 
 // Próbka tekstury RGBA (bajty, bok N, powtarzana) jak LinearFilter w GPU:
 // fx, fz - położenie w tekselach (środek tekselu i = i + 0.5 - 0.5).
-function bilinear(data, N, fx, fz, channel) {
+function bilinear(data, N, fx, fz, channel, stride = 4) {
 
     const x0 = Math.floor(fx), z0 = Math.floor(fz);
     const tx = fx - x0, tz = fz - z0;
-    const a = data[(mod(z0, N) * N + mod(x0, N)) * 4 + channel];
-    const b = data[(mod(z0, N) * N + mod(x0 + 1, N)) * 4 + channel];
-    const c = data[(mod(z0 + 1, N) * N + mod(x0, N)) * 4 + channel];
-    const d = data[(mod(z0 + 1, N) * N + mod(x0 + 1, N)) * 4 + channel];
+    const a = data[(mod(z0, N) * N + mod(x0, N)) * stride + channel];
+    const b = data[(mod(z0, N) * N + mod(x0 + 1, N)) * stride + channel];
+    const c = data[(mod(z0 + 1, N) * N + mod(x0, N)) * stride + channel];
+    const d = data[(mod(z0 + 1, N) * N + mod(x0 + 1, N)) * stride + channel];
 
     return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz;
 
 }
 
+
+// Przy wczytaniu bez zapisu, po śnie i na nowych paskach mapy odtwarzamy
+// ostatnie fronty z ziarna świata. Punkty na siatce co kilometr współdzielą
+// listy układów. Klimat termiczny dodajemy z dokładnością zwykłej mapy.
+// Nowy pasek potrzebuje tylko węzłów, których rzeczywiście dotyka.
+class WeatherHistory {
+
+    constructor(field, x, z, t, days) {
+        this.field = field;
+        this.steps = Math.ceil(days / HISTORY_STEP);
+        this.dt = days / this.steps;
+        this.times = [];
+        this.nodes = new Map();
+        this.sample = emptySample();
+        this.base = seasonValue(t, SEASON_TEMP);
+        const radius = (WEATHER_MAP_SIZE / 2 + HISTORY_GRID) * WEATHER_MAP_TEXEL;
+        for (let i = 0; i < this.steps; i++) {
+            const time = t - days + (i + 0.5) * this.dt;
+            this.times.push({ time, base: seasonValue(time, SEASON_TEMP), systems: field.systemsNear(x, z, time, radius) });
+        }
+    }
+
+    node(ix, iz) {
+        // Mniej niż 32 węzły na osi w oknie.
+        const key = ix + 32 * iz;
+        let data = this.nodes.get(key);
+        if (data) return data;
+        data = new Float32Array(this.steps * 3);
+        this.nodes.set(key, data);
+        const size = HISTORY_GRID * WEATHER_MAP_TEXEL;
+        let k = 0;
+        for (const { time, base, systems } of this.times) {
+            const sample = this.field.sample(ix * size, iz * size, time, this.sample, systems);
+            data[k++] = sample.temp - sample.tempSlow + base;
+            data[k++] = sample.rain;
+            data[k++] = sample.speed;
+        }
+        return data;
+    }
+
+    replay(map, cell, ix, iz, tempSlow) {
+        const fx = (ix + 0.5) / HISTORY_GRID, fz = (iz + 0.5) / HISTORY_GRID;
+        const x = Math.floor(fx), z = Math.floor(fz);
+        const u = fx - x, v = fz - z;
+        const a = this.node(x, z), b = this.node(x + 1, z);
+        const c = this.node(x, z + 1), d = this.node(x + 1, z + 1);
+        const blend = i => (a[i] + (b[i] - a[i]) * u) * (1 - v) + (c[i] + (d[i] - c[i]) * u) * v;
+        for (let i = 0; i < a.length; i += 3) {
+            map.advanceSnow(cell, this.dt, blend(i) + tempSlow - this.base, blend(i + 1), blend(i + 2));
+        }
+    }
+
+}
 
 // Każda mapa zbiera swoje zmienione wiersze między dwiema klatkami.
 class WeatherTexture extends THREE.DataTexture {
@@ -174,7 +202,7 @@ class WeatherTexture extends THREE.DataTexture {
 // (zawinięcie), więc gdy gracz idzie, dolicza się tylko nowy pasek.
 export class WeatherMap {
 
-    constructor(field) {
+    constructor(field, seaLevel = SEA_LEVEL, terrainTop = LEGACY_TERRAIN_HEIGHT, lapse = TEMP_LAPSE) {
 
         const N = WEATHER_MAP_SIZE;
 
@@ -196,20 +224,33 @@ export class WeatherMap {
         this.wet = new Float32Array(N * N);
         this.wetTime = new Float64Array(N * N).fill(-1);
 
-        // Trzecia tekstura (od 1.14.0): R świeży opad (pamięta go jak
-        // mokra ziemia deszcz), G temperatura teraz, B temperatura powolna
-        // (pora roku i klimat) - obie na poziomie morza - A szron.
+        // RGB obu tekstur to śnieg na poziomie morza, w połowie gór
+        // i na szczycie. Kanał A pierwszej mapy przechowuje szron.
         this.snowTexture = new WeatherTexture(N);
         this.snow = this.snowTexture.image.data;
+        this.treeSnowTexture = new WeatherTexture(N);
+        this.treeSnow = this.treeSnowTexture.image.data;
         this.onContextRestored = () => {
             this.texture.requestFullUpload();
             this.rainTexture.requestFullUpload();
             this.snowTexture.requestFullUpload();
+            this.treeSnowTexture.requestFullUpload();
         };
 
-        this.fresh = new Float32Array(N * N);
+        this.seaLevel = seaLevel;
+        this.bandScale = 2 / Math.max(1, terrainTop - seaLevel);
+        this.bandDrop = lapse / this.bandScale;
+        this.ground = Array.from({ length: 3 }, () => new Float32Array(N * N));
+        this.crowns = Array.from({ length: 3 }, () => new Float32Array(N * N));
+        this.fresh = this.ground[0];
         this.temp = new Float32Array(N * N);
         this.tempSlow = new Float32Array(N * N);
+        this.speed = new Float32Array(N * N);
+        this.thermal = new Float32Array(N * N);
+        this.snowTime = new Float64Array(N * N);
+        this.precipitationOverride = null;
+        this.lastTime = null;
+        this.saved = null;
 
         // Najniższe temperatury i największy szron w oknie (z ostatniego
         // pełnego obiegu) - czy śnieg i szron są w ogóle możliwe.
@@ -250,6 +291,77 @@ export class WeatherMap {
     }
 
 
+    // Bilans jednego oczka w dobach gry. Ciepły deszcz przyspiesza
+    // odwilż. Na gałęziach mieści się cieńsza warstwa, która szybciej
+    // bieleje i topnieje, a wiatr dodatkowo ją strząsa.
+    advanceSnow(cell, days, temp, rain, wind) {
+        this.thermal[cell] += (temp - this.thermal[cell]) * (1 - Math.exp(-2 * days));
+        const shake = 0.35 + 0.2 * Math.max(0, wind - 3);
+        for (let band = 0; band < 3; band++) {
+            const air = temp - band * this.bandDrop;
+            const snow = rain * snowShare(air);
+            const fall = snow / SNOW_FALL_DAYS;
+            const melt = 0.06 + 1.45 * Math.max(0, air) + 4 * (rain - snow);
+            const ground = this.ground[band], tree = this.crowns[band];
+            ground[cell] = clamp01(ground[cell] + days * (fall - melt));
+            tree[cell] = clamp01(tree[cell] + days * (1.3 * fall - 1.9 * melt - shake));
+        }
+    }
+
+    publishSnow(cell) {
+        const k = cell * 4;
+        const old = this.snowTexture.texels[cell], oldTree = this.treeSnowTexture.texels[cell];
+        for (let band = 0; band < 3; band++) {
+            this.snow[k + band] = Math.round(this.ground[band][cell] * 255);
+            this.treeSnow[k + band] = Math.round(this.crowns[band][cell] * 255);
+        }
+        const row = Math.floor(cell / WEATHER_MAP_SIZE);
+        if (this.snowTexture.texels[cell] !== old) this.snowTexture.changedRow(row);
+        if (this.treeSnowTexture.texels[cell] !== oldTree) this.treeSnowTexture.changedRow(row);
+
+        // Najwyższe pasmo jest najchłodniejsze, ma więc największą pokrywę.
+        const peak = Math.max(this.ground[2][cell], this.crowns[2][cell]);
+        this.sweepFresh = Math.max(this.sweepFresh, peak);
+        this.maxFresh = Math.max(this.maxFresh, peak);
+    }
+
+    updateSnow(cell, ix, iz, t, remembered) {
+        const saved = this.saved;
+        if (saved && ix >= saved.x && ix < saved.x + SAVE_SIDE && iz >= saved.z && iz < saved.z + SAVE_SIDE) {
+            const k = ((iz - saved.z) * SAVE_SIDE + ix - saved.x) * 8;
+            for (let band = 0; band < 3; band++) {
+                this.ground[band][cell] = saved.data.charCodeAt(k + band) / 255;
+                this.crowns[band][cell] = saved.data.charCodeAt(k + band + 3) / 255;
+            }
+            this.thermal[cell] = (saved.data.charCodeAt(k + 6) * 256 + saved.data.charCodeAt(k + 7)) / 512 - 64;
+        }
+        else {
+            if (!remembered || (this.history && t - this.snowTime[cell] >= HISTORY_DAYS)) {
+                for (let band = 0; band < 3; band++) {
+                    this.ground[band][cell] = this.crowns[band][cell] = 0;
+                }
+                this.thermal[cell] = this.tempSlow[cell];
+            }
+
+            if (this.history && (!remembered || this.replayAll)) {
+                this.history.replay(this, cell, ix, iz, this.tempSlow[cell]);
+            }
+            else if (remembered) {
+                // Świeży obieg może być starszy od lokalnej aktualizacji.
+                const days = t - this.snowTime[cell];
+                if (days <= 0) {
+                    this.sweepFresh = Math.max(this.sweepFresh, this.ground[2][cell], this.crowns[2][cell]);
+                    return;
+                }
+                const near = Math.abs(ix - this.centerX) <= 2 && Math.abs(iz - this.centerZ) <= 2;
+                const rain = near && this.precipitationOverride !== null ? this.precipitationOverride : this.rain[cell * 4] / 255;
+                this.advanceSnow(cell, days, this.temp[cell], rain, this.speed[cell]);
+            }
+        }
+        this.snowTime[cell] = t;
+        this.publishSnow(cell);
+    }
+
     // keep - punkt był już w oknie: mokra ziemia pamięta poprzedni stan.
     // Nowe paski i liczenie od nowa zaczynają od tego, co pada teraz.
 
@@ -284,7 +396,8 @@ export class WeatherMap {
             // (Mokro robi się od deszczu, nie od śniegu.)
             const target = Math.min(1, sample.rain * 3) * (1 - snowShare(sample.temp));
             const elapsed = t - this.wetTime[cell];
-            const remembered = keep && this.wetTime[cell] >= 0 && elapsed >= 0;
+            const remembered = keep && this.wetTime[cell] >= 0 && elapsed >= 0 &&
+                ix >= this.originX && ix < this.originX + N && iz >= this.originZ && iz < this.originZ + N;
 
             let wet = target;
 
@@ -314,28 +427,10 @@ export class WeatherMap {
                 if (dust > this.maxDust) this.maxDust = dust;
             }
 
-            // Świeży opad: przybywa, póki pada (im mocniej, tym szybciej),
-            // w cieple topnieje, na mrozie leży.
-
-            let fresh = Math.min(1, sample.rain * 2.5);
-
-            if (remembered) {
-
-                const melt = sample.temp > 0
-                    ? (1 + sample.temp / 3) / SNOW_MELT_DAYS
-                    : 1 / SNOW_COLD_DAYS;
-
-                fresh = clamp01(this.fresh[cell] + elapsed * (sample.rain / SNOW_FALL_DAYS - melt));
-
-            }
-
-            this.fresh[cell] = fresh;
             this.temp[cell] = sample.temp;
             this.tempSlow[cell] = sample.tempSlow;
-
-            this.snow[k] = Math.round(fresh * 255);
-            this.snow[k + 1] = tempByte(sample.temp);
-            this.snow[k + 2] = tempByte(sample.tempSlow);
+            this.speed[cell] = sample.speed;
+            this.updateSnow(cell, ix, iz, t, remembered);
             this.snow[k + 3] = Math.round(sample.frost * 255);
 
             cloudsChanged ||= oldClouds !== this.texture.texels[cell];
@@ -345,11 +440,6 @@ export class WeatherMap {
             if (sample.temp < this.sweepTemp) this.sweepTemp = sample.temp;
             if (sample.tempSlow < this.sweepSlow) this.sweepSlow = sample.tempSlow;
             if (sample.frost > this.sweepFrost) this.sweepFrost = sample.frost;
-
-            if (fresh > this.sweepFresh) {
-                this.sweepFresh = fresh;
-                if (fresh > this.maxFresh) this.maxFresh = fresh;
-            }
 
             if (sample.rain > this.sweepRain) {
                 this.sweepRain = sample.rain;
@@ -388,11 +478,27 @@ export class WeatherMap {
 
     update(x, z, t, force = false) {
 
+        // Po drobnej korekcie klienta czekamy, aż zegar nadrobi różnicę.
+        // Nie liczymy ponownie opadu z tych samych klatek.
+        if (this.lastTime !== null && t < this.lastTime && t >= this.lastTime - CLOCK_TOLERANCE) t = this.lastTime;
         const N = WEATHER_MAP_SIZE;
         const originX = Math.floor(x / WEATHER_MAP_TEXEL) - N / 2;
         const originZ = Math.floor(z / WEATHER_MAP_TEXEL) - N / 2;
         const shiftX = this.originX === null ? N : originX - this.originX;
         const shiftZ = this.originZ === null ? N : originZ - this.originZ;
+        const now = t;
+        const rewind = this.lastTime !== null && t < this.lastTime;
+        const jump = this.lastTime === null ? Infinity : t - this.lastTime;
+        this.centerX = originX + N / 2;
+        this.centerZ = originZ + N / 2;
+        force ||= rewind;
+        this.replayAll = force && (rewind || jump > 0.05);
+        const natural = this.field.tempOverride == null && !this.field.forced?.length && this.precipitationOverride === null;
+        if (natural && (this.replayAll || shiftX || shiftZ) && t > 0) {
+            const span = this.replayAll && !rewind ? jump : t;
+            this.history = new WeatherHistory(this.field, x, z, t, Math.min(HISTORY_DAYS, span, t));
+        }
+        if (this.saved && Math.abs(t - this.saved.t) > CLOCK_TOLERANCE) this.saved = null;
 
         if (force || Math.abs(shiftX) >= N || Math.abs(shiftZ) >= N) {
 
@@ -407,7 +513,7 @@ export class WeatherMap {
 
             // (Po /pogoda ustaw - force - okno stoi w miejscu, więc mokra
             // ziemia zostaje; po dalekim skoku zaczyna od nowa.)
-            const keep = force && Math.abs(shiftX) < N && Math.abs(shiftZ) < N;
+            const keep = force && !rewind && Math.abs(shiftX) < N && Math.abs(shiftZ) < N;
 
             for (let iz = originZ; iz < originZ + N; iz++) {
                 this.writeRow(iz, originX, originX + N, t, keep);
@@ -486,6 +592,17 @@ export class WeatherMap {
 
         this.originX = originX;
         this.originZ = originZ;
+        this.lastTime = now;
+        this.history = null;
+        this.saved = null;
+
+        // Tuż przy graczu płaty rosną na bieżąco, niezależnie od długości
+        // obiegu mapy. Bierzemy już policzoną pogodę, bez nowych próbek.
+        for (let iz = this.centerZ - 2; iz <= this.centerZ + 2; iz++) {
+            for (let ix = this.centerX - 2; ix <= this.centerX + 2; ix++) {
+                this.updateSnow(mod(iz, N) * N + mod(ix, N), ix, iz, now, true);
+            }
+        }
 
     }
 
@@ -499,6 +616,7 @@ export class WeatherMap {
         this.texture.uploadRows(renderer, this.strip, this.stripPosition);
         this.rainTexture.uploadRows(renderer, this.strip, this.stripPosition);
         this.snowTexture.uploadRows(renderer, this.strip, this.stripPosition);
+        this.treeSnowTexture.uploadRows(renderer, this.strip, this.stripPosition);
     }
 
 
@@ -516,7 +634,24 @@ export class WeatherMap {
     }
 
 
-    // Świeży opad zapamiętany w miejscu (x, z), 0-1 (najbliższy punkt).
+    // Odczyt jak w shaderze. Poza oknem nie powielamy wzoru na mapie świata.
+    snowAt(x, z, y = this.seaLevel, tree = false) {
+        const N = WEATHER_MAP_SIZE;
+        const fx = x / WEATHER_MAP_TEXEL - 0.5, fz = z / WEATHER_MAP_TEXEL - 0.5;
+        if (fx < this.originX || fz < this.originZ || fx >= this.originX + N - 1 || fz >= this.originZ + N - 1) return 0;
+        const data = tree ? this.treeSnow : this.snow;
+        const h = Math.min(2, Math.max(0, y - this.seaLevel) * this.bandScale);
+        const band = Math.min(1, Math.floor(h));
+        const a = bilinear(data, N, fx, fz, band), b = bilinear(data, N, fx, fz, band + 1);
+        return (a + (b - a) * (h - band)) / 255;
+    }
+
+    // Temperatura powietrza na poziomie morza z pamięcią ostatnich 1,5 doby.
+    thermalAt(x, z) {
+        return bilinear(this.thermal, WEATHER_MAP_SIZE, x / WEATHER_MAP_TEXEL - 0.5, z / WEATHER_MAP_TEXEL - 0.5, 0, 1);
+    }
+
+    // Śnieg na poziomie morza, 0-1 (najbliższy punkt).
 
     freshAt(x, z) {
 
@@ -527,19 +662,13 @@ export class WeatherMap {
     }
 
 
-    // Zasypuje albo czyści świeży opad w całym oknie (komenda).
+    // Zasypuje albo czyści wszystkie piętra w całym oknie.
 
     fillFresh(value) {
 
-        this.fresh.fill(value);
+        for (const layer of [...this.ground, ...this.crowns]) layer.fill(value);
         this.maxFresh = this.sweepFresh = value;
-
-        const byte = Math.round(value * 255);
-        for (let k = 0; k < this.snow.length; k += 4) {
-            if (this.snow[k] === byte) continue;
-            this.snow[k] = byte;
-            this.snowTexture.changedRow(Math.floor(k / (WEATHER_MAP_SIZE * 4)));
-        }
+        for (let cell = 0; cell < this.fresh.length; cell++) this.publishSnow(cell);
 
     }
 
@@ -550,6 +679,7 @@ export class WeatherMap {
         this.texture.dispose();
         this.rainTexture.dispose();
         this.snowTexture.dispose();
+        this.treeSnowTexture.dispose();
 
     }
 
@@ -599,7 +729,7 @@ export class Weather {
         this.baseShift = null;
         this.dustTop = DUST_TOP + (seaLevel - SEA_LEVEL);
 
-        this.map = new WeatherMap(this.field);
+        this.map = new WeatherMap(this.field, this.seaLevel, this.terrainTop, this.lapse);
 
         this.raw = emptySample();
         this.local = emptySample();
@@ -651,6 +781,8 @@ export class Weather {
         this.temperature = 10;
         this.snowShare = 0;
         this.snowCover = 0;
+        this.treeSnowCover = 0;
+        this.precipitationOverride = null;
         this.frost = 0;
         this.snowSurfaces = true;
         this.coverOverride = null;
@@ -679,6 +811,7 @@ export class Weather {
         cloudUniforms.uWeatherMap.value = this.map.texture;
         cloudUniforms.uWeatherRain.value = this.map.rainTexture;
         cloudUniforms.uWeatherSnow.value = this.map.snowTexture;
+        cloudUniforms.uWeatherTreeSnow.value = this.map.treeSnowTexture;
         cloudUniforms.uCloudNoise.value = cloudNoiseTexture();
         cloudUniforms.uWeatherScale.value = 1 / (WEATHER_MAP_SIZE * WEATHER_MAP_TEXEL);
 
@@ -690,7 +823,7 @@ export class Weather {
 
     update(days, dt, x, z, y = this.seaLevel) {
 
-        if (this.ready && Math.abs(days - this.days) > 0.75) this.reset();
+        if (this.ready && (days < this.days - CLOCK_TOLERANCE || days - this.days > 0.05)) this.reset();
         this.days = days;
         this.clock += dt;
 
@@ -732,6 +865,7 @@ export class Weather {
         // Grube, piętrzące się chmury (deszczowe, burzowe) - ciemniej.
         this.depth = ramp(0.7, 1, local.low) * ramp(0.35, 0.95, local.thick) * (1 - above);
 
+        this.map.precipitationOverride = this.precipitationOverride;
         this.map.update(x, z, days, this.refresh);
         this.refresh = false;
 
@@ -812,55 +946,51 @@ export class Weather {
 
         this.temperature = tempAtHeight(local.temp, height, this.seaLevel, this.lapse);
         this.snowShare = snowShare(this.temperature);
-        this.snowCover = this.coverOverride ?? snowCover(this.map.freshAt(x, z), this.temperature, tempAtHeight(local.tempSlow, height, this.seaLevel, this.lapse));
+        this.snowCover = this.coverOverride ?? this.map.snowAt(x, z, height);
+        this.treeSnowCover = this.coverOverride ?? this.map.snowAt(x, z, height, true);
         this.frost = clamp01(this.frostOverride ?? local.frost) * (1 - this.snowCover);
 
-        // Shadery liczą śnieg tylko wtedy, gdy gdzieś w oknie mapy może
-        // leżeć: w najwyższych górach jest o kilka stopni chłodniej niż
-        // na poziomie morza.
+        const possible = this.coverOverride !== null || this.map.maxFresh > 0.001;
 
-        const peaks = this.lapse * (this.terrainTop - this.seaLevel);
-        const possible = this.coverOverride !== null ||
-            this.map.minSlow - peaks < SNOW_COVER.lying[1] ||
-            (this.map.maxFresh > 0.01 && this.map.minTemp - peaks < SNOW_COVER.fresh[1]);
-
-        cloudUniforms.uSnow.value.set(this.snowSurfaces && possible ? 1 : 0, this.lapse, this.seaLevel, this.coverOverride ?? -1);
+        cloudUniforms.uSnow.value.set(this.snowSurfaces && possible ? 1 : 0, this.map.bandScale, this.seaLevel, this.coverOverride ?? -1);
+        cloudUniforms.uSnowWind.value.set(local.windX / 10, local.windZ / 10);
         cloudUniforms.uFrost.value = this.snowSurfaces && (this.frostOverride ?? this.map.maxFrost) > 0.02 ? (this.frostOverride ?? -1) : -2;
 
     }
 
 
-    // Opad, którego nie ma w polu pogody (komenda /pogoda deszcz albo
-    // snieg): zasypuje świeżym opadem okolicę punktu (x, z). amount -
-    // natężenie 0-1, days - ile dób gry trwał.
-
-    addPrecipitation(x, z, amount, days) {
-
+    // Najbliższą okolicę zapisujemy dokładnie tak, jak widział ją gracz,
+    // także po opadach z komend. Na oczko 6 bajtów śniegu i 2 temperatury.
+    saveSnow() {
         const map = this.map;
-        const N = WEATHER_MAP_SIZE;
-        const gain = Math.max(0, amount * days / SNOW_FALL_DAYS);
-        const cx = Math.floor(x / WEATHER_MAP_TEXEL);
-        const cz = Math.floor(z / WEATHER_MAP_TEXEL);
-
-        for (let dz = -2; dz <= 2; dz++) {
-            for (let dx = -2; dx <= 2; dx++) {
-
-                const row = mod(cz + dz, N);
-                const cell = row * N + mod(cx + dx, N);
-                const fresh = Math.min(1, map.fresh[cell] + gain);
-
-                map.fresh[cell] = fresh;
-                const byte = Math.round(fresh * 255);
-                if (map.snow[cell * 4] !== byte) {
-                    map.snow[cell * 4] = byte;
-                    map.snowTexture.changedRow(row);
-                }
-
-                if (fresh > map.maxFresh) map.maxFresh = fresh;
-
+        if (map.lastTime === null) return map.saved ? { ...map.saved, data: btoa(map.saved.data) } : null;
+        const x = map.centerX - SAVE_SIDE / 2, z = map.centerZ - SAVE_SIDE / 2;
+        let data = '';
+        for (let iz = z; iz < z + SAVE_SIDE; iz++) {
+            for (let ix = x; ix < x + SAVE_SIDE; ix++) {
+                const cell = mod(iz, WEATHER_MAP_SIZE) * WEATHER_MAP_SIZE + mod(ix, WEATHER_MAP_SIZE);
+                const k = cell * 4;
+                const heat = Math.round((map.thermal[cell] + 64) * 512);
+                data += String.fromCharCode(map.snow[k], map.snow[k + 1], map.snow[k + 2],
+                    map.treeSnow[k], map.treeSnow[k + 1], map.treeSnow[k + 2], heat >> 8, heat & 255);
             }
         }
+        return { x, z, t: map.lastTime, data: btoa(data) };
+    }
 
+    restoreSnow(saved) {
+        if (!saved || !Number.isSafeInteger(saved.x) || !Number.isSafeInteger(saved.z) ||
+            !Number.isFinite(saved.t) || typeof saved.data !== 'string' ||
+            saved.data.length !== 4 * Math.ceil(SAVE_SIDE * SAVE_SIDE * 8 / 3)) return;
+        try {
+            const data = atob(saved.data);
+            if (data.length !== SAVE_SIDE * SAVE_SIDE * 8) return;
+            this.map.saved = { x: saved.x, z: saved.z, t: saved.t, data };
+            this.reset();
+        }
+        catch {
+            // Uszkodzoną warstwę odtworzymy z pogody jak w starszym zapisie.
+        }
     }
 
 
@@ -1125,6 +1255,7 @@ export class Weather {
             cloudUniforms.uStorm.value.set(0, 0, 0, 0);
             cloudUniforms.uHailGround.value.set(0, 0, 0);
             cloudUniforms.uWeatherSnow.value = null;
+            cloudUniforms.uWeatherTreeSnow.value = null;
             cloudUniforms.uSnow.value.set(0, 0, 0, -1);
             cloudUniforms.uFrost.value = -2;
             cloudUniforms.uDust.value.set(0, DUST_TOP, 0, 0);

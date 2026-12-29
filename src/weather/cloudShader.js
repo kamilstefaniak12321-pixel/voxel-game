@@ -94,14 +94,14 @@ export const cloudUniforms = {
     // z - ile go leży (0-1).
     uHailGround: { value: new THREE.Vector3(0, 0, 0) },
 
-    // Zima (od 1.14.0). Trzecia mapa pogody: R świeży opad, G temperatura
-    // teraz, B temperatura powolna (obie na poziomie morza, bajt = zakres
-    // od -40 do 40 stopni), A szron.
+    // RGB to śnieg na trzech wysokościach. A pierwszej mapy to szron.
     uWeatherSnow: { value: null },
+    uWeatherTreeSnow: { value: null },
+    uSnowWind: { value: new THREE.Vector2() },
 
-    // x - czy śnieg jest możliwy (0/1), y - o ile stopni chłodniej na blok
-    // wysokości, z - poziom morza, w - pokrywa z komendy (-1: z mapy).
-    uSnow: { value: new THREE.Vector4(0, 0.08, 48, -1) },
+    // x - czy leży śnieg, y - skala wysokości pięter, z - poziom morza,
+    // w - pokrywa z komendy (-1: z mapy).
+    uSnow: { value: new THREE.Vector4(0, 0.025, 48, -1) },
     uSnowColor: { value: new THREE.Color(0.86, 0.9, 0.96) },
 
     // Szron: -2 wyłączony, -1 z mapy, 0-1 z komendy.
@@ -249,16 +249,16 @@ export const CLOUD_SHADOW_GLSL = /* glsl */ `
 
     }
 
-    // ŚNIEG (od 1.14.0). Pokrywa śnieżna 0-1 w punkcie świata: zimowa
-    // (średnia temperatura pory roku i klimatu, niższa w górach) albo
-    // świeży śnieg z niedawnego opadu, gdy jest dość zimno. Ten sam
-    // rachunek co w Weather.js (snowCover).
+    // Odczyt taki sam jak w WeatherMap.snowAt. Temperatura i opad
+    // zmieniają ilość śniegu w czasie, nawet gdy gracz tu nie patrzy.
     uniform sampler2D uWeatherSnow;
+    uniform sampler2D uWeatherTreeSnow;
+    uniform vec2 uSnowWind;
     uniform vec4 uSnow;
     uniform vec3 uSnowColor;
     uniform float uFrost;
 
-    float snowCoverAt(vec3 worldPosition) {
+    float snowLayerAt(vec3 worldPosition, sampler2D layers) {
 
         if (uSnow.x <= 0.0) {
             return 0.0;
@@ -268,13 +268,17 @@ export const CLOUD_SHADOW_GLSL = /* glsl */ `
             return uSnow.w;
         }
 
-        vec4 snow = texture2D(uWeatherSnow, worldPosition.xz * uWeatherScale);
-        float drop = uSnow.y * max(0.0, worldPosition.y - uSnow.z);
-        float now = snow.g * 80.0 - 40.0 - drop;
-        float slow = snow.b * 80.0 - 40.0 - drop;
+        vec3 snow = texture2D(layers, worldPosition.xz * uWeatherScale).rgb;
+        float h = min(2.0, uSnow.y * max(0.0, worldPosition.y - uSnow.z));
+        return h < 1.0 ? mix(snow.r, snow.g, h) : mix(snow.g, snow.b, h - 1.0);
+    }
 
-        return max(1.0 - smoothstep(-3.0, 1.0, slow), snow.r * (1.0 - smoothstep(-1.0, 1.5, now)));
+    float snowCoverAt(vec3 worldPosition) {
+        return snowLayerAt(worldPosition, uWeatherSnow);
+    }
 
+    float treeSnowAt(vec3 worldPosition) {
+        return snowLayerAt(worldPosition, uWeatherTreeSnow);
     }
 
     // Czy piksel tekstury (1/16 bloku) leży pod śniegiem: płaty rosną

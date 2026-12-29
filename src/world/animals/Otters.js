@@ -1,4 +1,5 @@
 import { AIR_ID, isWaterSourceId } from '../../blocks/BlockRegistry.js';
+import { hasSolidIce } from '../SurfaceIce.js';
 import { sensePlayer, WATCH, FLEE } from './AnimalAwareness.js';
 
 const TAU = Math.PI * 2;
@@ -12,7 +13,7 @@ function depth(world, x, z, top, limit, noseX = 0, noseZ = 0) {
     const x1 = Math.floor(x + Math.max(.31, noseX)), z1 = Math.floor(z + Math.max(.31, noseZ));
     for (let i = Math.floor(x + Math.min(-.31, noseX)); i <= x1; i++) {
         for (let j = Math.floor(z + Math.min(-.31, noseZ)); j <= z1; j++) {
-            if (world.getBlockId(i, top + 1, j) !== AIR_ID) return 0;
+            if (world.getBlockId(i, top + 1, j) !== AIR_ID || hasSolidIce(world, i, top, j)) return 0;
             for (let n = 0; n < limit; n++) {
                 if (!isWaterSourceId(world.getBlockId(i, top - n, j))) {
                     if (!n) return 0;

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { WATER_SHALLOW_RGB } from './WaterOptics.js';
 import { WATER_WAVE_GLSL } from './WaterWave.js';
+import { iceUniforms } from './IceMap.js';
+import { ICE_MASK_GLSL, ICE_WAVE_GLSL } from './IceSurface.js';
 import { RIPPLE_MAX_EMITTERS, RIPPLE_PATCHES_PER_EMITTER, RIPPLE_MAX_TILES } from './WaterfallRipples.js';
 import { createWaterfallEffectMaterial, effectAmount, advanceEffectTime, setEffectTime } from './WaterfallEffectMaterial.js';
 import { WATERFALL_POOL_FOAM_GLSL, waterfallColorUniforms } from './WaterfallPixels.js';
@@ -81,7 +83,7 @@ export function createFoamPattern() {
 function createMaterial(texture) {
     return createWaterfallEffectMaterial({ name: 'Waterfall flat foam', key: 'waterfall-foam-v4',
         color: 0xe4f2ee, surface: true,
-        uniforms: { uFoamTime: { value: 0 }, uFoamPattern: { value: texture }, ...waterfallColorUniforms },
+        uniforms: { uFoamTime: { value: 0 }, uFoamPattern: { value: texture }, ...waterfallColorUniforms, ...iceUniforms },
         vertexDeclarations: `
             uniform float uTime;
             uniform float uWaveHeight;
@@ -92,10 +94,11 @@ function createMaterial(texture) {
             varying vec4 vFoamParams;
             varying vec2 vFoamFlow;
             varying vec4 vFoamSpan;
-            ${WATER_WAVE_GLSL}`,
+            ${WATER_WAVE_GLSL}
+            ${ICE_WAVE_GLSL}`,
         vertexTransform: `
             vec3 foamWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
-            transformed.y += (waterWave(foamWorld.xz, uTime) * uWaveHeight + seaSwell(foamWorld, uTime)) * foamWave;
+            transformed.y += iceWave(foamWorld, waterWave(foamWorld.xz, uTime) * uWaveHeight + seaSwell(foamWorld, uTime)) * foamWave;
             vFoamParams = foamParams;
             vFoamFlow = foamFlow;
             vFoamSpan = foamSpan;`,
@@ -106,12 +109,15 @@ function createMaterial(texture) {
             varying vec4 vFoamParams;
             varying vec2 vFoamFlow;
             varying vec4 vFoamSpan;
+            ${ICE_MASK_GLSL}
             ${WATERFALL_POOL_FOAM_GLSL}`,
         fragmentColor: `
             vec2 pixel = (floor(vEffectWorld.xz * 16.0) + 0.5) / 16.0;
             vec2 offset = pixel - vFoamParams.xy;
             float radial = length(offset) / vFoamParams.z;
             if (radial >= 1.0) discard;
+            float liquid = 1.0 - iceFilm(surfaceIceAt(vEffectWorld));
+            if (liquid <= 0.0) discard;
 
             // Najbliższy fragment strugi. Na zakręcie liczymy odległość
             // od dwóch odcinków, nie od wypełnionego prostokąta.
@@ -121,7 +127,7 @@ function createMaterial(texture) {
             vec2 spill = dot(fromX, fromX) < dot(fromZ, fromZ) ? fromX : fromZ;
             vec3 fallColor = mix(vec3(${WATER_SHALLOW_RGB.join(', ')}), uWaterAverage, 0.18);
             diffuseColor = waterfallPoolFoam(pixel, spill, vFoamFlow, vFoamParams.zw, fallColor);
-            diffuseColor.a *= 1.0 - smoothstep(0.75, 1.0, radial);
+            diffuseColor.a *= liquid * (1.0 - smoothstep(0.75, 1.0, radial));
             diffuseColor.a *= 1.0 - smoothstep(32.0, 40.0, length(cameraPosition.xz - vFoamParams.xy));`
     });
 }

@@ -87,6 +87,8 @@ import { WaterfallEffects } from '../rendering/WaterfallEffects.js';
 import { TreeParticles } from '../rendering/TreeParticles.js';
 import { WindStreaks } from '../rendering/WindStreaks.js';
 import { Weather } from '../weather/Weather.js';
+import { SurfaceIce } from '../world/SurfaceIce.js';
+import { IceMap } from '../rendering/IceMap.js';
 import { plantWindUniforms } from '../rendering/PlantWind.js';
 import { treeWindStrength } from '../blocks/treeSway.js';
 import { WaterfallWetRocks } from '../rendering/WaterfallWetRocks.js';
@@ -578,6 +580,9 @@ export class Game extends GameInteraction {
             cloudDrop: this.world.generator?.shape?.CLOUD_DROP ?? 0,
             cloudRise: this.world.generator?.shape?.CLOUD_RISE ?? 0
         });
+        this.weather.restoreSnow(worldInfo.snowPack);
+        this.world.ice = new SurfaceIce(this.world);
+        this.iceMap = new IceMap(this.world.ice);
         this.sky.clouds.weather = this.weather;
 
         // Deszcz ustawiony komendą /pogoda deszcz (0-1) albo null - pada
@@ -998,6 +1003,7 @@ export class Game extends GameInteraction {
         this.saver.wildfire = this.wildfire;
         this.saver.feeding = this.feeding;
         this.saver.families = this.families;
+        this.saver.weather = this.weather;
 
         // Drzewo w locie ląduje, zanim świat zapisze się przy wyjściu.
         this.saver.beforeExitSave = () => this.felling.finishAll();
@@ -1327,7 +1333,13 @@ export class Game extends GameInteraction {
 
         profile?.beginStage('weather');
 
+        this.weather.precipitationOverride = this.rainOverride;
         this.weather.update(this.time.days, dt, this.camera.position.x, this.camera.position.z, this.camera.position.y);
+        if (this.iceMap) {
+            this.world.ice.update(this.time.days, dt, this.weather, this.player.pos.x, this.player.pos.z,
+                this.getLoadRadius() * CHUNK_SIZE);
+            this.iceMap.update();
+        }
 
         this.sky.cloudCover = Math.max(this.settings.get('cloudCover') / 100, active ? this.weather.overcast : 0);
         this.sky.cloudDepth = active ? this.weather.depth : 0;
@@ -1528,10 +1540,6 @@ export class Game extends GameInteraction {
         const graupel = fall * smoothstep(0.55, 0.7, local.thick) * smoothstep(-4, -1, cold) * (1 - smoothstep(2.5, 5, cold));
         const snow = fall * weather.snowShare * (1 - 0.6 * Math.min(1, graupel * 2));
 
-        // Opad z komendy też zasypuje ziemię wokół gracza.
-        if (this.rainOverride !== null && surfaceFall > 0.02) {
-            weather.addPrecipitation(this.camera.position.x, this.camera.position.z, surfaceFall, dt / DAY_SECONDS);
-        }
         if (Math.abs(rain - this.rain.intensity) > 0.01 || (rain === 0) !== (this.rain.intensity === 0)) {
             this.rain.setIntensity(rain);
         }
@@ -2960,10 +2968,9 @@ export class Game extends GameInteraction {
         // Kolor liści, opadłych liści i zimowy śnieg (LeafSeasons.js).
         setLeafSeason(days);
 
-        // Śnieg na liściach leży wtedy, gdy leży na ziemi (pogoda), a nie
-        // przez całą zimę.
+        // Korony drzew szybciej zbierają śnieg i szybciej go tracą.
         if (this.weather) {
-            leafSeasonUniforms.uLeafSnow.value = this.weather.snowSurfaces ? this.weather.snowCover : 0;
+            leafSeasonUniforms.uLeafSnow.value = this.weather.snowSurfaces ? this.weather.treeSnowCover : 0;
         }
         this.treeParticles?.setSeason(days);
         if (!notify) return;
@@ -3192,6 +3199,9 @@ export class Game extends GameInteraction {
         if (snowy) {
             this.sounds.play('step_snow', { volume });
         }
+        else if (this.player.onIce) {
+            this.sounds.play('step_stone', { volume: volume * 0.72 });
+        }
         else if (type && water < 0.3) {
             this.playBlockSound('step', type, null, water > 0.03 ? volume * 0.5 : volume);
         }
@@ -3369,6 +3379,7 @@ export class Game extends GameInteraction {
         this.stormLight = true;
         this.clearStormLight();
 
+        this.iceMap?.dispose();
         this.weather.dispose();
         plantWindUniforms.uPlantSway.value = this.settings.get('plantWind') ? 1 : 0;
 

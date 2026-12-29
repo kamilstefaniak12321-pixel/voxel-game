@@ -2,6 +2,7 @@ import { CHUNK_SIZE as S, CHUNK_HEIGHT, WORLD_BORDER } from '../../config.js';
 import { AIR_ID, WATER_SOURCE_ID as WATER, getBlockId } from '../../blocks/BlockRegistry.js';
 import { sensePlayer, WATCH, FLEE } from './AnimalAwareness.js';
 import { likesFood } from './AnimalFoods.js';
+import { openWater } from './BirdForaging.js';
 
 const GROUND = new Set(['sand','mud','gravel','dirt','clay','stone','grass'].map(getBlockId).filter(Boolean));
 const wood = new Set(['dam_x','dam_z','crest_x','crest_z','lodge','roof','slope']
@@ -53,7 +54,7 @@ export function planSite(w,s) {
     // Zostaw przejście dla tratwy i miejsce na zawracanie przy końcu tamy.
     for(const [u,v] of [[0,1],[1,1],[2,1],[3,1],[4,1],[4,0],[5,0],[1,2]]) {
         const p=point(s,u,v);
-        if (w.getBlockId(p.x,top,p.z)!==WATER || w.getBlockId(p.x,top+1,p.z)!==AIR_ID) return null;
+        if (!openWater(w,p.x,top,p.z)) return null;
     }
     for(let u=0;u<4;u++) {
         if(!column(u,0,'dam_'+axis,'crest_'+axis,point(s,u,1))) return null;
@@ -103,7 +104,7 @@ function steer(a,dx,dz,dt) {
 
 function free(w,a,x,z) {
     x=Math.floor(x); z=Math.floor(z);
-    return w.getBlockId(x,a.site.top,z)===WATER && w.getBlockId(x,a.site.top+1,z)===AIR_ID;
+    return openWater(w,x,a.site.top,z);
 }
 
 function waypoint(a,goal) {

@@ -1,4 +1,5 @@
 import { AIR_ID, WATER_SOURCE_ID, isOpaqueId } from '../../blocks/BlockRegistry.js';
+import { hasSolidIce } from '../SurfaceIce.js';
 
 const TAU = Math.PI*2;
 const clamp = (x,lo,hi) => Math.min(hi,Math.max(lo,x));
@@ -9,7 +10,8 @@ const ease = t => t*t*(3-2*t);
 // szuwary i krawędzie wodospadów. Brak danych też zatrzymuje ptaka.
 export function openWater(world,x,y,z,tall) {
     return world.getBlockId(x,y,z) === WATER_SOURCE_ID &&
-        world.getBlockId(x,y+1,z) === AIR_ID && (!tall || world.getBlockId(x,y+2,z) === AIR_ID);
+        world.getBlockId(x,y+1,z) === AIR_ID && (!tall || world.getBlockId(x,y+2,z) === AIR_ID) &&
+        !hasSolidIce(world,x,y,z);
 }
 
 export function floats(world,x,z,home,swan) {

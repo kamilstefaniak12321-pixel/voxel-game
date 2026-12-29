@@ -14,6 +14,7 @@ import {
     SPRINT_SPEED_FACTOR,
     SPRINT_DOUBLE_TAP,
     WATER_SPEED_FACTOR,
+    WATER_SURFACE,
     BUSH_SPEED_FACTOR,
     RIVER_PUSH,
     WATER_GRAVITY_FACTOR,
@@ -36,6 +37,7 @@ import {
 import { isLiquidId, isFallingWaterId, isPassableId } from '../blocks/BlockRegistry.js';
 import { worldSeaLevel } from '../world/seaLevel.js';
 import { waterSurfaceHeight } from '../world/WaterSurface.js';
+import { hasSolidIce, ICE_HEIGHT } from '../world/SurfaceIce.js';
 import { blockCollisionExtent, FULL_BLOCK } from '../world/BlockCollision.js';
 
 // Maksymalna odległość pokonywana w jednym kroku kolizji.
@@ -150,6 +152,7 @@ export class Player {
 
 
         this.onGround = false;
+        this.ignoreIce = false;
 
 
         // Czułość myszy i odwrócona oś Y (ustawienia gracza).
@@ -306,7 +309,45 @@ collisionExtent(pos, axis, direction) {
     const half = this.width / 2;
     const index = axis === 'x' ? 0 : axis === 'y' ? 1 : axis === 'z' ? 2 : -1;
     return blockCollisionExtent(this.world, pos.x - half, pos.y, pos.z - half,
-        pos.x + half, pos.y + this.height, pos.z + half, index, direction);
+        pos.x + half, pos.y + this.height, pos.z + half, index, direction, this.ignoreIce);
+}
+
+// Najwyższa tafla przecinająca obrys gracza, również na styku kolumn.
+iceSurface(minY, maxY) {
+    if (!this.world.ice) return null;
+    const half = this.width / 2;
+    for (let y = Math.floor(maxY - WATER_SURFACE); y + ICE_HEIGHT > minY; y--) {
+        for (let x = Math.floor(this.pos.x - half); x < this.pos.x + half; x++) {
+            for (let z = Math.floor(this.pos.z - half); z < this.pos.z + half; z++) {
+                if (hasSolidIce(this.world, x, y, z)) return y + ICE_HEIGHT;
+            }
+        }
+    }
+    return null;
+}
+
+get onIce() {
+    return this.onGround && !this.flying &&
+        this.iceSurface(this.pos.y - 2 * COLLISION_EPSILON, this.pos.y) !== null;
+}
+
+// Gdy woda zamarznie wokół gracza lub wyporność dociśnie go od spodu,
+// wyjdź na taflę. Pod niską kładką zostaw drogę ucieczki w wodzie.
+resolveIce() {
+    this.ignoreIce = false;
+    const p = this.pos, half = this.width / 2;
+    const head = p.y + this.height;
+    const surface = this.iceSurface(p.y, head + 2 * COLLISION_EPSILON);
+    if (surface === null) return;
+    const target = surface + COLLISION_EPSILON;
+    if (blockCollisionExtent(this.world, p.x - half, p.y, p.z - half,
+        p.x + half, target + this.height, p.z + half, -1, 0, true) !== null) {
+        this.ignoreIce = true;
+        return;
+    }
+    p.y = target;
+    this.vel.y = 0;
+    this.onGround = true;
 }
 
 intersectsBlock(x, y, z, id, boxes = id === undefined || !this.world?.collisionBoxes
@@ -388,8 +429,19 @@ updateMovement(dt, input) {
 
     this.moveSpeed = speed;
 
-    this.vel.x = move.x * speed;
-    this.vel.z = move.z * speed;
+    // Na lodzie rozpęd i hamowanie trwają chwilę. Kucając łatwiej
+    // wyhamować przed krawędzią. Tłumienie jest niezależne od FPS.
+    if (!water && this.onIce) {
+        const grip = -Math.expm1(-(this.crouching ? 12 : 4) * dt);
+        this.vel.x += (move.x * speed - this.vel.x) * grip;
+        this.vel.z += (move.z * speed - this.vel.z) * grip;
+        if (move.lengthSq() === 0 && Math.hypot(this.vel.x, this.vel.z) < 0.01) {
+            this.vel.x = this.vel.z = 0;
+        }
+    } else {
+        this.vel.x = move.x * speed;
+        this.vel.z = move.z * speed;
+    }
 
 
     // Nurt rzeki niesie gracza - tym mocniej, im głębiej jest w wodzie
@@ -619,6 +671,7 @@ updateWater() {
     for (let y = Math.floor(this.pos.y); y < top; y++) {
         const id = this.world.getBlockId(x, y, z);
         if (!isLiquidId(id)) continue;
+        if (this.pos.y >= y + ICE_HEIGHT && hasSolidIce(this.world, x, y, z)) continue;
         const surface = y + waterSurfaceHeight(this.world, x, y, z, this.pos.x - x, this.pos.z - z);
         const wet = Math.max(0, Math.min(top, surface) - Math.max(this.pos.y, y));
         if (wet > 0 && this.waterCellY === null) this.waterCellY = y;
@@ -1010,6 +1063,7 @@ ensureRestoredPositionClear() {
         }
     }
 
+    this.resolveIce();
     if (!this.collidesAt(this.pos)) {
         return;
     }
@@ -1074,6 +1128,7 @@ update(dt, input) {
 
     const wasSubmerged = this.submerged;
 
+    this.resolveIce();
     this.updateWater();
 
     this.updateLook(input);

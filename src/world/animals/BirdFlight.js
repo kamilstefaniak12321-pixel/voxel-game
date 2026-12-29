@@ -1,4 +1,5 @@
 import { isLiquidId, isSolidId, isWaterSourceId } from '../../blocks/BlockRegistry.js';
+import { hasSolidIce } from '../SurfaceIce.js';
 
 const TAU = Math.PI * 2;
 const clamp = (x,lo,hi) => Math.max(lo,Math.min(x,hi));
@@ -30,7 +31,8 @@ function room(world, a, p, x,y,z, spread) {
 }
 
 function water(world,a,x,z) {
-    return isWaterSourceId(world.getBlockId(Math.floor(x),Math.floor(a.surface),Math.floor(z)));
+    const bx = Math.floor(x), y = Math.floor(a.surface), bz = Math.floor(z);
+    return isWaterSourceId(world.getBlockId(bx,y,bz)) && !hasSolidIce(world,bx,y,bz);
 }
 
 // Przewidujemy tor startu albo kilka bloków lotu. Najpierw prosto od

@@ -45,7 +45,7 @@ export const WATER_TRANSMISSION_GLSL = /* glsl */ `
     float waterDetail = 1.0 - smoothstep(23.0, 62.0, distance(cameraPosition, vWaterWorld));
     vec2 ripple = vec2(0.0);
     float waterStreak = 0.0;
-    if (vWaterFace > 0.5) {
+    if (vWaterFace > 0.5 && frozen < 1.0) {
         float speed = length(riverFlow);
         float current = smoothstep(0.09, 0.55, speed);
         vec2 velocity = mix(vec2(0.065, 0.025), riverFlow, current);
@@ -85,6 +85,10 @@ export const WATER_OPACITY_GLSL = /* glsl */ `
         diffuseColor.a = mix(opacity, max(opacity, uWaterOpacityGrazing), pow(1.0 - waterFacing, 3.0));
         diffuseColor.a = mix(diffuseColor.a, 1.0, waterStreak);
     }
+    if (frozen > 0.0) {
+        float opacity = mix(0.39, 0.97, smoothstep(0.15, 0.72, iceThickness));
+        diffuseColor.a = mix(diffuseColor.a, 1.0, max(iceSnow, frozen * opacity));
+    }
 `;
 
 export const WATER_LIGHT_GLSL = /* glsl */ `
@@ -103,6 +107,7 @@ export const WATER_LIGHT_GLSL = /* glsl */ `
             vec3 radiance = waterReflection(sky, vWaterWorld.xz, vWaterWorld.y, ripple);
         #endif
         fresnel *= smoothstep(0.02, 0.65, blockSky) * (1.0 - waterFoam) * (1.0 - waterStreak) * uLightingMaterial.y;
+        fresnel *= iceReflection(iceThickness, iceSnow);
         outgoingLight = mix(outgoingLight, radiance, fresnel);
     }
 `;

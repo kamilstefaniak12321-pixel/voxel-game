@@ -11,6 +11,8 @@ import { plantWindUniforms, PLANT_WIND_GLSL, TREE_SWAY_GLSL } from './PlantWind.
 import { swayScale } from '../blocks/treeSway.js';
 import { treeShakeUniforms, TREE_SHAKE_GLSL } from './TreeShake.js';
 import { WATER_WAVE_GLSL, SEA_FOAM_GLSL } from './WaterWave.js';
+import { iceUniforms } from './IceMap.js';
+import { ICE_WAVE_GLSL, ICE_SURFACE_GLSL } from './IceSurface.js';
 import { SURF_WAVE_GLSL, SURF_FOAM_GLSL } from './CoastalSurf.js';
 import { WATER_SHALLOW_RGB } from './WaterOptics.js';
 import { waterReflectionUniforms } from './WaterReflections.js';
@@ -208,11 +210,12 @@ blockMaterial.onBeforeCompile = (shader, renderer, nested = false) => {
 
             float tintMask = smoothstep(0.01, 0.07, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
             diffuseColor.rgb *= mix(vec3(1.0), vTint.rgb, mix(tintMask, 1.0, vTint.a));
+            // Tą samą miarą otwartego nieba osłaniamy gałęzie i podłoże.
+            float blockSky = surfaceDecodeLight(vColor.a);
             // Liście: kolor pory roku i zimowy śnieg (LeafSeasons.js).
             ${LEAF_FRAGMENT_GLSL}
 
             vec3 blockTexel = diffuseColor.rgb;
-            float blockSky = surfaceDecodeLight(vColor.a);
             float blockAmbient = blockSky;
             vec3 blockBounce = vec3(0.0);
             #ifdef USE_SUN_SHADOWS
@@ -979,7 +982,7 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
 
     blockMaterial.onBeforeCompile(shader, renderer, true);
 
-    Object.assign(shader.uniforms, waterUniforms, chunkMaskUniforms);
+    Object.assign(shader.uniforms, waterUniforms, chunkMaskUniforms, iceUniforms);
 
     // Woda nie moknie.
     // UV wody koduje nurt. Średnia z atlasu usunęłaby kolor głębi przy granicy chunków.
@@ -1002,6 +1005,7 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
             varying float vWaterFace;
             varying vec3 vSurf;
             ${WATER_WAVE_GLSL}
+            ${ICE_WAVE_GLSL}
             ${SURF_WAVE_GLSL}`
         )
         .replace(
@@ -1025,6 +1029,7 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
                     wave += surfLift(waterWorld.xz, vSurf.xy, uTime);
                 }
 
+                wave = iceWave(waterWorld, wave);
                 transformed.y += wave * plantMotion.x;
                 waterWorld.y += wave * plantMotion.x;
 
@@ -1082,6 +1087,7 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
 
             ${WATERFALL_PIXEL_GLSL}
             ${WATER_SURFACE_GLSL}
+            ${ICE_SURFACE_GLSL}
             ${WATERFALL_AVERAGE_GLSL}`
         )
         .replace(
@@ -1120,7 +1126,12 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
 
             float waterLod = uAtlasMipmaps > 0.5 ? max(0.0, log2(max(waterTexels.x, waterTexels.y))) : 0.0;
 
-            vec4 waterColor = mix(
+            // O pokryciu decyduje kolumna pod pikselem, niezależnie od
+            // tłumienia fal na wspólnych rogach sąsiednich bloków.
+            float iceThickness = vWaterFace > 0.5 ? surfaceIceAt(vWaterWorld) : 0.0;
+            float frozen = iceFilm(iceThickness);
+            float iceSnow = 0.0;
+            vec4 waterColor = frozen >= 1.0 ? vec4(1.0) : mix(
                 waterTexel(waterPlane + flowA * uTime, waterLod),
                 waterTexel(waterPlane + flowB * uTime + 0.37, waterLod),
                 0.5
@@ -1134,7 +1145,7 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
             // położenie, spadek i czas, także gdy fala podnosi próg.
             bool fallSide = abs(vWaterFace) <= 0.5 && riverFlow.y > ${(WATER_FALL_MARK * 127 / 32 * 0.6).toFixed(3)};
             bool fallTop = vWaterFace > 0.5 && vSurfaceProfile.x >= 15.5;
-            if (fallSide || fallTop) {
+            if (fallSide || (fallTop && frozen < 1.0)) {
                 vec2 sheet = waterPlane;
                 float lead = 0.0;
                 float fall = 0.0;
@@ -1162,7 +1173,7 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
 
             float seaWhite = 0.0;
 
-            if (uSeaFoam > 0.01 && vWaterFace > 0.5 && abs(vWaterWorld.y - uSeaSurface) < 1.0) {
+            if (uSeaFoam > 0.01 && vWaterFace > 0.5 && abs(vWaterWorld.y - uSeaSurface) < 1.0 && frozen < 1.0) {
 
                 float seaLift = seaCrest(vWaterWorld.xz, uTime, uSeaWave.yz);
 
@@ -1180,7 +1191,7 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
             #ifndef POTATO
                 vec3 surfNormal = cross(dFdx(vWaterWorld), dFdy(vWaterWorld));
             #endif
-            if (vSurf.x > 0.0 && vWaterFace > 0.5 && !fallTop && uUnderwater < 0.5) {
+            if (vSurf.x > 0.0 && vWaterFace > 0.5 && !fallTop && uUnderwater < 0.5 && frozen < 1.0) {
                 vec2 surf = surfFoam(uCloudNoise, waterPlane, vSurf, uTime, uSeaFoam,
                     max(waterTexels.x, waterTexels.y) / uAtlasTile);
                 seaWhite = max(seaWhite, surf.x);
@@ -1190,6 +1201,16 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
                     ripple += surfNormal.xz * sign(surfNormal.y) / max(length(surfNormal), 1e-8)
                         * (2.9 * waterDetail * smoothstep(0.0, 0.3, vSurf.x));
                 #endif
+            }
+
+            if (frozen > 0.0) {
+                float footprint = max(waterTexels.x, waterTexels.y) / uAtlasTile;
+                vec3 ice = iceAlbedo(vWaterWorld, iceThickness, footprint, iceSnow);
+                waterColor.rgb = mix(waterColor.rgb, ice, frozen);
+                ripple *= 1.0 - frozen;
+                waterStreak *= 1.0 - frozen;
+                waterFoam *= 1.0 - frozen;
+                seaWhite *= 1.0 - frozen;
             }
 
             diffuseColor *= waterColor;`

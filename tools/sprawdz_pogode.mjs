@@ -458,7 +458,7 @@ const random = () => { state = (Math.imul(state, 1664525) + 1013904223) | 0; ret
 {
     const weather = new Weather(42);
     const { map } = weather, N = WEATHER_MAP_SIZE, T = WEATHER_MAP_TEXEL;
-    const textures = [map.texture, map.rainTexture, map.snowTexture];
+    const textures = [map.texture, map.rainTexture, map.snowTexture, map.treeSnowTexture];
     const gpu = new Map(), versions = new Map(), strips = [];
     function bind(texture) {
         if (gpu.has(texture) && versions.get(texture) === texture.version) return;
@@ -501,11 +501,16 @@ const random = () => { state = (Math.imul(state, 1664525) + 1013904223) | 0; ret
     draw();
     map.update(-10 * N * T, 11 * N * T, 4);
     draw();
+    weather.field.tempOverride = -5;
+    map.update(0, 0, 4, true);
     map.fillFresh(0);
     draw();
-    weather.addPrecipitation(0, 0, 1, 0.02);
+    map.precipitationOverride = 1;
+    map.update(0, 0, 4.02);
     draw();
-    equal(strips, [[2, 0, 3], [2, N - 2, 2]], 'Opad z komendy obejmuje tylko pięć zawiniętych wierszy śniegu');
+    // Poza zwykłym wierszem obiegu mapy (N / 2) zmienia się wyłącznie okolica gracza.
+    equal(strips.filter(([index, y]) => index > 1 && y !== N / 2), [[2, 0, 3], [2, N - 2, 2], [3, 0, 3], [3, N - 2, 2]],
+        'Opad z komendy obejmuje tylko pięć zawiniętych wierszy śniegu na ziemi i drzewach');
     map.update(100, 100, 1.5, true);
     draw();
     map.update(100, 100, 2.5);

@@ -45,12 +45,15 @@ export class Rafts {
         if(restored && restored.loaded() && restored.pos.distanceTo(game.player.pos)<.5 && !restored.collides(undefined,undefined,undefined,undefined,game.player))this.mount(restored);
     }
     say(text) { this.notice=text;this.noticeUntil=this.clock+3; }
-    get hint() { return this.clock<this.noticeUntil ? this.notice : this.mounted ? 'Tratwa • WASD / joystick: płyń • Shift / W dół: wysiądź' : ''; }
+    get hint() { return this.clock<this.noticeUntil ? this.notice :
+        this.mounted?.frozen ? 'Tratwa ugrzęzła w lodzie • Shift / W dół: wysiądź' :
+        this.mounted ? 'Tratwa • WASD / joystick: płyń • Shift / W dół: wysiądź' : ''; }
     getState() { return {schema:1,mounted:this.mounted?.id??null,rafts:this.bodies.map(b=>b.state())}; }
     spawn(x,y,z,yaw=0) {
         if(![x,y,z,yaw].every(Number.isFinite) || y<RAFT_THICKNESS || y>CHUNK_HEIGHT+2 || Math.abs(x)>WORLD_BORDER-2 || Math.abs(z)>WORLD_BORDER-2)return null;
         if(this.bodies.length>=RAFT_CAPS.stored){this.say('Limit 32 tratw w świecie. Zabierz nieużywaną tratwę.');return null;}
         const b=new RaftBody(this.game.world,{id:this.nextId,x,y,z,yaw});
+        if(b.touchesIce()){this.say('Tu jest lód. Poszukaj otwartej wody.');return null;}
         if(!b.loaded() || b.collides() || this.bodies.some(other=>Math.abs(other.pos.y-y)<.4 && Math.hypot(other.pos.x-x,other.pos.z-z)<2)) {
             this.say('Potrzeba wolnego miejsca na tratwę 2×1.');return null;
         }
@@ -68,6 +71,7 @@ export class Rafts {
     }
     mount(body) {
         const p=this.game.player;
+        if(body.touchesIce()){this.say('Tratwa ugrzęzła w lodzie.');return false;}
         if(!body.loaded() || body.collides(undefined,undefined,undefined,undefined,{width:p.width,height:1.8})){this.say('Brak miejsca dla pasażera.');return false;}
         this.mounted=body;this.notice='';this.noticeUntil=0;this.version++;p.flying=false;p.height=1.8;p.eyeHeight=1.6;p.crouching=false;p.sprinting=false;p.skyfall=false;
         p.sprintLatched=false;p.lastJumpPress=p.lastForwardPress=-Infinity;

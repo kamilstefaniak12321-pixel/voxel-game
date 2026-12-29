@@ -1,4 +1,5 @@
 import { WaterfallRipples } from './WaterfallRipples.js';
+import { ICE_FILM } from './IceSurface.js';
 import { getWaterLevel, isSolidId } from '../blocks/BlockRegistry.js';
 import { waterSurfaceHeight } from '../world/WaterSurface.js';
 import { CHUNK_SIZE } from '../config.js';
@@ -53,6 +54,8 @@ export class WaterImpactRipples {
         }
         const bx = Math.floor(x), by = Math.floor(y), bz = Math.floor(z);
         if (!this.world.getChunk(Math.floor(bx / CHUNK_SIZE), Math.floor(bz / CHUNK_SIZE))) return false;
+        // Zachowaj miejsca na kręgi po otwartej stronie granicy lodu.
+        if (this.world.ice?.cover(bx, by, bz) >= ICE_FILM) return false;
         const level = getWaterLevel(this.world.getBlockId(bx, by, bz));
         const above = this.world.getBlockId(bx, by + 1, bz);
         if (level < 0 || level === 8 || getWaterLevel(above) >= 0 || isSolidId(above)) return false;

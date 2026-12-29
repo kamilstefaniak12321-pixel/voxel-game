@@ -308,21 +308,23 @@ const burning = (logs = 6, wood = 'bristlecone') => {
 {
     const source = readFileSync(new URL('src/game/GameInteraction.js', root), 'utf8');
     check(/this\.selectedBlock === POT && this\.fillPot\(\)/.test(source) && /castFromCamera\(this\.camera, true\)/.test(source), 'PPM pustym garnkiem: promień trafia też w wodę');
-    const { Game } = { Game: null };
-    void Game;
-    // fillPot na atrapie gry.
-    const body = source.slice(source.indexOf('    fillPot() {'), source.indexOf('    breakDrops(type'));
-    const fillPot = new Function('POT', 'POT_WATER', 'isLiquidId', 'getBlockId', `return function ${body.trim().replace(/^fillPot\(\)/, 'fillPot()')}`)(POT, POT_WATER, (id) => id === 7, (type) => (type === 'water' ? 7 : 1));
+    const { GameInteraction } = await import('../src/game/GameInteraction.js');
+    const { fillPot } = GameInteraction.prototype;
     const make = (hitType, item) => {
         const inventory = Inventory.load({}, 'adventure');
         for (let i = 0; i < inventory.slots.length; i++) inventory.set(i, null);
         inventory.set(0, item); inventory.selected = 0;
         const notices = [];
-        return { inventory, notices, raycast: { castFromCamera: () => (hitType ? { hit: true, block: { type: hitType } } : { hit: false }) }, camera: {},
+        return { inventory, notices, raycast: { castFromCamera: () => (hitType ? { hit: true, block: { x: 4, y: 7, z: -6, type: hitType } } : { hit: false }) }, camera: {},
             sounds: { play() {} }, swingArm() {}, onNotice: (text) => notices.push(text), achieve() {} };
     };
     let game = make('water', { type: POT, count: 1 });
     check(fillPot.call(game) === true && game.inventory.get(0).type === POT_WATER && game.inventory.count(POT) === 0, 'Woda pod celownikiem: garnek z wodą w tym samym miejscu');
+    game = make('water', { type: POT, count: 1 });
+    game.world = { ice: { cover: (x, y, z) => x === 4 && y === 7 && z === -6 ? 1 : 0 } };
+    check(fillPot.call(game) && game.inventory.get(0).type === POT && /lód/.test(game.notices.at(-1)), 'Garnek nie nabiera wody przez lód');
+    game.world.ice.cover = () => 0;
+    check(fillPot.call(game) && game.inventory.get(0).type === POT_WATER, 'Po odwilży znów można nabrać wody');
     game = make('stone', { type: POT, count: 1 });
     check(fillPot.call(game) === false && game.inventory.get(0).type === POT, 'Kamień: nic');
     game = make(null, { type: POT, count: 1 });

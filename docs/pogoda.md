@@ -28,9 +28,9 @@ Każda jest grywalna sama w sobie.
 | 5 | **Pustynia i morze** - pyłowa mgiełka, burza piaskowa, haboob, wiry pyłowe, sztorm ze spienionymi falami | **1.15.0** |
 | 6 | **Wpływ na rozgrywkę** - deszcz gasi ognisko, rośliny rosną po deszczu, zimno | plan |
 
-Ustalenia z Kamilem: pogoda **ma wpływać na rozgrywkę** (część 6),
-śnieg na ziemi będzie **wizualną pokrywą** (nie blokami), piorun na
-początek daje **tylko światło i dźwięk**.
+Od 1.70.0 pogoda decyduje też o tym, kiedy można przejść po lodzie
+na drugi brzeg rzeki lub jeziora. Śnieg na ziemi pozostaje wizualną
+pokrywą. Piorun daje tylko światło i dźwięk.
 
 ## Jak powstaje pogoda (`WeatherField.js`)
 
@@ -286,9 +286,9 @@ Celsjusza, na poziomie morza). Składa się z:
 - **wysokości:** 0,08° chłodniej na każdy blok ponad poziom morza
   (`TEMP_LAPSE`) - na szczytach jest o ponad 6° zimniej niż nad morzem.
 
-Sama pora roku i klimat (`sample.tempSlow`) zmieniają się powoli - od
-nich zależy zimowa pokrywa śnieżna. Temperaturę widać w `/pogoda`,
-w prognozie i na ekranie F3.
+Pora roku i klimat określają temperaturę bazową (`sample.tempSlow`).
+O tym, ile śniegu leży w okolicy, decyduje przebieg pogody. Temperaturę
+sprawdzisz w `/pogoda`, w prognozie i na ekranie F3.
 
 ### Deszcz czy śnieg
 
@@ -321,36 +321,47 @@ w dolinie leje.
 - Śnieg nie moczy ziemi i nie szumi - słychać wiatr, a od 6,5 bloku/s
   **wycie wichury** (wysoki ton, który faluje z porywami; `WeatherAudio`).
 
-### Pokrywa śnieżna (wizualna)
+### Śnieg na ziemi i drzewach (1.70.0)
 
-Śnieg na ziemi to nie bloki, tylko **biała pokrywa rysowana przez shader**
-na tym, co już stoi (ustalenie z Kamilem). Nic się nie zapisuje i nic nie
-zmienia w świecie.
+**Śniegu przybywa, gdy pada.** Po suchej, mroźnej nocy na trawie może
+osiąść szron, a ziemia wciąż będzie zielona. Podczas śnieżycy pojedyncze
+białe plamy łączą się w coraz większe płaty. Zasypują wierzch i krawędzie
+bloków, spod śniegu wystają źdźbła traw. Przy chodzeniu śnieg skrzypi.
 
-- **Zimowa pokrywa** bierze się z powolnej temperatury (pora roku, klimat,
-  wysokość): leży cała, gdy średnia spada do -3°, i znika przy +1°.
-  W środku zimy cały umiarkowany i chłodny świat jest biały, w gorących
-  stronach śniegu nie ma, a góry bieleją wcześniej i trzymają śnieg
-  dłużej niż doliny - **granicę śniegu widać na stokach**.
-- **Świeży śnieg** pamięta trzecia tekstura mapy pogody (R świeży opad,
-  G temperatura teraz, B temperatura powolna, A szron): przybywa, póki
-  pada (ulewa zasypuje ziemię w około 36 s, słaby opad w kilka minut),
-  na mrozie leży kilka dób, przy plusowej temperaturze **topnieje** tym
-  szybciej, im cieplej (przy 6° w niecałe dwie minuty). Dzięki temu śnieg
-  spada także jesienią i wiosną, gdy przyjdzie mróz - i znika po odwilży.
-- **Jak wygląda.** Na płaskich wierzchach bloków pod gołym niebem: płaty
-  z pikseli wielkości pikseli tekstur, które rosną od pojedynczych plam
-  po zwartą biel i tak samo się kurczą, gdy topnieje. **Zielony pasek
-  trawy na bokach bloków bieleje razem z wierzchem** (tym samym płatem,
-  który leży nad nim). Trawy, kwiaty i krzewy mają część pikseli białą -
-  źdźbła wystają spod śniegu. Liście drzew mają śnieg na wierzchu wtedy,
-  gdy leży on na ziemi (do 1.13.0: przez całą zimę). Pod dachem,
-  w jaskini i w gęstym lesie śniegu nie ma (decyduje światło nieba).
-  Śnieg zakrywa mokrą ziemię i kałuże.
-- **Daleki teren** bieleje tak samo (płatami z grubego szumu; ściany
-  stopni tylko trochę, woda wcale) - z daleka widać białe góry nad
-  zielonymi dolinami i to, dokąd doszła zima.
-- **Kroki** po śniegu skrzypią (dźwięk śniegu zamiast trawy czy kamienia).
+- **Korony drzew** bieleją szybciej niż ziemia. Wiatr strąca śnieg
+  z gałęzi, a gdy nadchodzi odwilż, na drzewach szybciej widać prześwity.
+- **W górach** śnieg może się już utrzymywać, gdy w dolinie wciąż pada
+  deszcz. Gra śledzi pokrywę na ziemi i na drzewach osobno na trzech
+  wysokościach. Pomiędzy nimi zmienia się ona płynnie. Ośnieżone stoki
+  widać też na horyzoncie i na mapie pogody.
+- **Podczas odwilży** płaty kurczą się stopniowo. Im cieplej, tym
+  szybciej topnieją. Ciepły deszcz dodatkowo przyspiesza roztopy.
+
+### Zamarzanie rzek i jezior (1.70.0)
+
+Woda stygnie i ogrzewa się wolniej niż powietrze. Gra uśrednia
+temperaturę z ostatnich godzin ze stałą czasową równą połowie doby gry. Dlatego
+krótki przymrozek może wystarczyć do pojawienia się szronu, a rzeka
+wciąż płynie.
+
+- Najpierw zamarzają płytkie zatoczki i spokojne odcinki przy brzegu.
+  Dalej od lądu, na głębokiej wodzie i w silnym nurcie potrzeba
+  mocniejszego mrozu. Środek wartkiej rzeki może pozostać otwarty.
+  Morze i wodospady nie zamarzają.
+- **Cienki, przejrzysty lód nie utrzyma gracza.** Po grubszej tafli
+  można chodzić. Na lodzie łatwo się ślizgać, więc przed krawędzią
+  kucnij, żeby szybciej wyhamować. Tratwa zatrzyma się na grubej tafli.
+  Wodę do garnka nabierzesz z otwartej wody.
+- Wiosną, gdy woda się ogrzewa, najpierw otwierają się miejsca,
+  w których lód był najcieńszy. Przy brzegu mogą jeszcze zostać płaty
+  lodu. Pokrywa leży na powierzchni, więc pod nią nadal płyną ryby,
+  a po roztopach rzeka ma to samo koryto, źródła i nurt.
+
+**Po wczytaniu świata** gra przywraca śnieg na ziemi i drzewach oraz
+temperaturę potrzebną do odtworzenia lodu w okolicy gracza (około
+4 × 4 km). Poza zapisanym obszarem, w starszych światach i po dużym
+skoku czasu szacuje stan na podstawie pogody z maksymalnie półtorej
+doby gry.
 
 ### Szron
 
@@ -508,15 +519,24 @@ pod wodą razem z resztą.
 | `/pogoda tecza [wl\|wyl]` | tęcza, do odwołania (widać ją tyłem do niskiego słońca) |
 | `/pogoda piorun [odległość] [chmura]` | wyładowanie przed tobą (domyślnie piorun w ziemię 150 bloków dalej; `chmura` - błysk w chmurze); komenda podaje, po ilu sekundach dojdzie grzmot |
 | `/pogoda grad [0-100]` | grad nad tobą, do odwołania |
-| `/pogoda temperatura <stopnie>` | ta sama temperatura wszędzie (na poziomie morza; w górach dalej chłodniej), do odwołania - poniżej zera opad jest śniegiem i kładzie się zimowa pokrywa |
+| `/pogoda temperatura <stopnie>` | ustawia temperaturę na poziomie morza do odwołania. W górach jest chłodniej. Sam mróz bez opadu nie zasypie ziemi |
 | `/pogoda snieg [0-100]` | opad śniegu nad tobą (domyślnie 60%); gdy jest za ciepło, ustawia też -3° - ziemia bieleje, póki pada |
-| `/pogoda pokrywa [0-100]` | pokrywa śnieżna wszędzie, do odwołania (do oglądania topnienia: 100, 60, 30...) |
+| `/pogoda pokrywa [0-100]` | pokazuje wybraną pokrywę śnieżną na ziemi i drzewach do odwołania. Nie przyspiesza zamarzania wody |
 | `/pogoda szron [0-100]` | szron, do odwołania |
 | `/pogoda pyl [0-100]` | pył w powietrzu wokół ciebie, do odwołania: 15 - pyłowa mgiełka, 40 - pył, od 60 burza piaskowa (bez ściany na horyzoncie) |
 | `/pogoda haboob [teraz]` | ściana pyłu: front chłodny nadciąga nad „suchą" ziemię (także poza pustynią) - czoło dochodzi po około czterech minutach, za nim deszcz; `teraz` - od razu jesteś w ścianie |
 | `/pogoda wir [0-100]` | wir pyłowy 14 bloków przed tobą (liczba - wielkość), na niecałą minutę |
 | `/pogoda sztorm [0-100]` | stan morza do odwołania: same fale, piana i bryzgi na wodzie na poziomie morza (wiatr i niebo zostają). Prawdziwy sztorm: `/pogoda ustaw burza` albo `front-chlodny` nad morzem |
 | `/mapa pogoda [skala]` | **mapa pogody na żywo**: chmury (im ciemniejsze, tym bardziej się piętrzą), deszcz (niebieski), śnieg (jasnoniebieski), zimowa pokrywa śnieżna (teren bieleje), burza (fioletowy), pył i burza piaskowa (płowy - ścianę pyłu widać jako ostry brzeg), wyładowania z ostatniej minuty (żółte: krzyżyk - piorun w ziemię, kropka - błysk w chmurze), linie frontów (czerwona - ciepły, niebieska - chłodny) i strzałki wiatru. Domyślnie 64 bloki na punkt (ponad 12 km). Przy otwartym czacie mysz pokazuje pogodę wskazanego miejsca |
+
+**Jak obejrzeć zimę nad rzeką lub jeziorem**
+
+1. Wpisz `/pogoda snieg 70`, a potem `/pogoda temperatura -12`.
+   Obserwuj gałęzie i ziemię. Daj wodzie czas na ostygnięcie.
+2. Wpisz `/pogoda sucho`, żeby zatrzymać opad. Gdy lód sięga już
+   w głąb akwenu, wpisz `/pogoda temperatura 8` i obserwuj odwilż.
+3. Przywróć naturalną pogodę komendą `/pogoda auto`. Polecenia pogodowe
+   działają lokalnie, także podczas gry ze znajomymi.
 
 Rodzaje: `pogodnie`, `pochmurno`, `front-cieply`, `front-chlodny`,
 `burza`, `przelotne`, `pierzaste`.
@@ -578,15 +598,18 @@ i błyska, ale nie sypie gradem bez przerwy (do gradu jest `/pogoda grad`).
   na czas błysku, grad - dwa, gdy pada. Kosztu na prawdziwej karcie
   także tu nie zmierzono.
 
-- **Zima (1.14.0):** temperatura to kilka działań więcej w próbce pola
-  pogody (bez nowych odczytów szumu poza klimatem, który jest
-  zapamiętywany). Płatki i zamieć to po jednym poleceniu rysowania
-  i żadnej pracy procesora na płatek. Pokrywa śnieżna w shaderze bloków:
-  jeden odczyt tekstury na piksel płaskiego wierzchu i dwa odczyty szumu
-  tam, gdzie śnieg leży; na dalekim terenie jeden-dwa odczyty. **Gdy
-  w zasięgu mapy pogody nigdzie nie może leżeć śnieg (lato, ciepłe
-  strony), shadery nie liczą go wcale.** Kosztu na prawdziwej karcie
-  także tu nie zmierzono.
+- **Zima.** Płatki i zamieć wymagają po jednym poleceniu rysowania.
+  Gra aktualizuje pokrywę na ziemi i na koronach drzew wierszami
+  mapy pogody. Zmiany pokrywy nie wymagają przebudowy terenu.
+  `SurfaceIce.js` wyznacza warunki zamarzania dla wczytanych odcinków
+  rzek i jezior. Widok tafli i ruch gracza korzystają z tej samej mapy
+  lodu.
+
+W 1.70.0 doszły testy przyrostu i topnienia śniegu oraz zapisu pogody
+(`tools/sprawdz_pokrywe_sniegu.mjs`), zamarzania rzek i jezior
+(`tools/sprawdz_zamarzanie.mjs`), wyglądu tafli
+(`tools/sprawdz_wyglad_lodu.mjs`) i ruchu gracza oraz tratwy
+(`tools/sprawdz_chodzenie_po_lodzie.mjs`).
 
 - **Pustynia i morze (1.15.0):** pył to kilkanaście działań więcej
   w próbce pola pogody i jeden kanał istniejącej tekstury mapy (bez nowej
@@ -710,25 +733,16 @@ służy `/pogoda ustaw pogodnie`.
 
 Z wcześniejszych części:
 
-
-- **Śnieg to tylko obraz** (ustalenie z Kamilem): nie ma grubości, nie
-  zostają w nim ślady, nie da się go zebrać ani ulepić; zimno nie działa
-  jeszcze na gracza, rośliny ani wodę (część 6).
-- **Woda nie zamarza** - zimą rzeki i jeziora zostają wodą wśród bieli.
-- **Śnieg leży tylko na płaskich wierzchach i pasku trawy na bokach:**
-  schody, płoty, modele (skrzynia, ognisko, pochodnia, gracz) i pnie
-  drzew są bez śniegu; nie ma czap śniegu na gałęziach ani zasp pod
-  ścianami. Pod wąskim okapem śnieg leży tak daleko, jak sięga światło
-  nieba.
-- **Świeży śnieg topnieje według temperatury nad morzem:** w górach
-  powinien leżeć dłużej niż w dolinie, a znika razem z nim (zimową
-  pokrywę w górach liczy się już osobno, z wysokością).
+- **Śnieg jest wizualną pokrywą.** Nie podnosi poziomu podłoża, nie
+  zostają w nim ślady i nie można go zebrać. Gra ocenia osłonę przed
+  śniegiem po ilości światła z nieba, więc pod wąskim okapem mogą
+  pojawić się pojedyncze płaty.
 - **Zamieć nie usypuje zasp** i nie zna przeszkód - smugi suną po ziemi
   także za ścianą, jeśli nie ma nad nimi dachu.
 - **Szron i śnieg są jedne dla wszystkich bloków** - piasek, kamień
   i deski bieleją tak samo jak trawa; szron nie rysuje się na szybach.
-- **Zimą drzewa liściaste nie gubią liści** (korona jest szara -
-  `docs/pory-roku.md`), a daleki las ma białe tylko wierzchy koron.
+- W trybie szybkich liści korony zachowują pełny kształt także zimą
+  (zobacz [Pory roku](pory-roku.md)).
 - **Tęcza zimą** nie odróżnia śniegu od deszczu, a mgła nie zamarza
   w szadź.
 - **`/pogoda temperatura`, `snieg`, `pokrywa` i `szron` działają tylko

@@ -5,10 +5,10 @@
 //   mniejsza różnica), układy (za frontem chłodnym zimno), wysokość,
 //   zakres i gładkość; jaka część opadu jest śniegiem,
 // - szron: tylko w mroźne, pogodne, ciche noce i ranki,
-// - trzecia mapa pogody: temperatury w bajtach, świeży opad przybywa,
+// - mapy pokrywy: ilość śniegu w bajtach, świeży opad przybywa,
 //   póki pada, na mrozie leży, w cieple topnieje; mokro robi się od
 //   deszczu, nie od śniegu,
-// - pokrywa śnieżna: zimowa (z powolnej temperatury) i świeża; ten sam
+// - pokrywa śnieżna: na ziemi i w koronach drzew; ten sam
 //   rachunek w grze i w shaderze; w górach więcej; ustawienie i komendy,
 // - płatki (SnowFall): mokre płaty i suchy puch, śnieżyca, zamieć przy
 //   ziemi, tryb ziemniaka; krupa śnieżna (drobniejszy grad),
@@ -44,7 +44,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
 const THREE = await import('three');
 const FIELD = await import('../src/weather/WeatherField.js');
 const { WeatherField, DAY_SECONDS, SEASON_TEMP, CLIMATE_TEMP, CLIMATE_HEAT, TEMP_LAPSE, climateTemp, emptySample, snowShare, tempAtHeight } = FIELD;
-const { Weather, snowCover, SNOW_COVER, TEMP_MIN, TEMP_SPAN, WEATHER_MAP_SIZE, WEATHER_MAP_TEXEL } = await import('../src/weather/Weather.js');
+const { Weather, WEATHER_MAP_SIZE, WEATHER_MAP_TEXEL } = await import('../src/weather/Weather.js');
 const { cloudUniforms, CLOUD_SHADOW_GLSL, CLOUD_LAYERS_GLSL } = await import('../src/weather/cloudShader.js');
 const TEXT = await import('../src/weather/weatherText.js');
 const { WEATHER_COMMANDS } = await import('../src/commands/weatherCommands.js');
@@ -252,9 +252,13 @@ const SUMMER = middle(1);
 
     // Pustynia zaczyna się przy cieple klimatu ok. 0,3 (Biomes.js): tam
     // środek zimy jest już na plusie i zimowa pokrywa nie leży.
-    check(SEASON_TEMP[3] + climateTemp(0.3) > 0 && snowCover(0, 0, SEASON_TEMP[3] + climateTemp(0.3)) < 0.15, 'Na skraju pustyni zimą śnieg prawie nie leży');
-    check(snowCover(0, 0, SEASON_TEMP[3] + climateTemp(0.45)) === 0, 'W głębi pustyni zimą nie ma śniegu');
+    check(SEASON_TEMP[3] + climateTemp(0.3) > 0, 'Na skraju pustyni zima jest ciepła');
+    check(snowShare(SEASON_TEMP[3] + climateTemp(0.45)) === 0, 'W głębi pustyni w średniej temperaturze zimowej pada deszcz');
     equal([climateTemp(-1), climateTemp(0), climateTemp(1)], [-CLIMATE_TEMP, 0, CLIMATE_HEAT], 'Klimat: zimne strony o 11 stopni chłodniejsze, gorące o 18 cieplejsze');
+    for (const weather of [hot, cold]) {
+        weather.precipitationOverride = 1;
+        weather.update(WINTER + 0.54, 0.016, 0, 0);
+    }
     check(hot.snowCover === 0 && cold.snowCover === 1, `Zimą w gorących stronach śnieg nie leży, w zimnych leży (${hot.snowCover} i ${cold.snowCover})`);
 }
 
@@ -264,8 +268,8 @@ const SUMMER = middle(1);
     const map = weather.map;
 
     check(cloudUniforms.uWeatherSnow.value === map.snowTexture, 'Shadery dostają trzecią mapę pogody');
-    equal([TEMP_MIN, TEMP_SPAN], [-40, 80], 'Zakres temperatur w teksturze');
-    check(CLOUD_SHADOW_GLSL.includes('snow.g * 80.0 - 40.0') && CLOUD_SHADOW_GLSL.includes('snow.b * 80.0 - 40.0'), 'Shader odczytuje temperatury w tym samym zakresie');
+    equal(cloudUniforms.uWeatherTreeSnow.value, map.treeSnowTexture, 'Shadery dostają mapę pokrywy w koronach');
+    check(CLOUD_SHADOW_GLSL.includes('mix(snow.r, snow.g, h)') && CLOUD_SHADOW_GLSL.includes('mix(snow.g, snow.b, h - 1.0)'), 'Shader interpoluje między trzema pasmami wysokości');
 
     const t = WINTER + 0.5;
 
@@ -283,8 +287,11 @@ const SUMMER = middle(1);
 
         weather.field.sample(x, z, t, sample);
 
-        near(map.snow[cell * 4 + 1] / 255 * TEMP_SPAN + TEMP_MIN, sample.temp, 0.17, 'Temperatura chwili w teksturze');
-        near(map.snow[cell * 4 + 2] / 255 * TEMP_SPAN + TEMP_MIN, sample.tempSlow, 0.17, 'Temperatura powolna w teksturze');
+        for (let band = 0; band < 3; band++) {
+            near(map.snow[cell * 4 + band] / 255, map.ground[band][cell], 0.002, 'Pokrywa ziemi w teksturze');
+            near(map.treeSnow[cell * 4 + band] / 255, map.crowns[band][cell], 0.002, 'Pokrywa drzew w teksturze');
+        }
+        near(map.tempSlow[cell], sample.tempSlow, 1e-4, 'Temperatura powolna po stronie gry');
         near(map.snow[cell * 4 + 3] / 255, sample.frost, 0.003, 'Szron w teksturze');
         near(map.temp[cell], sample.temp, 1e-4, 'Temperatura po stronie gry');
 
@@ -364,11 +371,12 @@ const SUMMER = middle(1);
     weather.reset();
     weather.update(time, 0.016, 0, 0);
     map.fillFresh(0);
-    weather.addPrecipitation(10, 10, 1, 0.01);
+    weather.precipitationOverride = 1;
+    weather.update(time + 0.01, 0.016, 10, 10);
 
     const here = map.freshAt(10, 10);
 
-    near(here, 0.01 / 0.03, 1e-6, 'Opad z komendy: tyle, ile spadło');
+    near(here, 0.01 / 0.03, 0.001, 'Opad z komendy: tyle, ile spadło z lekkim osiadaniem');
     check(map.freshAt(10 + 2 * WEATHER_MAP_TEXEL, 10) > 0 && map.freshAt(10 + 4 * WEATHER_MAP_TEXEL, 10) === 0, 'Opad z komendy zasypuje tylko okolicę gracza');
     check(map.maxFresh >= here - 1e-6, 'Shader dowiaduje się o opadzie z komendy');
 
@@ -376,35 +384,28 @@ const SUMMER = middle(1);
     check(map.fresh.every((value) => value === 1) && map.snow[0] === 255, 'Zasypanie całego okna');
 
     weather.dispose();
-    check(cloudUniforms.uWeatherSnow.value === null && cloudUniforms.uSnow.value.x === 0 && cloudUniforms.uFrost.value === -2, 'Po wyjściu ze świata śnieg i szron są wyłączone');
+    check(cloudUniforms.uWeatherSnow.value === null && cloudUniforms.uWeatherTreeSnow.value === null && cloudUniforms.uSnow.value.x === 0 && cloudUniforms.uFrost.value === -2, 'Po wyjściu ze świata śnieg i szron są wyłączone');
 }
 
 
 // --- 4. Pokrywa śnieżna -------------------------------------------------------------
 
 {
-    equal(snowCover(0, 20, 20), 0, 'Latem bez śniegu');
-    equal(snowCover(0, -10, -10), 1, 'W środku zimy leży pełna pokrywa');
-    equal(snowCover(0, -10, SNOW_COVER.lying[1]), 0, 'Zimowa pokrywa znika przy średniej powyżej zera');
-    equal(snowCover(0, 10, SNOW_COVER.lying[0]), 1, 'Zimowa pokrywa nie zależy od chwilowej odwilży');
-    equal(snowCover(1, -5, 8), 1, 'Świeży śnieg leży, gdy jest mróz - także poza zimą');
-    equal(snowCover(1, 5, 8), 0, 'Świeży opad w cieple to deszcz');
-    near(snowCover(0.4, -5, 8), 0.4, 1e-9, 'Świeżego śniegu jest tyle, ile napadało');
-
-    for (let slow = -6; slow < 4; slow += 0.25) check(snowCover(0, 0, slow) >= snowCover(0, 0, slow + 0.25), 'Im cieplejsza pora, tym mniej zimowej pokrywy');
-
-    check(CLOUD_SHADOW_GLSL.includes(`smoothstep(${SNOW_COVER.lying[0].toFixed(1)}, ${SNOW_COVER.lying[1].toFixed(1)}, slow)`) &&
-        CLOUD_SHADOW_GLSL.includes(`smoothstep(${SNOW_COVER.fresh[0].toFixed(1)}, ${SNOW_COVER.fresh[1].toFixed(1)}, now)`), 'Shader liczy pokrywę tak samo jak gra');
-
     // W grze: zima i lato, góry i doliny.
     const weather = new Weather('lepidolit');
 
     weather.field.force('wyz', 0, 0, WINTER + 0.5, { stay: true });
+    weather.update(WINTER + 0.46, 0.016, 0, 0, SEA_LEVEL + 10);
+    equal(weather.snowCover, 0, 'Mroźna pogoda bez opadu nie tworzy śniegu');
+    weather.precipitationOverride = 1;
+    weather.update(WINTER + 0.47, 0.016, 0, 0, SEA_LEVEL + 10);
+    near(weather.snowCover, 1 / 3, 0.005, 'Pokrywa narasta podczas opadu');
+    weather.reset();
     weather.update(WINTER + 0.5, 0.016, 0, 0, SEA_LEVEL + 10);
 
     check(weather.temperature < 0 && weather.snowShare === 1, 'Zimą jest mróz i pada śnieg');
     check(weather.snowCover > 0.9, 'Zimą leży śnieg');
-    equal(cloudUniforms.uSnow.value.toArray(), [1, TEMP_LAPSE, SEA_LEVEL, -1], 'Zimą shadery liczą śnieg');
+    equal(cloudUniforms.uSnow.value.toArray(), [1, 2 / (128 - SEA_LEVEL), SEA_LEVEL, -1], 'Zimą shadery liczą śnieg');
 
     const low = weather.temperature;
 
@@ -432,24 +433,28 @@ const SUMMER = middle(1);
     summer.field.tempOverride = 4;
     summer.reset();
     summer.update(SUMMER + 0.5, 0.016, 0, 0, SEA_LEVEL);
+    equal(cloudUniforms.uSnow.value.x, 0, 'Sam mróz na szczycie nie tworzy śniegu');
+    summer.precipitationOverride = 1;
+    summer.update(SUMMER + 0.54, 0.016, 0, 0, SEA_LEVEL);
     equal(summer.snowCover, 0, 'Przy czterech stopniach w dolinie nie ma śniegu');
     equal(cloudUniforms.uSnow.value.x, 1, 'Ale shadery liczą śnieg - w górach jest poniżej zera');
-    summer.update(SUMMER + 0.5, 0.016, 0, 0, SEA_LEVEL + 75);
+    summer.update(SUMMER + 0.54, 0.016, 0, 0, SEA_LEVEL + 75);
     check(summer.temperature < -1.5 && summer.snowCover > 0.7, 'Wysoko w górach przy tej samej pogodzie leży śnieg');
 
     // Komendy: pokrywa i szron.
     summer.field.tempOverride = null;
+    summer.precipitationOverride = null;
     summer.coverOverride = 0.6;
     summer.frostOverride = 1;
     summer.reset();
-    summer.update(SUMMER + 0.5, 0.016, 0, 0);
+    summer.update(SUMMER + 0.64, 0.016, 0, 0);
     equal([summer.snowCover, cloudUniforms.uSnow.value.x, cloudUniforms.uSnow.value.w], [0.6, 1, 0.6], 'Pokrywa z komendy');
     near(summer.frost, 0.4, 1e-9, 'Szron widać tam, gdzie nie leży śnieg');
     equal(cloudUniforms.uFrost.value, 1, 'Szron z komendy');
 
     summer.coverOverride = null;
     summer.frostOverride = null;
-    summer.update(SUMMER + 0.5, 0.016, 0, 0);
+    summer.update(SUMMER + 0.64, 0.016, 0, 0);
     equal([cloudUniforms.uSnow.value.x, cloudUniforms.uSnow.value.w, cloudUniforms.uFrost.value], [0, -1, -2], 'Po odwołaniu komend lato wraca');
 
     weather.dispose();
@@ -661,6 +666,10 @@ const SUMMER = middle(1);
     const blocks = source('src/rendering/BlockRenderData.js');
 
     check(blocks.includes('if (uSnow.x > 0.0 && vWorldNormal.y > 0.9)') && blocks.includes('snowCoverAt(vWorldPosition) * smoothstep(0.45, 0.9, blockSky)'), 'Śnieg leży na płaskich wierzchach pod gołym niebem');
+    const leaves = source('src/rendering/LeafSeasons.js');
+    check(leaves.includes('treeSnowAt(vWorldPosition)') && leaves.includes('fract(vLeaf.y - 0.001)') &&
+        leaves.includes('dot(uSnowWind, vWorldNormal.xz)') && leaves.includes('blockSky) * step(-0.1, vWorldNormal.y)'),
+        'Śnieg zachodzi na nawietrzne krawędzie gałęzi pod niebem, pomija spód');
     check(blocks.includes('float blockWet = (1.0 - blockSnow) * groundWetness(vWorldPosition)'), 'Śnieg zakrywa mokrą ziemię i kałuże');
     check(blocks.indexOf('float blockSnow = 0.0;') > blocks.indexOf('#ifndef NO_WET_GROUND') && blocks.indexOf('float blockSnow = 0.0;') < blocks.indexOf('float blockWet ='), 'Śnieg liczy się przed mokrą ziemią i nie dotyczy wody');
     check(blocks.includes('float grassFace = step(0.002, abs(vTint.r - 1.0) + abs(vTint.g - 1.0) + abs(vTint.b - 1.0))') &&
@@ -668,15 +677,15 @@ const SUMMER = middle(1);
         blocks.includes('if (uSnow.x > 0.0 && grassFace > 0.5)') && blocks.includes('uFrost > -1.5 && grassFace > 0.5') &&
         blocks.includes('vec3 snowEdge = vec3(vWorldPosition.x - vWorldNormal.x * 0.03, ceil(vWorldPosition.y - 0.001), vWorldPosition.z - vWorldNormal.z * 0.03)') &&
         blocks.includes('snowPixel(snowEdge, sideCover) > 0.5'), 'Boki bloków trawy: zielony pasek bieleje tym samym płatem co wierzch nad nim');
-    check(source('src/world/FarTerrain.js').includes('farSnow * mix(0.25, 0.94, farUp)'), 'Daleki teren: ściany stopni też trochę bieleją');
+    check(source('src/world/FarTerrain.js').includes('mix(0.25, 0.94, farUp)'), 'Daleki teren: ściany stopni też trochę bieleją');
     check(blocks.includes('#ifdef SNOW_ON_PLANT') && blocks.includes('#define NO_WET_GROUND\\n#define SNOW_ON_PLANT'), 'Rośliny bieleją pod śniegiem i szronem');
     check((blocks.match(/#define SNOW_ON_PLANT/g) ?? []).length === 1, 'Tylko rośliny (nie liście i woda) mają własny śnieg');
     check(blocks.includes('frostAt(vWorldPosition) * smoothstep(0.45, 0.9, blockSky)'), 'Szron na wierzchach bloków');
 
     const far = source('src/world/FarTerrain.js');
 
-    check(far.includes('float farSnow = snowCoverAt(vFarWorld);') && far.includes('normalize(vNormal)') && far.includes('float farWater = step('), 'Daleki teren: śnieg bez stromych ścian i wody');
-    check(far.indexOf('snowCoverAt(vFarWorld)') > far.indexOf("'#include <color_fragment>'"), 'Daleki śnieg zmienia kolor terenu przed oświetleniem');
+    check(far.includes('treeSnowAt(snowPoint) : snowCoverAt(snowPoint)') && far.includes('normalize(vNormal)') && far.includes('farSurfaceWater < 0.5'), 'Daleki teren: śnieg bez stromych ścian i wody');
+    check(far.indexOf('snowCoverAt(snowPoint)') > far.indexOf("'#include <color_fragment>'"), 'Daleki śnieg zmienia kolor terenu przed oświetleniem');
 
     check(source('src/sky/layers/Clouds.js').includes('this.weather?.snowShare'), 'Zasłona opadu jest jasna, gdy pada śnieg');
 }
@@ -708,7 +717,7 @@ const SUMMER = middle(1);
 
     const map = source('src/ui/TerrainMap.js');
 
-    check(map.includes('snowCover(0, sample.temp, sample.tempSlow)') && map.includes('snowShare(sample.temp) > 0.5 ? C.snowfall : C.rain') && map.includes("'pokrywa śnieżna'"), 'Mapa pogody: pokrywa śnieżna i opad śniegu');
+    check(map.includes('weather.map.snowAt(x, z, y)') && map.includes('snowShare(sample.temp) > 0.5 ? C.snowfall : C.rain') && map.includes("'pokrywa śnieżna'"), 'Mapa pogody: pokrywa śnieżna i opad śniegu');
 
     const gameSource = source('src/game/Game.js');
 
@@ -717,8 +726,8 @@ const SUMMER = middle(1);
     check(gameSource.includes('this.weather.update(this.time.days, dt, this.camera.position.x, this.camera.position.z, this.camera.position.y)'), 'Pogoda zna wysokość gracza');
     check(gameSource.includes('const rain = fall * (1 - weather.snowShare);') && gameSource.includes('this.rainStreaks.update(dt, this.camera, rain, drizzle'), 'Krople deszczu tylko dla ciekłej części opadu');
     check(gameSource.includes('this.snowFall.update(dt, snow, smoothstep(-7, 0.5, cold), this.weather.wind, weather.snowCover, this.sky.state)'), 'Płatki dostają natężenie, rodzaj śniegu, wiatr i pokrywę');
-    check(gameSource.includes('weather.addPrecipitation(this.camera.position.x, this.camera.position.z, surfaceFall, dt / DAY_SECONDS)'), 'Opad z komendy zasypuje ziemię niezależnie od wysokości kamery');
-    check(gameSource.includes('leafSeasonUniforms.uLeafSnow.value = this.weather.snowSurfaces ? this.weather.snowCover : 0'), 'Śnieg na liściach leży wtedy, gdy leży na ziemi');
+    check(gameSource.includes('this.weather.precipitationOverride = this.rainOverride'), 'Opad z komendy zasypuje ziemię niezależnie od wysokości kamery');
+    check(gameSource.includes('leafSeasonUniforms.uLeafSnow.value = this.weather.snowSurfaces ? this.weather.treeSnowCover : 0'), 'Śnieg na liściach ma osobną pamięć');
     check(gameSource.includes("this.sounds.play('step_snow', { volume })") && gameSource.includes('this.rainStreaks.shelter.roof(feet.x, feet.z) <= feet.y + 0.6'), 'Kroki po śniegu skrzypią (pod gołym niebem)');
     check(gameSource.includes("this.weather.snowSurfaces = settings.get('snowCover')"), 'Ustawienie trafia do pogody');
     check(gameSource.includes('2.2 * (this.snowNow ?? 0) + 0.7 * (this.snowFall?.driftLevel ?? 0)'), 'Śnieg i zamieć ograniczają widoczność');

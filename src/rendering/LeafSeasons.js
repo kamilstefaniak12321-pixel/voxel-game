@@ -33,7 +33,7 @@ const GREY = [134, 124, 112], LITTER_BROWN = [128, 92, 56], SNOW = [238, 242, 24
 // Pora = 1. Pierwsze przebarwienia pod koniec lata, potem pełna jesień.
 // Jesienne tony gasną jeszcze pod zimową szarością, zanim spod niej
 // wyjdzie wiosenna zieleń.
-export const LEAF_TIMES = { turn: [1.82, 2.56], grey: [2.7, 3.32], fade: 0.43, shift: 0.3, snow: 0.5 };
+export const LEAF_TIMES = { turn: [1.82, 2.56], grey: [2.7, 3.32], fade: 0.43, shift: 0.3, snow: 0.79 };
 const FRESH = new THREE.Vector3(1.43, 1.24, 0.94);
 const BLOSSOM_LEAVES = toLinear([81, 142, 49]);
 
@@ -249,7 +249,8 @@ export const LEAF_VERTEX_GLSL = `
             float bits = leafCode - ${LEAF_CODE_FIRST}.0;
             vec2 place = (modelMatrix * vec4(position, 1.0)).xz;
             leafData(int(floor(bits / 8.0)), place, vLeaf, vLeafColor);
-            vLeaf.y = mod(floor(bits / 2.0), 4.0) / 3.0 * max(normal.y, 0.0);
+            // Wysokość sprzed kołysania trzyma płat na gałęzi.
+            vLeaf.y = position.y;
             vLeaf.w = mod(bits, 2.0);
         }
         else if (leafCode < 255.0) {
@@ -283,15 +284,29 @@ export const LEAF_FRAGMENT_GLSL = `
         }
         else if (vLeaf.x > 0.5 && uLeafSeason > 0.0) {
             diffuseColor.rgb = leafAtSeason(diffuseColor.rgb, vTint.rgb, vLeaf, vLeafColor, tintMask, false);
-            // Zimą cienki śnieg na wierzchu - piksel po pikselu.
-            float leafCover = uSnow.x > 0.0 && vLeaf.y > 0.0 ? snowCoverAt(vWorldPosition) : uLeafSnow;
-            float leafSnowCover = leafCover * vLeaf.y * ${LEAF_TIMES.snow.toFixed(2)};
-            if (leafSnowCover > 0.0) {
-                vec3 leafWorld = vSkyDirection + cameraPosition;
-                // Płaty po kilka pikseli z postrzępionym brzegiem, nie "sól".
-                float leafFlake = mix(leafHash(floor(leafWorld.xz * 16.0 + 0.01)), leafHash(floor(leafWorld.xz * 4.0 + 0.01) + 7.0), 0.55);
-                diffuseColor.rgb = mix(diffuseColor.rgb, uLeafSnowColor, step(leafFlake, leafSnowCover) * 0.9);
+            #ifndef WATER_SURFACE_RENDER
+            // Wierzchy pod niebem łapią śnieg. Ściółka ma bilans ziemi.
+            float leafOpen = smoothstep(0.16, 0.63, blockSky) * step(-0.1, vWorldNormal.y);
+            if (leafOpen > 0.0 && (uSnow.x > 0.0 || uLeafSnow > 0.0)) {
+                float leafCover = uSnow.x <= 0.0 ? uLeafSnow :
+                    (vLeaf.w > 0.5 ? snowCoverAt(vWorldPosition) : treeSnowAt(vWorldPosition));
+                if (leafCover > 0.005) {
+                    // Piksele jak na liściu 16 × 16, także z paczką HD.
+                    vec2 texel = floor(vMapUv * vec2(textureSize(uAtlasAverage, 0)) * 16.0);
+                    float tuft = leafHash(floor(texel * vec2(0.25, 0.5)) + floor(vLeaf.y - 0.001));
+                    float leafFlake = mix(leafHash(texel), tuft, 0.49);
+                    // Nierówne czapy schodzą coraz niżej po bokach korony,
+                    // zwłaszcza od strony, z której wiatr niesie płatki.
+                    float rim = fract(vLeaf.y - 0.001) + 0.23 * (0.5 - tuft);
+                    float windward = max(0.0, -dot(uSnowWind, vWorldNormal.xz));
+                    float side = 0.34 + 0.15 * windward + 0.68 * smoothstep(0.24, 0.88, rim);
+                    float catchment = mix(side * (1.0 - vLeaf.w), 1.0, max(0.0, vWorldNormal.y));
+                    float cover = leafCover * leafOpen * catchment * ${LEAF_TIMES.snow.toFixed(2)};
+                    float flake = smoothstep(leafFlake, leafFlake + 0.035, cover);
+                    diffuseColor.rgb = mix(diffuseColor.rgb, uLeafSnowColor, flake * 0.98);
+                }
             }
+            #endif
         }`;
 
 export const FAR_FLORA_PARS_GLSL = PALETTE_GLSL + SEASON_COLOR_GLSL;

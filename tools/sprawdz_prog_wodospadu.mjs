@@ -123,6 +123,7 @@ try {
 
 const shader = { ...THREE.ShaderLib.lambert, uniforms: {} };
 waterMaterial.onBeforeCompile(shader, { capabilities: { isWebGL2: true } });
-assert.match(shader.fragmentShader, /if \(fallSide \|\| fallTop\)/);
+assert.match(shader.fragmentShader, /if \(fallSide \|\| \(fallTop && frozen < 1\.0\)\)/,
+    'Spadek płynie bez przerwy, na progu nie rysujemy smug przez lód');
 assert.match(shader.fragmentShader, /waterfallPixel\(uCloudNoise, sheet, depth, uTime, fallColor\)/);
 console.log('OK: ciągłość wodospadu od progu, cztery kierunki, osiem poziomów, granice chunków i naturalny spadek.');

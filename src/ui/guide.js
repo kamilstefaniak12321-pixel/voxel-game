@@ -317,6 +317,8 @@ export const GUIDE = [
         lines: [
             'Obserwuj księżyc. Nów rozpoczyna nową porę roku, a pełnia wypada w jej środku. Pierwsze zmiany widać już kilka dni przed nowiem.',
             'Wiosną zakwitają wiśnie i częściej spotkasz pary ptaków. Latem uważaj na burze. Jesienią bobry znoszą zapasy, a część stad odlatuje. Zimą szukaj ryb głębiej.',
+            'Gdy sypie śnieg, gałęzie bieleją szybciej niż ziemia. Wiatr strąca z nich śnieg, a ciepły deszcz przyspiesza roztopy.',
+            'Rzeki i jeziora zamarzają od brzegów. W nurcie lód puszcza wcześniej. Cienki, przejrzysty lód cię nie utrzyma. Na grubej tafli kucnij, żeby szybciej wyhamować.',
             'Rok ma cztery pory po 8 dni. Każda roślina owocuje w swojej: wiosną truskawki i poziomki, latem maliny, porzeczki, agrest i borówki, jesienią aronia, leszczyna, żurawina i oliwki.',
             'Poza swoją porą roślina wygląda jak bez owoców i nie rośnie. Zimą nie rośnie nic - także sadzonki drzew.',
             'Na zimę zostają tylko owoce dzikiej róży, rokitnika i żurawiny: da się je zebrać, ale nowe nie urosną do następnej pory.',

@@ -922,6 +922,7 @@ export class World {
         }
 
         this.version++;
+        this.ice?.blockChanged(x, y, z, id, previousId);
 
         this.onBlockSet?.(x, y, z, id, previousId, fluidUpdate);
 
@@ -1690,6 +1691,7 @@ export class World {
         this.fluids?.chunkLoaded(chunk);
         this.publishFarChunk(chunk, data.farLayers);
         this.generation.applied(performance.now() - started);
+        this.ice?.invalidate(chunk.cx, chunk.cz);
         this.onChunkReady?.(chunk);
         return chunk;
     }
@@ -1854,6 +1856,7 @@ export class World {
         this.generation?.retain((qx, qz) => qx !== cx || qz !== cz);
         this.publishFarChunk(chunk);
         this.fluids?.chunkLoaded(chunk);
+        this.ice?.invalidate(cx, cz);
         this.onChunkReady?.(chunk);
 
         return chunk;
@@ -2090,6 +2093,7 @@ export class World {
 
         if (this.farLayerTracking) this.farLayers.unload(this, chunk, key);
         this.chunks.delete(key);
+        this.ice?.unload(chunk);
 
         this.dirtyChunks.delete(chunk);
 

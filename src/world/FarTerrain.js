@@ -52,6 +52,8 @@ import { cloudUniforms, CLOUD_SHADOW_GLSL } from '../weather/cloudShader.js';
 import { SEA_CREST_GLSL, SEA_FOAM_GLSL } from '../rendering/WaterWave.js';
 import { WATER_FRESNEL_GLSL, WATER_SHALLOW_RGB } from '../rendering/WaterOptics.js';
 import { WATER_REFLECTION_GLSL } from '../rendering/WaterSurface.js';
+import { iceUniforms } from '../rendering/IceMap.js';
+import { ICE_SURFACE_GLSL } from '../rendering/IceSurface.js';
 import { waterReflectionUniforms } from '../rendering/WaterReflections.js';
 import { WATERFALL_AVERAGE_GLSL } from '../rendering/WaterfallPixels.js';
 
@@ -292,7 +294,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
 
     material.onBeforeCompile = (shader) => {
 
-        Object.assign(shader.uniforms, skyUniforms, viewUniforms, leafSeasonUniforms, meteorLightUniforms, shadowUniforms, chunkMaskUniforms, cloudUniforms, waterReflectionUniforms, {
+        Object.assign(shader.uniforms, skyUniforms, viewUniforms, leafSeasonUniforms, meteorLightUniforms, shadowUniforms, chunkMaskUniforms, cloudUniforms, waterReflectionUniforms, iceUniforms, {
             uLodTint: { value: lodColor },
             uLodDebug: lodDebug,
             uCellSize: { value: cellSize },
@@ -306,6 +308,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                 '#include <common>',
                 `#include <common>
                 varying vec3 vFarWorld;
+                varying float vFarTree;
                 varying vec2 vFarFlatXZ;
                 varying vec2 vFarMaskXZ;
                 varying vec2 vFarSide;
@@ -381,6 +384,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                 // z wodą daleka woda nie wystaje nad bliską); kurtyna.
 
                 float farFlag = floor(color.a * 255.0 + 0.5);
+                vFarTree = 0.0;
                 if (uLeafSeason > 0.0 && farFlag < 255.0) {
                     if (farFlag > ${FAR_GRASS}.0 && farFlag <= ${FAR_GRASS + 7}.0) {
                         vColor.rgb = grassAtSeason(vColor.rgb, (farFlag - ${FAR_GRASS}.0) / 7.0);
@@ -388,6 +392,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                     else {
                         int palette = int(farFlag) - (farFlag >= ${FAR_LEAF}.0 ? ${FAR_LEAF} : ${FAR_CURTAIN_LEAF});
                         if (palette >= 0 && palette < ${LEAF_PALETTE_LIMIT}) {
+                            vFarTree = 1.0;
                             vec4 leaf, tone;
                             leafData(palette, farFlatWorld.xz, leaf, tone);
                             vColor.rgb = leafAtSeason(vColor.rgb, vec3(1.0), leaf, tone, 1.0, true);
@@ -505,6 +510,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                 '#include <common>',
                 `#include <common>
                 varying vec3 vFarWorld;
+                varying float vFarTree;
                 varying vec3 vFarCanopy;
                 varying vec2 vFarFlatXZ;
                 varying vec2 vFarMaskXZ;
@@ -516,6 +522,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                 uniform float uFogBrightness;
                 uniform float uTime;
                 uniform float uPixelAngle;
+                uniform float uCellSize;
                 uniform float uNightDesaturation;
                 uniform vec3 uNightTint;
                 uniform vec3 uLodTint;
@@ -531,6 +538,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                 ${METEOR_LIGHT_GLSL}
                 ${FAR_TERRAIN_SHADOW_GLSL}
                 ${CLOUD_SHADOW_GLSL}
+                ${ICE_SURFACE_GLSL}
                 ${SEA_CREST_GLSL}
                 ${SEA_FOAM_GLSL}
 
@@ -609,9 +617,11 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                 // z daleka widać białe góry nad zielonymi dolinami i to,
                 // dokąd doszła zima. Płaty z grubego szumu; strome ściany
                 // bieleją tylko trochę, woda wcale.
-                if (uSnow.x > 0.0) {
+                if (uSnow.x > 0.0 && farSurfaceWater < 0.5 && vFarSeaSurface > -1.5) {
 
-                    float farSnow = snowCoverAt(vFarWorld);
+                    // Wysokość sprzed zgięcia horyzontu w kulę.
+                    vec3 snowPoint = vec3(vFarMaskXZ.x, vFarCell.y * uCellSize, vFarMaskXZ.y);
+                    float farSnow = vFarTree > 0.5 ? treeSnowAt(snowPoint) : snowCoverAt(snowPoint);
 
                     if (farSnow > 0.01) {
 
@@ -622,7 +632,8 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                         // (Ściany stopni bieleją w jednej czwartej - tyle, ile
                         // z bliska zajmuje ośnieżony pasek trawy na boku bloku.)
                         farSnow = smoothstep(farPatch * 0.85, farPatch * 0.85 + 0.2, farSnow * 1.08) * (1.0 - farWater);
-                        diffuseColor.rgb = mix(diffuseColor.rgb, uSnowColor, farSnow * mix(0.25, 0.94, farUp));
+                        float snowLight = mix(mix(0.25, 0.94, farUp), mix(0.43, 0.8, farUp), vFarTree);
+                        diffuseColor.rgb = mix(diffuseColor.rgb, uSnowColor, farSnow * snowLight);
 
                     }
 
@@ -650,6 +661,23 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                     float crest = range < 220.0 ? seaCrest(vFarMaskXZ, uTime, uSea.yz) : 0.0;
                     farFoam = seaFoamAt(uCloudNoise, vFarMaskXZ, uSea.yz, uTime, uSea.x, crest, range);
                     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.94, 0.97), farFoam * 0.9);
+                }
+
+                // Kolumna i poziom wody sprzed wygięcia terenu w kulę.
+                // Również duża, scalona ściana odczytuje lód co blok.
+                float farIce = 0.0;
+                float farIceSnow = 0.0;
+                if (farSurfaceWater > 0.5 && uIceActive > 0.0) {
+                    float y = floor(vFarCell.y * uCellSize) + ${WATER_SURFACE.toFixed(4)};
+                    vec3 surface = vec3(vFarMaskXZ.x, y, vFarMaskXZ.y);
+                    farIce = surfaceIceAt(surface);
+                    if (farIce > 0.0) {
+                        vec3 ray = surface - cameraPosition;
+                        float footprint = uPixelAngle * dot(ray, ray) / max(abs(ray.y), 0.01);
+                        vec3 ice = iceAlbedo(surface, farIce, footprint, farIceSnow);
+                        diffuseColor.rgb = mix(diffuseColor.rgb, ice, iceFilm(farIce));
+                        farFoam *= 1.0 - iceFilm(farIce);
+                    }
                 }
 
                 // Klasyczny widok: każda kratka trochę jaśniejsza albo
@@ -749,7 +777,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                         float lod = log2(max(1.0, footprint * 4.0));
                         vec2 uv = (vFarMaskXZ - vec2(0.17, 0.12) * uTime) / vec2(91.0, 39.0);
                         vec2 ripple = textureLod(uCloudNoise, uv, lod).ar - 0.5;
-                        ripple *= 0.36 * (1.0 - smoothstep(1.0, 3.5, footprint));
+                        ripple *= 0.36 * (1.0 - smoothstep(1.0, 3.5, footprint)) * (1.0 - iceFilm(farIce));
                         waterNormal = normalize(waterNormal + vec3(ripple.x * 0.11, 0.0, ripple.y * 0.13));
                     #endif
                     float facing = clamp(dot(-ray, waterNormal), 0.0, 1.0);
@@ -769,6 +797,7 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
                     // także w widoku izolującym odblaski materiału.
                     float fresnel = ${WATER_FRESNEL_GLSL};
                     fresnel *= (1.0 - farFoam) * uLightingMaterial.y;
+                    fresnel *= iceReflection(farIce, farIceSnow);
                     outgoingLight *= 1.0 - fresnel;
                     diagnosticSpecular += waterSky * fresnel;
                 }

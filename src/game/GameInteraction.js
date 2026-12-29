@@ -65,6 +65,7 @@ import { STATES, isNight, COLD_STATES, SLEEP_WARMTH } from './Wellbeing.js';
 const COLD_ORDER_UP = ['warm', 'chilly', 'cold'];
 import { getFood } from '../items/foods.js';
 import { POT, POT_WATER } from '../items/cooking.js';
+import { hasSolidIce } from '../world/SurfaceIce.js';
 import { COMPOST, COMPOST_BOWL } from '../items/spoilage.js';
 import { FERTILIZERS, fertilizerOf, isFieldBlock, canFertilize } from '../blocks/fertilizers.js';
 
@@ -1166,6 +1167,12 @@ export class GameInteraction {
 
         if (item?.type !== POT) {
             return false;
+        }
+
+        const { x, y, z } = hit.block;
+        if (hasSolidIce(this.world, x, y, z)) {
+            this.onNotice?.('Tu jest lód. Poszukaj otwartej wody.');
+            return true;
         }
 
         if (item.count === 1) {

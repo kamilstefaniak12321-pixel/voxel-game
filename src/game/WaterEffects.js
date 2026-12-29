@@ -13,6 +13,7 @@ import {
 
 import { viewUniforms } from '../rendering/viewUniforms.js';
 import { waterSurfaceHeight } from '../world/WaterSurface.js';
+import { hasSolidIce } from '../world/SurfaceIce.js';
 import { WaterfallAudio } from '../audio/WaterfallAudio.js';
 
 // ------------------------------------------------------------
@@ -374,6 +375,7 @@ export class WaterEffects {
                     ) {
 
                         const x = cx + dx, z = cz + dz;
+                        if (hasSolidIce(world, x, y, z)) break;
                         const flow = world.getWaterFlow ? world.getWaterFlow(x, y, z) : world.getFlow?.(x, z);
                         const flowing = isFlowingWaterId(world.getBlockId(x, y, z)) || !!flow;
                         const sum = sums[flowing ? 0 : 1];

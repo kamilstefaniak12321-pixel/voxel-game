@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { WaterfallRippleSurface } from './WaterfallRippleSurface.js';
 import { plantWindUniforms } from './PlantWind.js';
 import { WATER_WAVE_GLSL } from './WaterWave.js';
+import { iceUniforms } from './IceMap.js';
+import { ICE_MASK_GLSL, ICE_WAVE_GLSL } from './IceSurface.js';
 import { viewUniforms, VIEW_GLSL } from './viewUniforms.js';
 import { skyUniforms } from '../sky/skyShader.js';
 import { SURFACE_LIGHTING_GLSL } from './SurfaceLighting.js';
@@ -45,7 +47,7 @@ function createMaterial(profile) {
     material.uniforms = { uRippleTime: { value: 0 }, uRippleClock: { value: 0 }, uRippleAmount: { value: 1 },
         uRippleProfile: { value: profile } };
     material.onBeforeCompile = shader => {
-        Object.assign(shader.uniforms, material.uniforms, plantWindUniforms, viewUniforms, skyUniforms, shadowUniforms, waterEffectLightUniforms);
+        Object.assign(shader.uniforms, material.uniforms, plantWindUniforms, viewUniforms, skyUniforms, shadowUniforms, waterEffectLightUniforms, iceUniforms);
         shader.vertexShader = shader.vertexShader
             .replace('#include <common>', `#include <common>
                 uniform float uTime;
@@ -61,10 +63,11 @@ function createMaterial(profile) {
                 varying vec3 vRippleMeta;
                 varying vec4 vRippleLight;
                 varying vec2 vRippleLife;
-                ${WATER_WAVE_GLSL}`)
+                ${WATER_WAVE_GLSL}
+                ${ICE_WAVE_GLSL}`)
             .replace('#include <begin_vertex>', `#include <begin_vertex>
                 vec3 rippleWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
-                float rippleWave = (waterWave(rippleWorld.xz, uTime) * uWaveHeight + seaSwell(rippleWorld, uTime)) * rippleMeta.x;
+                float rippleWave = iceWave(rippleWorld, waterWave(rippleWorld.xz, uTime) * uWaveHeight + seaSwell(rippleWorld, uTime)) * rippleMeta.x;
                 transformed.y += rippleWave;
                 rippleWorld.y += rippleWave;
                 vRippleWorld = rippleWorld.xz;
@@ -90,6 +93,7 @@ function createMaterial(profile) {
                 varying vec4 vRippleLight;
                 varying vec2 vRippleLife;
                 ${VIEW_GLSL}
+                ${ICE_MASK_GLSL}
                 ${SURFACE_LIGHTING_GLSL}
                 ${WATER_EFFECT_DYNAMIC_LIGHT_GLSL}
                 ${SHADOW_GLSL}
@@ -98,6 +102,8 @@ function createMaterial(profile) {
                 #endif`)
             .replace('#include <map_fragment>', `
                 if (uUnderwater > 0.5) discard;
+                diffuseColor.a *= 1.0 - iceFilm(surfaceIceAt(vRipplePosition));
+                if (diffuseColor.a <= 0.0) discard;
                 // A world-aligned 16px/block pattern keeps the game's pixel
                 // scale while the shared phase moves outwards continuously.
                 vec2 pixel = (floor(vRippleWorld * 16.0) + 0.5) / 16.0;

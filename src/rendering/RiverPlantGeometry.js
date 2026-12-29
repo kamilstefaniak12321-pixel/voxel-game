@@ -1,5 +1,6 @@
 import { WATER_SURFACE } from '../config.js';
 import { createPixelPlant } from './PixelPlantBuilder.js';
+import { isKelp, isMarine, marineTemplate } from './MarineGeometry.js';
 import { makeTuftTemplate } from './TuftGeometry.js';
 import { getBlueberryFaces } from './BlueberryGeometry.js';
 import { getFruitBushFaces } from './FruitBushGeometry.js';
@@ -58,9 +59,10 @@ function randomFor(seed) {
     };
 }
 
-function makeTemplate(kind, variant, waterlogged) {
+function makeTemplate(kind, variant, waterlogged, mask) {
     const random = randomFor(8191 + variant * 6299);
     const pick = n => Math.floor(random() * n);
+    if (isMarine(kind)) return marineTemplate(kind, variant, pick, linear, mask);
     const floating = kind === 'lily' || kind === 'duckweed';
     const movement = floating ? 255 : kind === 'milfoil' ? 128 : 0;
     const height = kind === 'cattail' ? 1.9 : kind === 'loosestrife' ? 1.25 : kind === 'propagule' ? 1.6 : 1;
@@ -201,7 +203,8 @@ export function getRiverPlantFaces(kind, variant, waterlogged = false, tuft = nu
     }
     const normalizedVariant = variant & 7;
     // Duża roślina (tuft.wide): maska litych bloków obok (ChunkMesher reachMask).
-    const carpetMask = tuft?.carpet || tuft?.coating || tuft?.bracket ? mask & 0xfff : tuft?.wide ? mask & 0x1ffff : 0;
+    const carpetMask = tuft?.carpet || tuft?.coating || tuft?.bracket ? mask & 0xfff
+        : tuft?.wide ? mask & 0x1ffff : isKelp(kind) ? mask & 1 : 0;
     const key = `${kind}:${normalizedVariant}:${waterlogged ? 1 : 0}:${carpetMask}`;
     let faces = cache.get(key);
     if (faces) {
@@ -209,7 +212,7 @@ export function getRiverPlantFaces(kind, variant, waterlogged = false, tuft = nu
         cache.set(key, faces);
         return faces;
     }
-    faces = tuft ? makeTuftTemplate(tuft, normalizedVariant, carpetMask) : makeTemplate(kind, normalizedVariant, waterlogged);
+    faces = tuft ? makeTuftTemplate(tuft, normalizedVariant, carpetMask) : makeTemplate(kind, normalizedVariant, waterlogged, carpetMask);
     // Neighbor masks can create many variants during exploration/building.
     // These are deterministic derived models: eviction never changes blocks,
     // silhouettes, vertex order, or arrays already held by an active animation.
@@ -229,7 +232,9 @@ export function getRiverPlantFaces(kind, variant, waterlogged = false, tuft = nu
 // i przesunięcia - brzegi kobierców sąsiadów i ściany muszą pasować.
 // Duża roślina (wystaje poza komórkę) też - maska sąsiadów jest w kierunkach
 // świata.
-export function plantTransform(x, y, z, tuft) {
+export function plantTransform(x, y, z, tuft, kind) {
     const transform = riverPlantTransform(x, y, z);
+    // Kelp joints must share the same centre across all Y levels.
+    if (isKelp(kind)) transform.x = transform.z = 0.5;
     return tuft?.carpet || tuft?.coating || tuft?.bracket || tuft?.wide ? { variant: transform.variant, cos: 1, sin: 0, x: 0.5, z: 0.5 } : transform;
 }

@@ -976,10 +976,11 @@ export class Biomes {
 
         // Plaża i wydmy.
 
-        if (
-            (sample.base < 1 && above <= this.shape.BEACH_HEIGHT && sample.depression < 0.05) ||
-            sample.dune > B.duneBiome
-        ) {
+        const beach = sample.coast
+            ? sample.coast === 'beach' || sample.coast === 'shingle'
+            : (sample.base < 1 && above <= this.shape.BEACH_HEIGHT && sample.depression < 0.05) ||
+                sample.dune > B.duneBiome;
+        if (beach) {
             info.biome = 'beach';
             return info.biome;
         }
@@ -990,6 +991,10 @@ export class Biomes {
         const snowLine = this.snowLine(baseTemperature, fields[4]);
 
         info.snowLine = snowLine;
+        if (sample.coast === 'cliff') {
+            info.biome = 'rocky';
+            return info.biome;
+        }
 
         // Na stromych ścianach śnieg się osuwa. Im wyżej nad granicą
         // śniegu, tym bardziej strome zbocza utrzymują pokrywę.

@@ -60,6 +60,29 @@ function fixture() {
 
 // Every stored level remains non-solid, but its liquid volume ends exactly at
 // its rendered height. The ray can start in the empty part of that same cell.
+{
+    const f = fixture();
+    f.world.generator = { seaLevel: 96 };
+    f.world.biomeAt = () => 'sea';
+    for (let y = 8; y <= 96; y++) f.set(0, y, 0, 'water');
+    const eye = new Vector3(0.5, 9.5, 0.5);
+    near(f.effects.depthBelowSurface(eye), 96.875 - eye.y, 'full ocean trench exceeds 64 blocks');
+    f.effects.game.sky = { state: { horizon: { r: 1, g: 1, b: 1 } } };
+    const { viewUniforms } = await import('../src/rendering/viewUniforms.js');
+    f.effects.depth = f.effects.depthBelowSurface(eye);
+    f.effects.updateFogColor(eye);
+    const deep = viewUniforms.uUnderwaterColor.value.clone();
+    eye.y = 94;
+    f.effects.depth = f.effects.depthBelowSurface(eye);
+    f.effects.updateFogColor(eye);
+    ok(viewUniforms.uUnderwaterColor.value.g > deep.g, 'reef gets more sunlight than the abyss');
+    near(viewUniforms.uOceanLight.value.x, 96.875, 'light follows the world sea surface');
+    f.world.biomeAt = () => 'lake';
+    f.effects.updateFogColor(eye);
+    eq(viewUniforms.uOceanLight.value.x, 0, 'marine light does not leak into lakes');
+    f.effects.setUnderwater(false);
+}
+
 for (let level = 0; level <= 8; level++) {
     const f = fixture(), id = waterIdForLevel(level);
     const height = level === 8 ? 1 : .875 * (8 - level) / 8;

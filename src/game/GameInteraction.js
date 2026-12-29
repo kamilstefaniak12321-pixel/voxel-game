@@ -1473,6 +1473,10 @@ export class GameInteraction {
 
     pickBlock(type) {
 
+        // Podwodna kolonia nie ma przedmiotu do wstawienia na pasek.
+        const definition = getBlockDefinition(type);
+        if (definition?.riverPlant?.waterlogged && definition.inventory === false) return;
+
         const inventory = this.inventory;
 
 

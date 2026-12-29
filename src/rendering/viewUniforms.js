@@ -92,6 +92,7 @@ export const viewUniforms = {
     uUnderwater: { value: 0 },
     uUnderwaterColor: { value: new THREE.Color() },
     uUnderwaterDensity: { value: 0.08 },
+    uOceanLight: { value: new THREE.Vector3() }, // powierzchnia, nasłonecznienie, czas
 
     // Mgła chmury (od 1.46.0): kamera w niskiej chmurze - xyz kolor
     // chmury (liniowy), w gęstość (0 - bez mgły). Ustawia Game.

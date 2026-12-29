@@ -43,6 +43,7 @@ export const TEXTS = {
     terrain: 'Teren',
     terrainType: (name) => `Teren: ${name}`,
     terrainNotes: {
+        'realistic-coast': 'Górskie rzeki wpadają do morza wśród plaż i klifów. Pod wodą znajdziesz rafy koralowe, lasy wodorostów i głębokie rowy oceaniczne.',
         'realistic-shores': 'Z ośnieżonych gór spływają rzeki. W dolinach wiją się między żwirowymi łachami i szuwarami aż do jezior i mórz.',
         'realistic-rivers': 'Z ośnieżonych gór spływają rzeki. W dolinach łączą się w coraz szersze koryta i wiją się wśród łąk i lasów aż do jezior i mórz.',
         'realistic-alpine': 'Rozległe pasma górskie z ośnieżonymi szczytami, doliny rzek i łagodne podgórza. Niżej rozciągają się lasy, łąki i wybrzeża oceanów.',

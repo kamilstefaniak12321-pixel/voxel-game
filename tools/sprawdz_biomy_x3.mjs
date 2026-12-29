@@ -180,18 +180,20 @@ function forestRuns(terrain, min) {
 
 // --- Typ terenu nowych światów ---------------------------------------
 
-equal(DEFAULT_TERRAIN, 'realistic-shores', 'Nowy świat: szerokie rzeki i naturalne brzegi');
+equal(DEFAULT_TERRAIN, 'realistic-coast', 'Nowy świat z rozległymi plażami i klifami');
+check(TERRAIN_TYPES['realistic-shores'].developer === true && !TERRAIN_TYPES['realistic-shores'].hidden, 'Teren 1.59 w trybie programisty');
 check(TERRAIN_TYPES['realistic-rivers'].developer === true && !TERRAIN_TYPES['realistic-rivers'].hidden, 'Teren 1.57 w trybie programisty');
-equal(createWorldInfo('Nowy', 1).terrain, DEFAULT_TERRAIN, 'Dane nowego świata: szerokie rzeki');
+equal(createWorldInfo('Nowy', 1).terrain, DEFAULT_TERRAIN, 'Dane nowego świata z naturalnymi wybrzeżami');
 check(TERRAIN_TYPES['realistic-alpine'].developer === true && !TERRAIN_TYPES['realistic-alpine'].hidden, 'Teren 1.56 w trybie programisty');
 check(TERRAIN_TYPES['realistic-346'].developer === true && !TERRAIN_TYPES['realistic-346'].hidden, 'Teren 346 w trybie programisty');
 check(TERRAIN_TYPES.realistic.developer === true && !TERRAIN_TYPES.realistic.hidden, 'Dawny realistyczny: nowy świat tylko w trybie programisty');
-equal(Object.keys(TERRAIN_TYPES).filter((type) => !TERRAIN_TYPES[type].hidden && !TERRAIN_TYPES[type].developer), ['realistic-shores', 'classic'],
+equal(Object.keys(TERRAIN_TYPES).filter((type) => !TERRAIN_TYPES[type].hidden && !TERRAIN_TYPES[type].developer), ['realistic-coast', 'classic'],
     'Tereny przy tworzeniu świata (przygoda, kreatywny)');
-equal([terrainName(DEFAULT_TERRAIN), terrainName('realistic-alpine'), terrainName('realistic-346'), terrainName('realistic')],
-    ['Realistyczny', 'Realistyczny (1.56)', 'Realistyczny (346)', 'Realistyczny (dawny)'], 'Nazwy terenów');
+equal([terrainName(DEFAULT_TERRAIN), terrainName('realistic-shores'), terrainName('realistic-alpine'), terrainName('realistic-346'), terrainName('realistic')],
+    ['Realistyczny', 'Realistyczny (1.59)', 'Realistyczny (1.56)', 'Realistyczny (346)', 'Realistyczny (dawny)'], 'Nazwy terenów');
 check(createGenerator('realistic', SEED).shapeName === 'legacy' && createGenerator('realistic-346', SEED).shapeName === 'tall', 'Numery terenów znaczą to samo co dotąd');
-check(TEXTS.terrainNotes[DEFAULT_TERRAIN]?.includes('rzeki') && TEXTS.terrainNotes['realistic-alpine'].includes('górskie') &&
+check(TEXTS.terrainNotes[DEFAULT_TERRAIN]?.includes('rzeki') && TEXTS.terrainNotes[DEFAULT_TERRAIN].includes('plaże') &&
+    TEXTS.terrainNotes['realistic-shores'].includes('rzeki') && TEXTS.terrainNotes['realistic-alpine'].includes('górskie') &&
     TEXTS.terrainNotes['realistic-346'].includes('346') &&
     !/prób/i.test(TEXTS.terrainNotes['realistic-346']) && TEXTS.terrainNotes.realistic.includes('Dawny'),
     'Opisy terenów w menu');

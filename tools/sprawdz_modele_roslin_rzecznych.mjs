@@ -91,7 +91,8 @@ for(const [x,y,z] of [[0,50,0],[-1,50,-17],[183,50,-243],[16,2,16]]) {
     assert.equal(builder.finish().length,6, 'Adjacent pixels must form one cuboid');
 }
 
-const aquatic = ['water_milfoil', 'water_lily', 'duckweed', 'cattail_water'];
+const { MARINE_BLOCKS } = await import('../src/blocks/riverPlants.js');
+const aquatic = ['water_milfoil', 'water_lily', 'duckweed', 'cattail_water', ...Object.keys(MARINE_BLOCKS)];
 const water = getBlockId('water');
 function fixture() {
     const chunk = new Chunk(0, 0);
@@ -134,6 +135,30 @@ for (const species of aquatic) {
             `${species}: water top/bottom/side flag must not inherit plant phase`);
     }
     before.dispose(); after.dispose();
+}
+
+// The joint between successive kelp blocks must agree after rotation and
+// upload to the shader, even when the lower stem is rooted in the seabed.
+{
+    const { chunk, world } = fixture();
+    for (const [i, type] of ['sand', 'kelp_stem', 'kelp_stem', 'kelp_tip', 'water'].entries()) {
+        chunk.setId(8, i + 2, 8, getBlockId(type));
+    }
+    const mesh = buildChunkGeometry(chunk, world);
+    const positions = groupData(mesh, 1, 'position');
+    const motion = groupData(mesh, 1, 'plantMotion');
+    const rings = [new Set(), new Set(), new Set()];
+    for (let i = 0; i < positions.length / 3; i++) {
+        const [x, y, z] = positions.slice(i * 3, i * 3 + 3);
+        if (!Number.isInteger(y)) continue;
+        assert.equal(motion[2 * i], y === 3 ? 0 : 112);
+        assert.equal(motion[2 * i + 1], 160);
+        rings[y - 3].add([x, z].join(','));
+    }
+    assert.equal(rings[0].size, 4);
+    assert.deepEqual(rings[0], rings[1]);
+    assert.deepEqual(rings[1], rings[2]);
+    mesh.dispose();
 }
 
 // Boundary culling must canonicalize a different species in the neighbouring

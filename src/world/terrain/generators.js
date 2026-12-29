@@ -37,8 +37,19 @@ import { TestSiteGenerator } from './TestSiteGenerator.js';
 
 export const TERRAIN_TYPES = {
 
-    'realistic-shores': {
+    'realistic-coast': {
         name: 'Realistyczny',
+        worker: true,
+        requiresSupport: true,
+        create: (seed, naturalTrees) => new RealisticGenerator(seed, {
+            shape: 'alpine', naturalTrees, wideRivers: true, naturalBanks: true, naturalCoast: true
+        })
+    },
+
+    // Światy z 1.59 zachowują dawną linię brzegową mórz.
+    'realistic-shores': {
+        name: 'Realistyczny (1.59)',
+        developer: true,
         worker: true,
         requiresSupport: true,
         create: (seed, naturalTrees) => new RealisticGenerator(seed, {

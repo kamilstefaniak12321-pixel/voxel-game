@@ -16,7 +16,7 @@ import { shrubBlocks } from './shrubs.js';
 import { lowPlantBlocks } from './lowPlants.js';
 import { vineBlocks } from './vines.js';
 import { fallenFruitBlocks } from './fallenFruit.js';
-import { RIVER_PLANT_BLOCKS } from './riverPlants.js';
+import { RIVER_PLANT_BLOCKS, MARINE_BLOCKS } from './riverPlants.js';
 import { BLUEBERRY_STAGES, BLUEBERRY_TEXTURE, blueberryIcon } from './blueberry.js';
 import { FRUIT_BUSH_PROFILES } from '../rendering/FruitBushGeometry.js';
 import { PLANT_PACKS, PLANT_PIXELS, plantStageType, plantTile } from './plantPacks.js';
@@ -76,7 +76,8 @@ export const AIR_ID = 0;
 //                           i spalona ziemia, która zarasta (1.48.0 - burnt.js),
 //   16307-16308             dymarka i płonąca dymarka (1.51.0 - items/metal.js),
 //   16309-16314             luźne kamienie do zbierania (looseRocks.js),
-//   16090-16099, 16315-16399, 16600-65279 wolne na przyszłość.
+//   16315-16321             koralowce, listownice i trawa morska (riverPlants.js),
+//   16090-16099, 16322-16399, 16600-65279 wolne na przyszłość.
 
 export const MAX_BLOCK_ID = 65279;
 
@@ -1409,6 +1410,7 @@ export const BLOCK_TYPES = {
     ...fallenFruitBlocks(FRUIT_BUSHES),
 
     ...RIVER_PLANT_BLOCKS,
+    ...MARINE_BLOCKS,
 
     ...FLOWING_WATER_BLOCKS,
 

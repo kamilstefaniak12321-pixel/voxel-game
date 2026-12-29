@@ -10,6 +10,7 @@ import { plantWindUniforms, PLANT_WIND_GLSL, TREE_SWAY_GLSL } from './PlantWind.
 import { swayScale } from '../blocks/treeSway.js';
 import { treeShakeUniforms, TREE_SHAKE_GLSL } from './TreeShake.js';
 import { WATER_WAVE_GLSL, SEA_FOAM_GLSL } from './WaterWave.js';
+import { SURF_WAVE_GLSL, SURF_FOAM_GLSL } from './CoastalSurf.js';
 import { WATER_SHALLOW_RGB } from './WaterOptics.js';
 import { waterReflectionUniforms } from './WaterReflections.js';
 import { WATER_SURFACE_GLSL, WATER_TRANSMISSION_GLSL, WATER_OPACITY_GLSL, WATER_LIGHT_GLSL } from './WaterSurface.js';
@@ -419,6 +420,26 @@ blockMaterial.onBeforeCompile = (shader, renderer, nested = false) => {
 
             // Ustawienie "Jasność" (viewUniforms.js).
 
+            if (uOceanLight.x > 0.0 && vWorldPosition.y < uOceanLight.x) {
+                float depth = uOceanLight.x - vWorldPosition.y;
+                float shallows = 1.0 - smoothstep(4.0, 26.0, depth);
+                float sun = uOceanLight.y * shallows * smoothstep(0.005, 0.24, blockSky);
+                // Światło rozproszone od piasku dociera także pod gałęzie korali.
+                outgoingLight += blockTexel * vec3(0.105, 0.175, 0.17) * sun;
+                #ifndef POTATO
+                    if (sun > 0.01) {
+                        vec2 p = (vWorldPosition.xz + depth * vec2(0.32, 0.18)) * 3.2;
+                        float t = uOceanLight.z;
+                        p += 0.78 * sin(p.yx * 0.8 + vec2(0.53, -0.46) * t)
+                            + 0.39 * cos(p * 1.71 + t * 0.7);
+                        vec3 rays = sin(vec3(p, dot(p, vec2(0.73, -0.91))) + vec3(0.6, -0.48, 0.37) * t);
+                        float focus = 1.0 - smoothstep(0.01, 0.25, abs(rays.x + rays.y + 0.68 * rays.z));
+                        outgoingLight *= 1.0 + vec3(0.35, 0.59, 0.52) * sun * focus *
+                            (0.25 + 0.75 * max(0.0, vWorldNormal.y));
+                    }
+                #endif
+                outgoingLight *= mix(vec3(1.0), vec3(0.24, 0.51, 0.75), smoothstep(15.0, 78.0, depth));
+            }
             outgoingLight = applyBrightness(outgoingLight, blockTexel);
 
             #include <opaque_fragment>`
@@ -504,6 +525,7 @@ blockMaterial.onBeforeCompile = (shader, renderer, nested = false) => {
                 uniform float uNightDesaturation;
                 uniform vec3 uNightTint;
                 uniform sampler2D uAtlasAverage;
+                uniform vec3 uOceanLight;
                 ${SKY_COLOR_GLSL}
                 ${AERIAL_SKY_GLSL}
                 ${VIEW_GLSL}
@@ -946,7 +968,7 @@ export const waterMaterial =
 // The existing chunk attribute doubles as water wave/face metadata. Defaults
 // also allow the empty prewarm geometry to compile this exact shader variant.
 waterMaterial.defaultAttributeValues = {
-    ...waterMaterial.defaultAttributeValues, plantMotion: [0, 1], surfaceProfile: [0, 0], canopyTint: [1, 1, 1]
+    ...waterMaterial.defaultAttributeValues, plantMotion: [0, 1], surfaceProfile: [0, 0], canopyTint: [1, 1, 1], tint: [0, 0, 0, 1]
 };
 
 waterMaterial.onBeforeCompile = (shader, renderer) => {
@@ -974,13 +996,17 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
             varying vec3 vWaterWorld;
             varying vec3 vWaterNormal;
             varying float vWaterFace;
-            ${WATER_WAVE_GLSL}`
+            varying vec3 vSurf;
+            ${WATER_WAVE_GLSL}
+            ${SURF_WAVE_GLSL}`
         )
         .replace(
             '#include <begin_vertex>',
             `#include <begin_vertex>
 
             vec3 waterWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+            // Woda ma tint.a = 1. Surowe RG przechowują bliskość brzegu i wysokość klifu.
+            vSurf = vec3(tint.rg, sign(tint.r));
 
             // Wierzchołki powierzchni falują: kilka fal
             // w różnych kierunkach. Zależy tylko od miejsca w świecie,
@@ -991,6 +1017,9 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
                 // (W sztormie po tafli morza idą jeszcze długie fale
                 // z wiatrem - WaterWave.js.)
                 float wave = waterWave(waterWorld.xz, uTime) * uWaveHeight + seaSwell(waterWorld, uTime);
+                if (vSurf.x > 0.0) {
+                    wave += surfLift(waterWorld.xz, vSurf.xy, uTime);
+                }
 
                 transformed.y += wave * plantMotion.x;
                 waterWorld.y += wave * plantMotion.x;
@@ -1024,7 +1053,9 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
             varying vec3 vWaterWorld;
             varying vec3 vWaterNormal;
             varying float vWaterFace;
+            varying vec3 vSurf;
             ${WATER_WAVE_GLSL}
+            ${SURF_WAVE_GLSL}
             ${CHUNK_MASK_GLSL}`
         )
         .replace(
@@ -1043,6 +1074,7 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
             }
 
             ${SEA_FOAM_GLSL}
+            ${SURF_FOAM_GLSL}
 
             ${WATERFALL_PIXEL_GLSL}
             ${WATER_SURFACE_GLSL}
@@ -1140,6 +1172,22 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
 
             }
 
+            // Przybój nie potrzebuje wiatru. Pochylenie fal porusza odbiciem.
+            #ifndef POTATO
+                vec3 surfNormal = cross(dFdx(vWaterWorld), dFdy(vWaterWorld));
+            #endif
+            if (vSurf.x > 0.0 && vWaterFace > 0.5 && !fallTop && uUnderwater < 0.5) {
+                vec2 surf = surfFoam(uCloudNoise, waterPlane, vSurf, uTime, uSeaFoam,
+                    max(waterTexels.x, waterTexels.y) / uAtlasTile);
+                seaWhite = max(seaWhite, surf.x);
+                waterFoam = max(waterFoam, surf.x * 0.71);
+                waterColor.rgb = mix(waterColor.rgb, vec3(0.13, 0.58, 0.56), surf.y * 0.32);
+                #ifndef POTATO
+                    ripple += surfNormal.xz * sign(surfNormal.y) / max(length(surfNormal), 1e-8)
+                        * (2.9 * waterDetail * smoothstep(0.0, 0.3, vSurf.x));
+                #endif
+            }
+
             diffuseColor *= waterColor;`
         )
         .replace(
@@ -1200,7 +1248,7 @@ waterMaterial.onBeforeCompile = (shader, renderer) => {
 
             }
 
-            // Piana sztormu ma własną biel - nie barwi jej kolor wody ani
+            // Piana sztormu i przyboju ma własną biel - nie barwi jej kolor wody ani
             // zabarwienie przy granicy dalekiego terenu.
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.94, 0.97), seaWhite * 0.9);`
         )

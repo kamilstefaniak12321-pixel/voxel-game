@@ -57,9 +57,11 @@ async function reload(world, expected, wideRivers) {
 }
 const alpine = await reload(createWorldInfo('Tatry', seed, 'realistic-alpine'), 'realistic-alpine', false);
 const rivers = await reload(createWorldInfo('Dolina', seed, 'realistic-rivers'), 'realistic-rivers', true);
-const banks = await reload(createWorldInfo('Szuwary', seed), 'realistic-shores', true);
+const banks = await reload(createWorldInfo('Szuwary', seed, 'realistic-shores'), 'realistic-shores', true);
+const coast = await reload(createWorldInfo('Wybrzeże', seed), 'realistic-coast', true);
 assert.equal(rivers.generator.shoreline, null);
-assert.ok(banks.generator.shoreline);
+assert.ok(banks.generator.shoreline && !banks.generator.coast);
+assert.ok(coast.generator.shoreline && coast.generator.coast);
 const previous = createGenerator('realistic-346', seed, true);
 assert.equal(previous.shapeName, 'tall');
 assert.equal(createGenerator('realistic', seed).shapeName, 'legacy');
@@ -97,6 +99,13 @@ await assert.rejects(join(), /Inna wersja gry/);
 connection.send = forward;
 const shoreRemote = (await join()).worldInfo();
 assert.deepEqual([shoreRemote.terrain, shoreRemote.naturalTrees, shoreRemote.seed], [banks.saved.terrain, true, seed]);
+host.game.world.generator = coast.generator;
+host.game.worldInfo = coast.saved;
+connection.send = hello => forward({ ...hello, terrains: hello.terrains.filter(type => type !== 'realistic-coast') });
+await assert.rejects(join(), /Inna wersja gry/);
+connection.send = forward;
+const coastRemote = (await join()).worldInfo();
+assert.deepEqual([coastRemote.terrain, coastRemote.naturalTrees, coastRemote.seed], [coast.saved.terrain, true, seed]);
 
 async function generate({ terrain, seed, naturalTrees }, module, request) {
     const worker = new Worker(new URL('./fixtures/chunk-generation-worker.mjs', import.meta.url), { workerData: { module } });
@@ -119,6 +128,7 @@ async function checkWorkers(generator, guest, cx, cz, spacing) {
     const near = await generate(guest, 'ChunkGenerationWorker', { type: 'chunk', cx, cz });
     assert.deepEqual(near.data.blocks, chunk.blocks);
     assert.deepEqual(near.data.flow, chunk.flow);
+    assert.deepEqual(near.data.waterBounds, chunk.waterBounds);
 
     const cells = 8;
     const start = index => (Math.floor((index + 0.5) * CHUNK_SIZE / spacing) - cells / 2) * spacing;
@@ -150,21 +160,32 @@ const changed = await checkWorkers(rivers.generator, remote, 12, -5, 2);
 assert.notDeepEqual(original.blocks, changed.blocks);
 const shore = await checkWorkers(banks.generator, shoreRemote, 12, -5, 2);
 assert.deepEqual(shore.flow, changed.flow);
+for (const river of [original, changed, shore]) {
+    assert.ok(river.flow?.some(value => value !== 0), 'Wybrany chunk musi zawierać nurt');
+}
+
+// Profil wybrzeża zachowuje koryto w głębi lądu. Przy morzu oba wątki
+// muszą z kolei użyć profilu gospodarza nawet po ponownym wczytaniu świata.
+const inland = new Chunk(shore.cx, shore.cz);
+coast.generator.generateChunk(inland);
+assert.deepEqual(inland.flow, shore.flow);
+assert.deepEqual(inland.blocks, shore.blocks);
+const sea = await checkWorkers(coast.generator, coastRemote, -36, 6, 2);
+assert.ok(sea.waterBounds?.some(value => value !== 0), 'Wybrany chunk musi obejmować morze');
 
 // Zapis utrwala bloki, a po odczycie generator sam odtwarza m.in. nurt.
-// Marker nad korytem sprawdza, że gra nie zastąpiła zapisu świeżym terenem.
-for (const [{ saved, storage }, river] of [[alpine, original], [rivers, changed], [banks, shore]]) {
-    const { cx, cz } = river;
-    assert.ok(river.flow?.some(value => value !== 0), 'Wybrany chunk musi zawierać nurt');
-    river.setId(9, 140, 9, getBlockId('terracotta'));
-    await storage.saveWorldAndChunks(saved, [river]);
+// Marker nad wodą sprawdza, że gra nie zastąpiła zapisu świeżym terenem.
+for (const [{ saved, storage }, sample] of [[alpine, original], [rivers, changed], [banks, shore], [coast, sea]]) {
+    const { cx, cz } = sample;
+    sample.setId(9, 140, 9, getBlockId('terracotta'));
+    await storage.saveWorldAndChunks(saved, [sample]);
     const [info] = await storage.listWorlds();
     const blocks = (await storage.loadChunks(info.id)).get(`${cx},${cz}`);
     const cache = new ChunkGenerationData(info.terrain, info.seed, undefined, info.naturalTrees);
     const restored = cache.generate(cx, cz, blocks);
     assert.ok(restored.modified && !restored.invalidSaved);
     for (const field of ['blocks', 'flow', 'flowBounds', 'waterBounds', 'biomes', 'habitats', 'tint']) {
-        assert.deepEqual(restored[field], river[field], `${info.terrain}: wczytanie zmieniło ${field}`);
+        assert.deepEqual(restored[field], sample[field], `${info.terrain}: wczytanie zmieniło ${field}`);
     }
 }
-console.log('OK: oba profile górskie, koryto z 1.56, zapis, reset generatora, zgodność gości i oba wątki.');
+console.log('OK: profile górskie i wybrzeża, koryto z 1.56, zapis, reset generatora, zgodność gości i oba wątki.');

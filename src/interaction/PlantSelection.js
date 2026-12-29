@@ -231,7 +231,7 @@ export function plantSelectionBoxes(world, id, x, y, z) {
     if (hit?.data === data) return hit.boxes;
     let boxes;
     if (river || bushy) {
-        const transform = plantTransform(x,y,z, bushy ? null : data.tuft);
+        const transform = plantTransform(x,y,z, bushy ? null : data.tuft, data.kind);
         const faces = bushy ? getBushyGrassFaces(id === tallGrass, transform.variant, 0)
             : getRiverPlantFaces(data.kind, transform.variant, data.waterlogged, data.tuft, mask);
         const wave = data.kind === 'duckweed' || data.kind === 'lily' ? 3 * WATER_WAVE_HEIGHT : 0;

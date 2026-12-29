@@ -653,6 +653,13 @@ export class Forests {
 
         const water = sample.water > height;
 
+        // W strefie przyboju otwartego morza nie utrzyma się las
+        // namorzynowy. Pozostaw mu osłonięte ujścia i dawne jeziora.
+        // Palmy na piasku rosną dopiero w kępach ponad mokrą plażą.
+        if (generator.coast) {
+            if (sample.ocean && (sample.riverGap > 18 || sample.coastRock > 0.25)) return null;
+            if (sample.coast === 'beach' && sample.coastDistance < 19 + 12 * (1 - sample.duneZone)) return null;
+        }
         if (rule.surface === 'water') {
 
             // Tylko płytka, stojąca woda (morze i jeziora), nie rzeki.

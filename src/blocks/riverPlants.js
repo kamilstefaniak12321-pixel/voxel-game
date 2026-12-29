@@ -37,3 +37,25 @@ export const RIVER_PLANT_BLOCKS = {
         pick: 'cattail'
     })
 };
+
+// Modele dna dzielą komórkę z wodą. Nie są przedmiotami do zbierania.
+// Pęd listownicy jest też podporą kolejnego odcinka. Po utracie podłoża
+// World.setBlock usuwa kolejne piętra, zostawiając w każdym źródło wody.
+const seabed = ['sand', 'gravel', 'stone', 'granite', 'limestone', 'sandstone', 'slate', 'basalt'];
+const kelpGround = [...seabed, 'kelp_stem'];
+
+function marine(id, name, label, kind, texture, ground = seabed) {
+    return aquatic(id, name, label, kind, texture, {
+        ground, drops: null, inventory: false, creative: false
+    });
+}
+
+export const MARINE_BLOCKS = {
+    coral_branch: marine(16315, 'Branching Coral', 'Koral gałązkowy', 'coral_branch', 'poppy'),
+    coral_fan: marine(16316, 'Sea Fan', 'Wachlarz morski', 'coral_fan', 'poppy'),
+    coral_table: marine(16317, 'Table Coral', 'Koral stołowy', 'coral_table', 'dandelion'),
+    coral_tube: marine(16318, 'Tube Coral', 'Koral rurkowy', 'coral_tube', 'cornflower'),
+    kelp_stem: marine(16319, 'Kelp Stem', 'Trzon listownicy', 'kelp_stem', 'reed', kelpGround),
+    kelp_tip: marine(16320, 'Kelp Tip', 'Szczyt listownicy', 'kelp_tip', 'fern', kelpGround),
+    sea_grass: marine(16321, 'Seagrass', 'Trawa morska', 'sea_grass', 'reed')
+};

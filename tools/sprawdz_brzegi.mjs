@@ -10,8 +10,9 @@ import { pebbleVariant, shapeBoxes } from '../src/world/ShapeBoxes.js';
 import { KINDS } from '../src/world/farSamples.js';
 
 const make = terrain => createGenerator(terrain, 42, true);
-const old = make('realistic-rivers'), shores = make(DEFAULT_TERRAIN), reversed = make(DEFAULT_TERRAIN);
-assert.equal(DEFAULT_TERRAIN, 'realistic-shores');
+const old = make('realistic-rivers'), shores = make('realistic-shores'), reversed = make('realistic-shores');
+assert.equal(DEFAULT_TERRAIN, 'realistic-coast');
+assert.ok(shores.shoreline && !shores.coast);
 const generate = (generator, x, z) => {
     const chunk = new Chunk(x, z);
     generator.generateChunk(chunk);
@@ -33,6 +34,14 @@ for (const [x, z, hash] of fixtures) {
 }
 for (const { cx, cz, blocks } of forward.reverse()) {
     assert.deepEqual(generate(reversed, cx, cz).blocks, blocks, 'Kolejność generowania nie może zmieniać brzegu');
+}
+
+// Płaska plaża i stromy brzeg morski z 1.59.0, także w dotąd nieodkrytych chunkach.
+for (const [cx, cz, hash] of [
+    [-124, 104, '8cff7c229ceb35a6b222d467f5fba8a3b021b9ac735d04eef17dcca50509e82f'],
+    [-119, 196, '9b25832bb4c9864b0e1fced7c432291228f6220257102e9b635975b5f1a5ac3a']
+]) {
+    assert.equal(createHash('sha256').update(generate(shores, cx, cz).blocks).digest('hex'), hash);
 }
 
 const stones = getBlockId('loose_stone'), seen = new Set();

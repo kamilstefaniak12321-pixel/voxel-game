@@ -81,7 +81,8 @@ check(PLANT_MODELS.length >= 45 && PLANT_MODELS.slice(0, 5).map((model) => model
 // wszystkie poziomy).
 // (Sucha gałąź przy powalonym pniu - 1.37.0 - to nie roślina z paczki: ma
 // jeden obrazek na wszystkie poziomy; docs/powalone-drzewa.md, Luki.)
-const SINGLE_LAYER = new Set(['water_lily', 'duckweed', 'water_milfoil', 'dead_branch']);
+const { MARINE_BLOCKS } = await import('../src/blocks/riverPlants.js');
+const SINGLE_LAYER = new Set(['water_lily', 'duckweed', 'water_milfoil', 'dead_branch', ...Object.keys(MARINE_BLOCKS)]);
 const modelled = new Set(PLANT_MODELS.flatMap((model) => model.stages.map((stage) => stage.type)));
 const { BLOCK_TYPES } = await import('../src/blocks/BlockRegistry.js');
 for (const [type, definition] of Object.entries(BLOCK_TYPES)) {

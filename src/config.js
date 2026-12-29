@@ -54,7 +54,8 @@ export const WORLD_SEED = 'lepidolit';
 
 // Typ terenu nowego świata (wybiera się go przy tworzeniu świata;
 // lista: src/world/terrain/generators.js):
-//   'realistic-shores' - szerokie rzeki z naturalnymi brzegami, domyślny dla nowych światów,
+//   'realistic-coast' - plaże, klify, rafy i rowy oceaniczne, domyślny dla nowych światów,
+//   'realistic-shores' - szerokie rzeki z naturalnymi brzegami z 1.59,
 //   'realistic-rivers' - pasma górskie i szerokie rzeki z 1.57–1.58,
 //   'realistic-alpine' - pasma górskie z wcześniejszymi korytami (1.56.0),
 //   'realistic-346' - wcześniejszy profil 346 (od 1.47.0;
@@ -63,7 +64,7 @@ export const WORLD_SEED = 'lepidolit';
 //                     sprzed 1.47.0; nowe tylko w trybie programisty,
 //   'classic'       - pierwszy generator gry (wartości niżej).
 // Światy zapisane przed wprowadzeniem typów są klasyczne.
-export const DEFAULT_TERRAIN = 'realistic-shores';
+export const DEFAULT_TERRAIN = 'realistic-coast';
 
 // Tryb gry nowego świata (do wyboru przy tworzeniu, /tryb w grze):
 //   'adventure' - przygoda: zniszczone bloki trafiają do ekwipunku,
@@ -328,6 +329,8 @@ export const WATER_OPACITY_GRAZING = 0.94;
 
 // Fale: o ile (w blokach) faluje powierzchnia; 0 = płaska woda.
 export const WATER_WAVE_HEIGHT = 0.045;
+// Szerokość pasa przyboju w blokach, wspólna dla geometrii i shadera.
+export const COAST_SURF_RANGE = 12;
 
 // NURT RZEK (src/world/terrain/Rivers.js liczy kierunek i siłę):
 //   WATER_FLOW_MAX   - najszybszy nurt zapisywany w chunku (bloki/s),

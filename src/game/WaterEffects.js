@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import {
     UNDERWATER_FOG_COLOR,
+    WATER_SURFACE,
     UNDERWATER_FOG_DENSITY
 } from '../config.js';
 
@@ -54,6 +55,8 @@ const WATER_AMBIENCE = [
 
 
 const baseFogColor = new THREE.Color(UNDERWATER_FOG_COLOR);
+const shoalColor = new THREE.Color(0x278fa0);
+const abyssColor = new THREE.Color(0x062039);
 
 
 // Punkt dźwięku szumu wody (out): w stronę środka wody (center) od uszu
@@ -134,11 +137,10 @@ export class WaterEffects {
 
         this.setUnderwater(this.isUnderwater(eye));
 
-        if (this.underwater) {
-            this.updateFogColor();
-        }
-
         this.depth = this.underwater ? this.depthBelowSurface(eye) : 0;
+        if (this.underwater) {
+            this.updateFogColor(eye);
+        }
 
         this.updateSounds(dt);
 
@@ -167,7 +169,7 @@ export class WaterEffects {
 
 
     // Jak głęboko pod powierzchnią wody jest punkt (szukamy w górę
-    // ostatniego bloku wody, najwyżej 64 bloki).
+    // ostatniego bloku wody, także w rowie głębszym niż 64 bloki).
 
     depthBelowSurface(point) {
 
@@ -180,7 +182,7 @@ export class WaterEffects {
 
         if (!isLiquidId(world.getBlockId(x, y, z))) return 0;
 
-        const limit = y + 64;
+        const limit = y + Math.max(64, world.generator?.seaLevel ?? 0);
 
         while (y < limit && isLiquidId(world.getBlockId(x, y + 1, z))) {
             y++;
@@ -194,6 +196,7 @@ export class WaterEffects {
     setUnderwater(underwater) {
 
         viewUniforms.uUnderwater.value = underwater ? 1 : 0;
+        if (!underwater) viewUniforms.uOceanLight.value.set(0, 0, 0);
 
         if (underwater === this.underwater) {
             return;
@@ -209,7 +212,7 @@ export class WaterEffects {
     // Kolor mgły pod wodą: w dzień niebieski, nocą (i przy zachodzie)
     // ciemnieje razem z niebem.
 
-    updateFogColor() {
+    updateFogColor(eye) {
 
         const horizon = this.game.sky.state.horizon;
 
@@ -217,11 +220,20 @@ export class WaterEffects {
 
         const daylight = Math.min(1, luminance / 0.45);
 
-        viewUniforms.uUnderwaterColor.value
-            .copy(baseFogColor)
-            .multiplyScalar(0.06 + 0.94 * daylight);
-
-        viewUniforms.uUnderwaterDensity.value = UNDERWATER_FOG_DENSITY;
+        const world = this.game.world;
+        const sea = world.generator?.seaLevel;
+        const ocean = eye && sea != null && Math.abs(eye.y + this.depth - sea - WATER_SURFACE) < 0.75 &&
+            world.biomeAt?.(eye.x, eye.z) === 'sea';
+        const fog = viewUniforms.uUnderwaterColor.value.copy(baseFogColor);
+        let density = UNDERWATER_FOG_DENSITY;
+        if (ocean) {
+            const deep = THREE.MathUtils.smoothstep(this.depth, 12, 72);
+            fog.lerp(shoalColor, 1 - THREE.MathUtils.smoothstep(this.depth, 1, 25)).lerp(abyssColor, deep);
+            density *= 0.82 + 0.38 * deep;
+            viewUniforms.uOceanLight.value.set(sea + WATER_SURFACE, daylight, viewUniforms.uTime.value);
+        } else viewUniforms.uOceanLight.value.set(0, 0, 0);
+        fog.multiplyScalar(0.06 + 0.94 * daylight);
+        viewUniforms.uUnderwaterDensity.value = density;
 
     }
 

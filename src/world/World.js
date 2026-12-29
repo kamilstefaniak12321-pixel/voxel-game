@@ -16,12 +16,13 @@ import { WaterSimulation } from './WaterSimulation.js';
 import { MeshWorkQueue } from './MeshWorkQueue.js';
 import { TerrainSectors } from '../rendering/TerrainSectors.js';
 import { detailAtDistance, DISTANCE_PLANT_PREFETCH, DISTANCE_PLANT_RETAIN } from './DistanceLod.js';
-import { BIOME_KEYS } from './terrain/Biomes.js';
+import { BIOME_KEYS, BIOME_INDEX } from './terrain/Biomes.js';
 import { disposeTreeShowcase } from './trees/TreeShowcase.js';
 // ------------------------------------------------------------
 import {
     CHUNK_SIZE,
     CHUNK_HEIGHT,
+    COAST_SURF_RANGE,
     WORLD_BORDER,
     WORLD_SPAWN_X,
     WORLD_SPAWN_Z,
@@ -475,6 +476,25 @@ export class World {
 
     }
 
+    // The sea mesh samples farther than a single edge. Only refresh terrain
+    // within reach of the edited column, skipping neighbors covered above.
+    markSurfDirty(chunk, lx, lz, fluidUpdate) {
+        for (let dz = -1; dz <= 1; dz++) {
+            const z = dz < 0 ? lz : dz > 0 ? CHUNK_SIZE - 1 - lz : 0;
+            for (let dx = -1; dx <= 1; dx++) {
+                const x = dx < 0 ? lx : dx > 0 ? CHUNK_SIZE - 1 - lx : 0;
+                if ((!x && !z) || x * x + z * z >= COAST_SURF_RANGE ** 2) continue;
+                const other = this.getChunk(chunk.cx + dx, chunk.cz + dz);
+                if (!other?.biomes?.includes(BIOME_INDEX.sea)) continue;
+                if (fluidUpdate) this.fluidDirty.set(other, this.fluidDirty.get(other) ?? 0);
+                else {
+                    other.meshRevision = (other.meshRevision ?? 0) + 1;
+                    this.dirtyChunks.add(other);
+                }
+            }
+        }
+    }
+
 
     // Światło w komórce (x, y, z) ma jeszcze przez `seconds` sekund liczyć
     // się tak, jakby płyta drzwi albo klapy stała po staremu (animacja
@@ -922,6 +942,12 @@ export class World {
             this.fluidDirty.set(chunk, (this.fluidDirty.get(chunk) ?? 0) | edgesAt(lx, lz));
             if (isPlantId(previousId) || isPlantId(id)) this.markPlantsDirty(chunk);
         } else this.markDirtyAround(chunk, edgesAt(lx, lz));
+        const sea = this.generator?.seaLevel;
+        if (y >= sea - 1 && y <= sea + 4 &&
+            (isOpaqueId(previousId) !== isOpaqueId(id) ||
+                (y === sea && (getWaterLevel(previousId) >= 0) !== (getWaterLevel(id) >= 0)))) {
+            this.markSurfDirty(chunk, lx, lz, fluidUpdate);
+        }
         if (!sameLight) this.applyLightChanges();
         this.fluids?.blockChanged(x, y, z, previousId);
 

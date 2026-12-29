@@ -53,6 +53,12 @@ export const PLANT_WIND_GLSL = /* glsl */ `
                 + sin(worldPosition.z * 1.3 - time * 1.05) * 0.35
                 + sin((worldPosition.x + worldPosition.z) * 0.45 + time * 0.7) * 0.15;
             offset.y = wave * waveHeight;
+        } else if (motion.y > 0.56) {
+            // Stacked kelp and seagrass share a slow current. World height
+            // gives a continuous phase even across the joints of long stems.
+            float drift = time * 0.83 + phase - worldPosition.y * 0.64;
+            offset.x = motion.x * (sin(drift) * 0.095 + sin(drift * 1.7) * 0.024);
+            offset.z = motion.x * cos(time * 0.54 + phase + worldPosition.y * 0.45) * 0.063;
         } else if (motion.y > 0.25) {
             offset.x = motion.x * sin(time * 0.65 + phase) * 0.018;
             offset.z = motion.x * cos(time * 0.5 + phase) * 0.012;

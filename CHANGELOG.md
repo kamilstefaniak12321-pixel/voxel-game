@@ -11,6 +11,21 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.60.0 - Rafy, rowy oceaniczne i morskie wybrzeża
+
+Wersja robocza. Zmiany względem 1.59.0.
+
+- W nowych światach „Realistycznych” na ciepłych płyciznach można
+  znaleźć rafy z koralami rozgałęzionymi, wachlarzowatymi, stołowymi
+  i rurkowymi. Między skałami rosną trawy morskie i wysokie listownice.
+- Piaszczyste ławice przechodzą w żwirowiska i skaliste grzbiety.
+  Na otwartym morzu dno przecinają głębokie, kręte rowy oceaniczne.
+- Wzdłuż brzegu ciągną się szerokie plaże z wydmami, kamieniste zatoki
+  i skaliste klify. Fale załamują się przy brzegu i zostawiają pasy
+  piany, także przy spokojnej pogodzie.
+- Starsze światy zachowują swój generator terenu i zyskują animację
+  przyboju na morskich brzegach.
+
 ## 1.59.0 - Naturalne brzegi i wodospady
 
 Wersja robocza. Zmiany względem 1.58.0.

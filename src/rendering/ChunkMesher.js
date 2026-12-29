@@ -12,9 +12,11 @@ import {
 
 import { WATER_FLOW_UV, WATER_FALL_MARK } from './BlockRenderData.js';
 import { WATER_MAX_DEPTH as WATER_PROFILE_DEPTH } from './WaterOptics.js';
+import { buildSurfDistance } from './SurfDistance.js';
 import { getWaterCornerHeight } from '../world/WaterSurface.js';
 import { atmosphericLightToBrightness } from './LightPolicy.js';
 import { getRiverPlantFaces, plantRandom, plantTransform, riverPlantTransform } from './RiverPlantGeometry.js';
+import { isMarine, isKelp } from './MarineGeometry.js';
 import { pickRegionalPlant, REGIONAL_SALT } from './PlantDrawData.js';
 import { barkTile } from './BarkSheets.js';
 import { SEASONAL, FRUIT_SEASONAL, shownPlantId, nextPlantChange } from '../blocks/plantSeasons.js';
@@ -1168,9 +1170,9 @@ function addRiverPlants(plants, faceCount, baseX, baseZ, grassDetail = null, ove
         const wx = baseX + lx, wz = baseZ + lz;
         // Trawa: model zależny od siedliska (PlantRegionalVariants.js).
         const data = plain.regional ? pickRegionalPlant(plain, habitatOfColumn(lx, lz), plantRandom(wx, y, wz, REGIONAL_SALT)) : plain;
-        const transform = grass ? riverPlantTransform(wx, y, wz) : plantTransform(wx, y, wz, data.tuft);
+        const transform = grass ? riverPlantTransform(wx, y, wz) : plantTransform(wx, y, wz, data.tuft, data.kind);
         const cell = padIndex(lx, y, lz);
-        const mask = grass ? 0
+        const mask = grass ? 0 : isKelp(data.kind) ? Number(!!padLiquid[cell - P_LAYER])
             : data.carpet ? carpetMask(cell, y, data.carpet)
                 : data.tuft?.coating || data.tuft?.bracket ? wallMask(cell)
                     : data.tuft?.wide ? reachMask(cell, y) : 0;
@@ -1194,7 +1196,10 @@ function addRiverPlants(plants, faceCount, baseX, baseZ, grassDetail = null, ove
         const atmosphereSky = ATMOSPHERE_BRIGHTNESS[padSky[cell] * LEVEL_STEPS];
         const atmosphereLamp = ATMOSPHERE_BRIGHTNESS[Math.round(COLOR_LEVEL[strongest] * LEVEL_STEPS)] * 0.75;
         const atmosphereScale = lamp > 0 ? atmosphereLamp / lamp : 0;
-        const depthShade = data.kind === 'milfoil' ? waterDepthShade(cell) : 1;
+        // The ocean canopy gathers diffuse light from both sides of each
+        // frond. Keep a depth gradient without the full opaque-floor loss.
+        const depthShade = data.kind === 'milfoil' ? waterDepthShade(cell)
+            : isMarine(data.kind) ? Math.sqrt(waterDepthShade(cell)) : 1;
         ensureCapacity(faceCount + faces.length);
 
         const template = getPlantMeshTemplate(faces, data.uv, transform, plantFaceUV);
@@ -1936,7 +1941,7 @@ function addShape(id, renderData, lx, y, lz, faceCount, baseX, baseZ) {
 
 }
 
-function addCubeFaces(id, renderData, lx, y, lz, faceCount, baseX, baseZ, textureVariant = 0) {
+function addCubeFaces(id, renderData, lx, y, lz, faceCount, baseX, baseZ, textureVariant = 0, surf = null) {
 
     const block = padIndex(lx, y, lz);
 
@@ -2133,6 +2138,13 @@ function addCubeFaces(id, renderData, lx, y, lz, faceCount, baseX, baseZ, textur
             }
             else {
                 clearTint(c + i * 4);
+                // Water has no foliage tint. Its top and adjoining side vertices
+                // share RG for proximity and cliff height, leaving alpha neutral.
+                if (surf && water && y === surf.level && corner[1] && height < 1) {
+                    const at = (lz + corner[2]) * (S + 1) + lx + corner[0];
+                    tintBuffer[c + i * 4] = surf.proximity[at];
+                    tintBuffer[c + i * 4 + 1] = surf.impact[at];
+                }
             }
 
 
@@ -2245,9 +2257,9 @@ export function prepareChunkPlantGeometry(chunk, world, deadline) {
             ? pickRegionalPlant(plain, chunk.habitats ? chunk.habitats[lz * S + lx] : 0, plantRandom(baseX + lx, y, baseZ + lz, REGIONAL_SALT))
             : plain;
         const transform = grass ? riverPlantTransform(baseX + lx, y, baseZ + lz)
-            : plantTransform(baseX + lx, y, baseZ + lz, data.tuft);
+            : plantTransform(baseX + lx, y, baseZ + lz, data.tuft, data.kind);
         const cell = padIndex(lx, y, lz);
-        const mask = grass ? 0 : data.carpet ? carpetMask(cell, y, data.carpet)
+        const mask = grass ? 0 : isKelp(data.kind) ? Number(!!padLiquid[cell - P_LAYER]) : data.carpet ? carpetMask(cell, y, data.carpet)
             : data.tuft?.coating || data.tuft?.bracket ? wallMask(cell)
                 : data.tuft?.wide ? reachMask(cell, y) : 0;
         const faces = grass ? getBushyGrassFaces(id === TALL_GRASS_ID, transform.variant, grassDetail)
@@ -2633,12 +2645,13 @@ function* buildChunkGeometrySteps(chunk, world, { terrain, plants: includePlants
     }
 
     const cutoutFaces = faceCount - cubeFaces - plantFaces;
+    const surf = liquids.length ? buildSurfDistance(chunk, world) : null;
 
     for (let k = 0; k < liquids.length; k += 4) {
 
         const id = liquids[k + 3];
 
-        faceCount = addCubeFaces(id, blockRenderData[id], liquids[k], liquids[k + 1], liquids[k + 2], faceCount, baseX, baseZ);
+        faceCount = addCubeFaces(id, blockRenderData[id], liquids[k], liquids[k + 1], liquids[k + 2], faceCount, baseX, baseZ, 0, surf);
         if ((k & 63) === 60) yield;
 
     }

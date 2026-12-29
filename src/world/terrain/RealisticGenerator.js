@@ -30,6 +30,8 @@ import { Rivers } from './Rivers.js';
 
 import { RiverVegetation } from './RiverVegetation.js';
 import { Shoreline } from './Shoreline.js';
+import { Seabed } from './Seabed.js';
+import { Coast } from './Coast.js';
 
 import { Biomes, BIOMES, BIOME_KEYS, BIOME_INDEX, grassTint, biomeDryness, biomeWetness } from './Biomes.js';
 import { plantHabitat } from '../../blocks/plantHabitats.js';
@@ -388,7 +390,7 @@ export class RealisticGenerator {
     // shape - profil terenu (shapes.js): 'legacy' - teren sprzed 1.45.0
     // (morze 48, góry do 128), 'tall' - teren 346, 'alpine' - rozległe pasma.
 
-    constructor(seed, { shape = 'legacy', naturalTrees = false, wideRivers = false, naturalBanks = false } = {}) {
+    constructor(seed, { shape = 'legacy', naturalTrees = false, wideRivers = false, naturalBanks = false, naturalCoast = false } = {}) {
 
         // Wspólne pola wszystkich generatorów (patrz generators.js).
 
@@ -460,6 +462,7 @@ export class RealisticGenerator {
 
         this.riverVegetation = new RiverVegetation(this.plantSeed, this);
         this.shoreline = naturalBanks ? new Shoreline(this) : null;
+        this.coast = naturalCoast ? new Coast(this, noise, DETAIL_MACRO) : null;
 
         // Tryb przesady: rzadkie miejsca opanowane przez jedną roślinę.
         this.excess = new PlantExcess(this.plantSeed, (x, z) => this.biomeAt(x, z),
@@ -511,6 +514,7 @@ export class RealisticGenerator {
         // Skały pod ziemią (granit, wapień, piaskowiec...).
 
         this.geology = new Geology(this, base);
+        this.seabed = naturalCoast ? new Seabed(this, noise) : null;
 
 
         // Lasy i drzewa.
@@ -901,6 +905,8 @@ export class RealisticGenerator {
         out.hillocks = hillocks;
         out.hillAmplitude = hillAmplitude;
         out.base = base;
+        this.coast?.shape(x, z, out, spacing);
+        this.seabed?.shape(x, z, out);
 
         return out;
 
@@ -947,13 +953,16 @@ export class RealisticGenerator {
             return 'riverbed';
         }
 
-        if (height <= this.seaLevel + this.shape.BEACH_HEIGHT && sample.base < 1 && sample.depression < 0.05) {
+        if (sample.coast === 'cliff') return 'rock';
+        if (sample.coast === 'shingle') return 'gravel';
+        if (sample.coast === 'beach') return 'sand';
+        if (!sample.coast && height <= this.seaLevel + this.shape.BEACH_HEIGHT && sample.base < 1 && sample.depression < 0.05) {
             return 'sand';
         }
 
         // Wydmy (biom plaży) - piasek także między nimi.
 
-        if (sample.duneZone > this.shape.BIOME_SHAPE.duneBiome) {
+        if (!sample.coast && sample.duneZone > this.shape.BIOME_SHAPE.duneBiome) {
             return 'sand';
         }
 
@@ -1355,7 +1364,10 @@ export class RealisticGenerator {
 
             let id;
 
-            if (sediment && depth === 0) {
+            if (sample.bottom && depth < sample.bedThickness) {
+                id = sample.bottom;
+            }
+            else if (sediment && depth === 0) {
                 id = sediment;
             }
             else if (kind === 'grass' && depth <= TERRAIN_DIRT_DEPTH) {
@@ -1363,6 +1375,9 @@ export class RealisticGenerator {
                 id = depth === 0 ? ground
                     : depth === 1 && (ground === ids.mud || ground === ids.clay || ground === ids.redClay || ground === ids.whiteClay) ? ground
                     : ids.dirt;
+            }
+            else if (kind === 'gravel' && depth <= 1) {
+                id = ids.gravel;
             }
             else if ((kind === 'sand' || kind === 'seabed') && depth <= 2) {
                 id = ids.sand;
@@ -1418,7 +1433,8 @@ export class RealisticGenerator {
                 : this.decorationAt(x, z, sample, kind, biome, edge ? out[height] : ground, edge);
             if (!decoration && this.shape.ALTITUDE && out[height] !== ids.snow) {
                 const shore = key === 'beach' || sample.riverGap < 4 || sample.lakeGap < 4;
-                const chance = kind === 'rock' || out[height] === ids.gravel ? 0.035 : shore ? 0.025 : 0.002;
+                const chance = sample.coast === 'beach' ? 0.007 : sample.coast === 'shingle' ? 0.13 :
+                    kind === 'rock' || out[height] === ids.gravel ? 0.035 : shore ? 0.025 : 0.002;
                 if (loose || hash01(this.plantSeed, x, z, 6751) < chance) {
                     // Podłoże i warstwy geologiczne są już w buforze. Nie
                     // powtarzamy kosztownych obliczeń biomu, żył ani brzegów.
@@ -1450,6 +1466,7 @@ export class RealisticGenerator {
             // Rośliny wodne zachowują wodę w swojej komórce. Nie
             // zmieniają poziomu tafli, dna ani wyliczonego nurtu.
             this.riverVegetation.fillWater(x, z, sample, key, out, edge);
+            if (sample.bottom) this.seabed.fillWater(x, z, sample, out);
 
             top = Math.max(top, sample.water);
 
@@ -1562,6 +1579,7 @@ export class RealisticGenerator {
 
         }
 
+        if (sample.coast === 'beach' && sample.coastDistance < 11) return 0;
         const riverPlant = this.shoreline
             ? this.riverVegetation.bankPlant(x, z, sample, key, edge)
             : this.riverVegetation.shoreAt(x, z, sample, key, kind);
@@ -1868,6 +1886,7 @@ export class RealisticGenerator {
 
         const biome = this.biomeIndexAt(x, z, sample);
 
+        if (sample.bottom) return getBlockTypeById(sample.bottom);
         if (this.shoreline && BIOME_KEYS[biome] !== 'snowy') {
             const material = this.bankMaterial(this.shoreline.at(x, z, sample));
             if (material) return getBlockTypeById(material);
@@ -1876,6 +1895,7 @@ export class RealisticGenerator {
             return getBlockTypeById(this.groundAt(x, z, sample, biome));
         }
 
+        if (kind === 'gravel') return 'gravel';
         if (kind !== 'rock') {
             return 'sand';
         }
@@ -1906,6 +1926,8 @@ export class RealisticGenerator {
 
         const y =
             kind === 'grass' ? sample.height - TERRAIN_DIRT_DEPTH - 1 :
+            sample.bottom ? sample.height - sample.bedThickness :
+            kind === 'gravel' ? sample.height - 2 :
             kind === 'sand' || kind === 'seabed' ? sample.height - 3 :
             sample.height;
 
@@ -1949,7 +1971,7 @@ export class RealisticGenerator {
     // pozwalają zachować grzbiet wypadający z boku próbki centralnej.
     farRidgeHeight(x, z, spacing, center) {
         if (spacing > 64 || center.mountains <= 0.3 || center.ridge <= 0.3 ||
-            center.ocean || center.water || center.river || center.lake) return center.height;
+            center.coast || center.ocean || center.water || center.river || center.lake) return center.height;
         if (spacing <= 4) {
             const fine = this.compute(x, z, DETAIL_FULL, this.farRidgeSample, spacing);
             return fine.water || fine.river || fine.lake ? center.height : fine.height;
@@ -2178,6 +2200,7 @@ export class RealisticGenerator {
         if (sample.lake) return 'lake';
 
         if (sample.river === 1 && sample.water > sample.height) return 'river';
+        if (sample.coast) return 'coast';
 
         if (sample.base < 1 && above <= this.shape.BEACH_HEIGHT && sample.depression < 0.05) return 'coast';
 

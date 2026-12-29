@@ -825,6 +825,38 @@ export function createFarTerrainMaterial(level = 0, tileFade = { value: new THRE
 
 const farMaterials = Array.from({ length: LEVELS }, (_, level) => createFarTerrainMaterial(level));
 const tileMaterials = new Set();
+const steadyFade = { value: new THREE.Vector2(1, 0) };
+
+// Każda zmiana zasięgu używa jednego zegara i dwóch przeciwnych masek.
+// Wystarczą trzy materiały na poziom szczegółowości, niezależnie od
+// liczby kafelków. Three może posortować je razem i wysłać wspólne
+// parametry oświetlenia tylko raz, także przy rysowaniu odbicia.
+function setTilePhase(terrain, tile, direction) {
+    if (!tile.fade) return;
+    if (!direction) {
+        tile.fade = steadyFade;
+        if (tile.material) tile.mesh.material = tile.material;
+        return;
+    }
+    const fades = terrain.tileFades ??= {
+        entering: { value: new THREE.Vector2(0, 1) },
+        leaving: { value: new THREE.Vector2(0, -1) }
+    };
+    tile.fade = direction > 0 ? fades.entering : fades.leaving;
+    tile.fade.value.x = 0;
+    if (!tile.material) return;
+    const level = levelOf(tile.spacing);
+    const cache = terrain.transitionMaterials ??= new Map();
+    const key = direction * (level+1);
+    let material = cache.get(key);
+    if (!material) {
+        material = createFarTerrainMaterial(level, tile.fade);
+        material.defines = { ...tile.material.defines };
+        tileMaterials.add(material);
+        cache.set(key, material);
+    }
+    tile.mesh.material = material;
+}
 
 
 function levelOf(spacing) {
@@ -1828,7 +1860,7 @@ export class FarTerrain {
 
             if (!wanted.has(tile)) {
                 if (animate && tile.fade) {
-                    tile.fade.value.set(0, -1);
+                    setTilePhase(this, tile, -1);
                     this.retiring.add(tile);
                 } else this.scene.remove(tile.mesh);
             }
@@ -1839,7 +1871,7 @@ export class FarTerrain {
 
             if (!this.shown.has(tile)) {
                 const fadeIn = animate && tileFullyCovered(tile, previous);
-                tile.fade?.value.set(fadeIn ? 0 : 1, fadeIn ? 1 : 0);
+                setTilePhase(this, tile, fadeIn ? 1 : 0);
                 this.scene.add(tile.mesh);
             }
 
@@ -1873,10 +1905,10 @@ export class FarTerrain {
     finishTileFade() {
         for (const tile of this.retiring ?? []) {
             this.scene.remove(tile.mesh);
-            tile.fade?.value.set(1, 0);
+            setTilePhase(this, tile, 0);
         }
         this.retiring?.clear();
-        for (const tile of this.shown) tile.fade?.value.set(1, 0);
+        for (const tile of this.shown) setTilePhase(this, tile, 0);
         this.fadeStarted = null;
     }
 
@@ -1885,8 +1917,10 @@ export class FarTerrain {
         const t = Math.min(1, (performance.now() - this.fadeStarted) / 550);
         if (t >= 1) { this.finishTileFade(); return; }
         const weight = t * t * (3 - 2 * t);
-        for (const tile of this.retiring ?? []) tile.fade?.value.set(weight, -1);
-        for (const tile of this.shown) if (tile.fade?.value.y > .5) tile.fade.value.x = weight;
+        if (this.tileFades) {
+            this.tileFades.entering.value.x = weight;
+            this.tileFades.leaving.value.x = weight;
+        }
     }
 
 
@@ -2083,10 +2117,8 @@ export class FarTerrain {
         }
         else {
 
-            tile.fade = { value: new THREE.Vector2(1, 0) };
-            tile.material = createFarTerrainMaterial(levelOf(s), tile.fade);
-            tile.material.defines = { ...farMaterials[levelOf(s)].defines };
-            tileMaterials.add(tile.material);
+            tile.fade = steadyFade;
+            tile.material = farMaterials[levelOf(s)];
             const object = new THREE.Mesh(geometry, tile.material);
 
             object.position.set(x0, 0, z0);
@@ -2367,11 +2399,7 @@ export class FarTerrain {
             tile.geometryBundle = null;
 
             tile.mesh = null;
-            if (tile.material) {
-                tileMaterials.delete(tile.material);
-                tile.material.dispose();
-                tile.material = null;
-            }
+            tile.material = null;
 
         }
 
@@ -2408,6 +2436,11 @@ export class FarTerrain {
         for (const tile of [...this.tiles.values()]) {
             this.disposeTile(tile);
         }
+        for (const material of this.transitionMaterials?.values() ?? []) {
+            tileMaterials.delete(material);
+            material.dispose();
+        }
+        this.transitionMaterials?.clear();
 
         this.shown = new Set();
         this.wanted = [];

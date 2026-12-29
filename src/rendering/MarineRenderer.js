@@ -3,6 +3,7 @@ import { MARINE_LIMIT, SWIM_TICK } from '../world/animals/MarinePopulation.js';
 import { viewUniforms } from './viewUniforms.js';
 import { buildFish, FISH_SWIM_GLSL } from './FishModels.js';
 import { buildOceanAnimal, OCEAN_SWIM_GLSL } from './OceanModels.js';
+import { buildPondAnimal, POND_SWIM_GLSL } from './PondModels.js';
 
 // Jedna geometria i jedno wywołanie rysowania na widoczny gatunek.
 // Punkty obrotu i części szkieletu są wspólne, faza ruchu jest osobna.
@@ -23,6 +24,7 @@ export function marineGeometry(kind) {
         for (const index of cube.index.array) indices.push(first + index);
     };
     if (kind === 'jelly' || kind === 'turtle') buildOceanAnimal(kind, box);
+    else if (kind === 'frog' || kind === 'crayfish') buildPondAnimal(kind, box);
     else buildFish(kind, box);
     cube.dispose();
     const geometry = new THREE.BufferGeometry();
@@ -33,7 +35,7 @@ export function marineGeometry(kind) {
     geometry.setIndex(indices);
     const motion = new THREE.InstancedBufferAttribute(new Float32Array(MARINE_LIMIT * 4), 4);
     geometry.setAttribute('motion', motion.setUsage(THREE.DynamicDrawUsage));
-    const state = new THREE.InstancedBufferAttribute(new Float32Array(MARINE_LIMIT * 2), 2);
+    const state = new THREE.InstancedBufferAttribute(new Float32Array(MARINE_LIMIT * 3), 3);
     geometry.setAttribute('swimState', state.setUsage(THREE.DynamicDrawUsage));
     return geometry;
 }
@@ -42,16 +44,17 @@ const vertex = /* glsl */ `
     attribute vec4 joint;
     attribute vec4 pigment;
     attribute vec4 motion;
-    attribute vec2 swimState;
+    attribute vec3 swimState; // wiek, oddech lub wyprost nóg, lokalny poziom wody
     uniform float swimTime;
     uniform vec3 lightDir;
     uniform float daylight;
-    uniform float surface;
     varying vec4 shaded;
     varying float rangeToEye;
     varying float presence;
     #if defined(JELLY) || defined(TURTLE)
         ${OCEAN_SWIM_GLSL}
+    #elif defined(FROG) || defined(CRAYFISH)
+        ${POND_SWIM_GLSL}
     #else
         ${FISH_SWIM_GLSL}
     #endif
@@ -61,6 +64,10 @@ const vertex = /* glsl */ `
             swimJelly(p,n,joint.w,joint.xyz,motion,swimTime);
         #elif defined(TURTLE)
             swimTurtle(p,n,joint.w,joint.xyz,motion,swimTime,swimState.y);
+        #elif defined(FROG)
+            swimFrog(p,n,joint.w,joint.xyz,motion,swimTime);
+        #elif defined(CRAYFISH)
+            swimCrayfish(p,n,joint.w,joint.xyz,motion,swimTime);
         #else
             swimFish(p,n,joint.w,joint.xyz,motion,swimTime);
         #endif
@@ -69,12 +76,12 @@ const vertex = /* glsl */ `
         vec3 eye = cameraPosition - world.xyz;
         rangeToEye = length(eye);
         presence = smoothstep(0.0,0.65,swimState.x);
-        float depth = max(0.0, surface - world.y);
+        float depth = max(0.0, swimState.z - world.y);
         float shade = 0.62 + 0.18 * n.y + 0.52 * max(0.0, dot(n,lightDir));
         float shimmer = sin(world.x * 2.45 + world.z * 1.22 + 1.48 * swimTime)
             + sin(world.z * 3.03 + world.x - 0.88 * swimTime);
         float sun = 1.0 - smoothstep(4.0, 27.0, depth);
-        shade += sun * (0.32 * (1.0 - smoothstep(0.03,0.42,abs(shimmer))) + 0.065);
+        shade += smoothstep(0.0,0.24,depth) * sun * (0.32 * (1.0 - smoothstep(0.03,0.42,abs(shimmer))) + 0.065);
         vec3 light = mix(vec3(0.12,0.31,0.49), vec3(1.0,1.06,1.08), exp(-depth * 0.033));
         light *= (0.075 + daylight * 0.925) * shade;
         float edge = 1.0 - abs(dot(n,normalize(eye)));
@@ -136,7 +143,7 @@ export class MarineRenderer {
             uUnderwaterColor: viewUniforms.uUnderwaterColor,
             uUnderwaterDensity: viewUniforms.uUnderwaterDensity,
             swimTime: {value:0}, lightDir: {value:new THREE.Vector3()}, daylight: {value:1},
-            surface: {value:0}, fadeRange: {value:28}
+            fadeRange: {value:28}
         };
     }
 
@@ -145,7 +152,7 @@ export class MarineRenderer {
         const jelly = kind === 'jelly';
         const material = new THREE.ShaderMaterial({
             uniforms: this.uniforms, vertexShader: vertex, fragmentShader: fragment,
-            defines: jelly ? { JELLY:1 } : kind === 'turtle' ? { TURTLE:1 } : {},
+            defines: ['jelly','turtle','frog','crayfish'].includes(kind) ? { [kind.toUpperCase()]:1 } : {},
             transparent: jelly, depthWrite: !jelly
         });
         const mesh = new THREE.InstancedMesh(marineGeometry(kind), material, MARINE_LIMIT);
@@ -170,18 +177,17 @@ export class MarineRenderer {
         model.updateMatrix();
         mesh.setMatrixAt(i,model.matrix);
         mesh.geometry.attributes.motion.setXYZW(i,mix(a.lastPhase,a.phase,t),a.turn,a.activity,a.seed);
-        mesh.geometry.attributes.swimState.setXY(i,a.age,breath);
+        mesh.geometry.attributes.swimState.setXYZ(i,a.age,a.stretch ?? breath,a.group?.surface ?? a.surface);
     }
 
-    update(population, camera, sky, low) {
+    update(population, camera, sky, low, freshwater) {
         for (const batch of this.batches.values()) {
             batch.count = 0;
             batch.visible = false;
         }
-        if (!population.list.length) return;
+        if (!population.list.length && !freshwater?.list.length && !freshwater?.frogs.list.length) return;
         const range = low ? 21 : 30;
-        const t = population.accumulator / SWIM_TICK, u = this.uniforms;
-        u.surface.value = population.list[0].group.surface;
+        const u = this.uniforms;
         u.fadeRange.value = range;
         u.swimTime.value = population.time + population.accumulator;
         u.lightDir.value.copy(sky.celestial.sunDirection);
@@ -189,6 +195,25 @@ export class MarineRenderer {
         camera.updateMatrixWorld();
         this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
         this.jellies.length = 0;
+        this.collect(population, camera, range);
+        if (freshwater) {
+            this.collect(freshwater, camera, range);
+            this.collect(freshwater.frogs, camera, range);
+        }
+        // Przezroczyste dzwony od najdalszego do najbliższego.
+        this.jellies.sort((a,b) => b.distance2 - a.distance2);
+        for (const a of this.jellies) this.draw(a,population.accumulator / SWIM_TICK);
+        for (const mesh of this.batches.values()) {
+            if (!mesh.count) continue;
+            mesh.visible = true;
+            mesh.instanceMatrix.needsUpdate = true;
+            mesh.geometry.attributes.motion.needsUpdate = true;
+            mesh.geometry.attributes.swimState.needsUpdate = true;
+        }
+    }
+
+    collect(population, camera, range) {
+        const t = population.accumulator / SWIM_TICK;
         for (const a of population.list) {
             this.bounds.center.set(a.x,a.y,a.z);
             this.bounds.radius = a.length;
@@ -196,16 +221,6 @@ export class MarineRenderer {
             if (a.distance2 > range * range || !this.frustum.intersectsSphere(this.bounds)) continue;
             if (a.kind === 'jelly') this.jellies.push(a);
             else this.draw(a,t);
-        }
-        // Przezroczyste dzwony od najdalszego do najbliższego.
-        this.jellies.sort((a,b) => b.distance2 - a.distance2);
-        for (const a of this.jellies) this.draw(a,t);
-        for (const mesh of this.batches.values()) {
-            if (!mesh.count) continue;
-            mesh.visible = true;
-            mesh.instanceMatrix.needsUpdate = true;
-            mesh.geometry.attributes.motion.needsUpdate = true;
-            mesh.geometry.attributes.swimState.needsUpdate = true;
         }
     }
 

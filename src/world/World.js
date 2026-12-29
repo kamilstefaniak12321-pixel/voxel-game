@@ -359,9 +359,9 @@ export class World {
     }
 
 
-    createChunk(cx, cz) {
+    createChunk(cx, cz, blocks) {
 
-        const chunk = new Chunk(cx, cz);
+        const chunk = new Chunk(cx, cz, blocks);
         chunk.leafDetail = this.getLeafDetail(chunk);
         chunk.plantDetail = this.getPlantDetail(chunk);
 
@@ -1659,8 +1659,7 @@ export class World {
         if (existing) return existing; // Nie zastępuj bloku postawionego w międzyczasie.
         if (!this.chunkInsideBorder(data.cx, data.cz)) return null;
         const started = performance.now();
-        const chunk = this.createChunk(data.cx, data.cz);
-        chunk.blocks = data.blocks;
+        const chunk = this.createChunk(data.cx, data.cz, data.blocks);
         chunk.flow = data.flow;
         chunk.flowBounds = data.flowBounds;
         chunk.tint = data.tint;

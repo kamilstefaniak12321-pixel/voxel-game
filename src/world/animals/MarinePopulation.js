@@ -43,7 +43,7 @@ export function fitsWater(world, a, x, y, z) {
     return true;
 }
 
-function remember(a) {
+export function remember(a) {
     a.lastX = a.x; a.lastY = a.y; a.lastZ = a.z;
     a.lastYaw = a.yaw; a.lastPitch = a.pitch; a.lastRoll = a.roll;
     a.lastPhase = a.phase;

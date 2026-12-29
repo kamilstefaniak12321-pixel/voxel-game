@@ -13,6 +13,7 @@ import { TorchRenderer } from '../rendering/TorchRenderer.js';
 import { DoorRenderer } from '../rendering/DoorRenderer.js';
 import { Hedgehogs } from './Hedgehogs.js';
 import { MarinePopulation } from '../world/animals/MarinePopulation.js';
+import { FreshwaterPopulation } from '../world/animals/FreshwaterPopulation.js';
 import { MarineRenderer } from '../rendering/MarineRenderer.js';
 import { doorSound } from '../audio/doorSounds.js';
 import { Chests } from './Chests.js';
@@ -934,6 +935,8 @@ export class Game extends GameInteraction {
         // Jeżyki (1.18.0) - pierwsze zwierzęta; nie zapisują się w świecie.
         this.hedgehogs = new Hedgehogs(this);
         this.marine = new MarinePopulation(this.world);
+        this.freshwater = new FreshwaterPopulation(this.world);
+        this.freshwater.frogs.onSplash = (x,y,z) => this.waterImpacts.add(x, y, z, 'frog', 0.4);
         this.marineRenderer = new MarineRenderer(this.scene);
         this.diver = {};
 
@@ -1090,11 +1093,12 @@ export class Game extends GameInteraction {
         profile?.endStage('player');
         this.world.perfDiagnostics = profile;
         profile?.beginStage('stream');
+        const loadBudget = this.settings.get('loadBudget');
         this.world.update(
             this.player.pos.x,
             this.player.pos.z,
             this.getLoadRadius(),
-            this.settings.get('loadBudget'),
+            this.waterReflections?.streamBudget(this.camera, loadBudget) ?? loadBudget,
             dt
         );
         profile?.endStage('stream');
@@ -1257,7 +1261,8 @@ export class Game extends GameInteraction {
         diver.vx = vel.x; diver.vy = vel.y; diver.vz = vel.z;
         const low = this.settings.get('potato');
         this.marine.update(dt, diver, low);
-        this.marineRenderer.update(this.marine, this.camera, this.sky, low);
+        this.freshwater.update(dt, diver, low);
+        this.marineRenderer.update(this.marine, this.camera, this.sky, low, this.freshwater);
 
         this.updateFovBoost(dt);
 

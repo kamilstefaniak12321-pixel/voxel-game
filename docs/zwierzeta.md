@@ -21,6 +21,22 @@ Nowe zwierzę = żadnego zdrowia, żadnych łupów z "pokonania", żadnego
 osiągnięcia za krzywdę. Test `sprawdz_jezyka.mjs` pilnuje tego dla
 jeżyka.
 
+## Rzeki i jeziora (1.62.0)
+
+W bystrzach szukaj pstrągów, a w spokojnej wodzie okoni i płoci.
+Szczupaki pływają pojedynczo, co jakiś czas nieruchomieją w zasadzce.
+Ryby odczytują miejscowy nurt tak jak gracz. Znoszenie jest słabsze
+przy dnie. Raki poruszają się po dnie i cofają się przed nurkiem.
+
+Żaby wybierają brzeg, z którego mają wolną drogę do wody.
+Przy podejściu na około 3–4 bloki żaba skacze, zostawia kręgi
+i odpływa od brzegu. Zaczekaj w oddaleniu, żeby zobaczyć jej powrót.
+
+Zwierzęta pojawiają się także w istniejących światach z biomami
+rzeki i jeziora. Każda gra odtwarza siedliska lokalnie na podstawie
+ziarna świata i wczytanych bloków. Ruchu i pozycji zwierząt nie
+zapisujemy ani nie synchronizujemy między graczami.
+
 ## Życie w morzu (1.61.0)
 
 Na płyciznach i rafach pływają błazenki, pokolce i chetoniki, a dalej

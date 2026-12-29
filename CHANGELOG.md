@@ -11,6 +11,19 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.62.0 - Życie w rzekach i jeziorach
+
+Wersja robocza. Zmiany względem 1.61.0.
+
+- Pstrągi, okonie i płocie pływają w ławicach. Szczupaki samotnie
+  czatują w wodzie. W nurcie ryby ustawiają się pod prąd i pracują
+  ogonem nawet wtedy, gdy utrzymują się w miejscu.
+- Raki przeszukują dno, szukają osłony przy skałach i uciekają tyłem.
+- Kiedy podejdziesz do żaby, skoczy z brzegu do wody. Po Twoim
+  odejściu może z powrotem wskoczyć na brzeg.
+- Gra wykonuje mniej pracy przy rysowaniu horyzontu i rozkłada
+  wczytywanie terenu na więcej klatek podczas odświeżania odbić.
+
 ## 1.61.0 - Życie pod wodą
 
 Wersja robocza. Zmiany względem 1.60.0.

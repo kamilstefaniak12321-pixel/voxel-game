@@ -182,7 +182,11 @@ function advance(a, dt, canSwim) {
         vertical = a.lift;
     }
     const step = a.speed * Math.cos(a.pitch) * dt;
-    const x = a.x + Math.sin(a.yaw) * step, y = a.y + vertical * dt, z = a.z + Math.cos(a.yaw) * step;
+    // Ruch wody przenosi całe ciało. Płetwy pracują względem wody,
+    // a kolizję sprawdzamy dla wynikowego przesunięcia względem brzegu.
+    const x = a.x + Math.sin(a.yaw) * step + (a.driftX ?? 0) * dt;
+    const y = a.y + vertical * dt;
+    const z = a.z + Math.cos(a.yaw) * step + (a.driftZ ?? 0) * dt;
     if (canSwim(a, x, y, z)) {
         a.x = x;
         a.y = y;
@@ -192,6 +196,16 @@ function advance(a, dt, canSwim) {
         a.x = x;
         a.z = z;
     } else {
+        // Prąd może dociskać bok ryby do przeszkody, choć sam pysk
+        // jest już skierowany na otwartą wodę. Pozwól wtedy odpłynąć.
+        if (a.driftX || a.driftZ) {
+            const freeX = x - a.driftX * dt, freeZ = z - a.driftZ * dt;
+            if (canSwim(a, freeX, a.y, freeZ)) {
+                a.x = freeX;
+                a.z = freeZ;
+                return;
+            }
+        }
         a.speed *= 0.81;
         if (canSwim(a, a.x, y, a.z)) a.y = y;
         if (!(a.avoidTime > 0)) a.avoidSide = a.turn >= 0 ? 1 : -1;
@@ -201,11 +215,14 @@ function advance(a, dt, canSwim) {
 
 // Stały krok 1/30 s. canSwim sprawdza zanurzony obrys danego zwierzęcia na
 // wczytanych blokach, razem z przeszkodami dodanymi przez gracza.
-export function swimStep(animals, dt, time, observer, canSwim) {
+export function swimStep(animals, dt, time, observer, canSwim, adjustCourse) {
     for (const a of animals) {
         a.forwardX = Math.sin(a.yaw);
         a.forwardZ = Math.cos(a.yaw);
     }
-    for (const a of animals) course(a, animals, time, observer, dt);
+    for (const a of animals) {
+        course(a, animals, time, observer, dt);
+        if (adjustCourse) adjustCourse(a, time);
+    }
     for (const a of animals) advance(a, dt, canSwim);
 }

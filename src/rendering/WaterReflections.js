@@ -100,6 +100,26 @@ export class WaterReflections {
         return true;
     }
 
+    moved(camera) {
+        return this.lastPosition.distanceToSquared(camera.position) > 0.8
+            || Math.abs(this.lastRotation.dot(camera.quaternion)) < 0.99;
+    }
+
+    refreshDue(camera, now) {
+        if (!this.target || this.moved(camera)) return true;
+        const still = this.lastPosition.distanceToSquared(camera.position) < 0.0001
+            && Math.abs(this.lastRotation.dot(camera.quaternion)) > 0.99999;
+        return now - this.lastDraw >= (still ? 180 : 72);
+    }
+
+    // Odbicie zleca drugi rysunek świata. Gdy już wiemy, że w tej
+    // klatce będzie potrzebne, część pracy siatek zostaje na kolejną.
+    // Nawet przy szybkim locie zostaje czas na odbiór i budowę terenu.
+    streamBudget(camera, budget, now = performance.now()) {
+        if (this.level < 0 || !this.refreshDue(camera, now + 4)) return budget;
+        return Math.max(budget * 0.4, budget - 2.5);
+    }
+
     update(renderer, scene, camera, world, waterMaterial, enabled, far, now = performance.now()) {
         const uniforms = waterReflectionUniforms;
         const plane = uniforms.uWaterMirrorPlane.value;
@@ -109,19 +129,15 @@ export class WaterReflections {
             this.lastCheck = -Infinity;
             return;
         }
-        const moved = this.lastPosition.distanceToSquared(camera.position) > 0.8
-            || Math.abs(this.lastRotation.dot(camera.quaternion)) < 0.99;
         const previous = this.level;
-        if (now - this.lastCheck >= 140 || (moved && this.level >= 0)) {
+        if (now - this.lastCheck >= 140 || (this.level >= 0 && this.moved(camera))) {
             this.level = this.findLevel(world, camera);
             this.lastCheck = now;
         }
         if (this.level < 0) return;
         const height = this.level + WATER_SURFACE;
         if (camera.position.y <= height) return;
-        const still = this.lastPosition.distanceToSquared(camera.position) < 0.0001
-            && Math.abs(this.lastRotation.dot(camera.quaternion)) > 0.99999;
-        if (this.target && !moved && previous === this.level && now - this.lastDraw < (still ? 180 : 72)) {
+        if (previous === this.level && !this.refreshDue(camera, now)) {
             plane.set(height, 1);
             return;
         }

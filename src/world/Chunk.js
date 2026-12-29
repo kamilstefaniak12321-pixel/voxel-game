@@ -39,7 +39,7 @@ export const NO_COLOR = new Uint8Array(CHUNK_SIZE * CHUNK_HEIGHT * CHUNK_SIZE);
 
 export class Chunk {
 
-    constructor(cx, cz) {
+    constructor(cx, cz, blocks) {
 
         // Pozycja chunka w siatce chunków (nie w blokach).
 
@@ -48,9 +48,10 @@ export class Chunk {
 
 
         // Numery bloków (Uint16Array - do 65535, BlockRegistry.js).
-        // Startuje wypełniona zerami, czyli powietrzem.
+        // Wątek generowania przekazuje gotowy bufor bez kopiowania.
+        // Tylko lokalnie tworzony teren zaczyna jako powietrze.
 
-        this.blocks = new Uint16Array(
+        this.blocks = blocks ?? new Uint16Array(
             CHUNK_SIZE * CHUNK_HEIGHT * CHUNK_SIZE
         );
 

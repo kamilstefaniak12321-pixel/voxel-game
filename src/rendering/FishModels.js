@@ -1,7 +1,8 @@
 // Ryby dzielą siatkę długości 32 pikseli. W profilu 0 to pysk, 32 to
 // koniec ogona. Każdy przekrój ma własną szerokość i ubarwienie boków.
 const lengths = {
-    sardine: 0.62, mackerel: 1.08, clownfish: 0.60, tang: 0.85, butterflyfish: 0.70
+    sardine: 0.62, mackerel: 1.08, clownfish: 0.60, tang: 0.85, butterflyfish: 0.70,
+    perch: 0.75, trout: 1.0, roach: 0.53, pike: 1.28
 };
 const ink = 0x141829, pearl = 0xfffae1;
 
@@ -55,6 +56,121 @@ export function buildFish(kind, box) {
             lobe(30, 31, 0.95, 2.9, 5.25, mid);
             lobe(31, 32, 0.75, 4.35, 5.95, tips);
         }
+    }
+
+    // Grzbiet, dwa odcienie łusek i jasny spód. Wzory odpowiadają szerokości
+    // kolejnych przekrojów, więc również przy skręcie pozostają na skórze.
+    function scales(sections, back, upper, lower, belly) {
+        let a = 0;
+        for (const [b,w,r] of sections) {
+            band(a,b,w*0.78,0.65*r,r,back);
+            band(a,b,w,0.04*r,0.65*r,upper);
+            band(a,b,w,-0.63*r,0.04*r,lower);
+            band(a,b,w*0.84,-r,-0.63*r,belly);
+            a = b;
+        }
+    }
+
+    if (kind === 'perch') {
+        scales([[2,2.4,1.8],[4,4,2.9],[7,5.1,4],[10,5.7,5],[14,6,5.2],
+            [17,5.6,4.7],[20,4.6,3.8],[23,3.2,2.5],[25,2.2,1.6]],
+            0x455929,0x82923f,0xc0bc5e,0xffe6a3);
+        eyes(5.1,0.85,5.3,0xffcc48,1.75);
+        sides(1.29,-0.38,0.91,0.34,1.8,0x67512d);
+        for (const [d,x,h] of [[8.3,2.85,3.2],[11.3,3,3.3],[14.9,2.8,3],
+            [17.9,2.3,2.4],[20.9,1.6,1.5],[23.7,1.1,0.98]]) {
+            sides(x+0.07,h*0.49,d,h,1.21,0x324325);
+            sides(x+0.08,-h*0.19,d+0.17,h*0.36,0.7,0x60713a);
+        }
+        // Dwie płetwy grzbietowe, pierwsza z kolcami i czarną plamką.
+        band(8,10.15,1,4.8,7.2,0xa59950);
+        band(10.15,13.85,1,5,7.7,0x8e8646);
+        for (const d of [9,11,13]) band(d,d+0.54,1.21,5.25,8.35,0xd7bf69);
+        band(13.85,15.6,1,4.4,6.8,0x252f23);
+        band(16.7,19,1,3.6,5.73,0x9b934e);
+        band(19,21,0.9,3.55,4.97,0xc7a857);
+        band(11,13.88,1.4,-6.8,-4.8,0xea5826);
+        band(17.16,21,1,-5.5,-3.5,0xf57429);
+        fins(5.7,-0.7,7.55,0xd69629,0xf06726);
+        fork(0xbc7737,0xe96626,0xfa9935);
+        return;
+    }
+
+    if (kind === 'trout') {
+        scales([[2,2.5,1.6],[4,3.8,2.35],[7,4.8,3],[11,5.4,3.6],[16,5.6,3.8],
+            [19,4.8,3.3],[22,3.7,2.55],[25,2.48,1.71]],
+            0x584733,0x99805a,0xe3b865,0xffecbd);
+        eyes(4.8,0.6,5.32,0xf5c963,1.55);
+        sides(1.32,-0.29,1,0.29,1.94,0x62422b);
+        // Czerwone cętki w perłowych obwódkach i drobne ciemne plamy.
+        for (const [d,x,y] of [[8,2.7,0.52],[12.15,2.8,-0.3],[15,2.8,0.53],
+            [17.8,2.4,-0.28],[20.6,1.85,0.32],[23.5,1.24,0]]) {
+            sides(x+0.06,y,d,1.35,1.35,0xffde9d);
+            sides(x+0.27,y,d,0.88,0.88,0xcd3922);
+            sides(x+0.07,1.76-d*0.037,d+0.74,0.63,0.69,0x382919);
+        }
+        band(11.2,13,1.15,3.5,5.3,0x926332);
+        band(13,15,1,3.55,6.05,0xbb8341);
+        band(15,16.9,0.84,3.1,5.08,0x8b542a);
+        band(21.3,22.94,0.89,2.04,3.45,0xc4562f); // płetwa tłuszczowa
+        band(17.5,20.8,1.1,-4.83,-2.36,0xcb8845);
+        fins(5.4,-0.75,7.15,0xc5944e,0x8d572f);
+        // Pstrąg ma jedynie płytkie wcięcie ogona.
+        band(25,27,1.82,-2.18,2.18,0x9a6a37);
+        band(27,30,1.36,-3.18,3.18,0xbb8147);
+        for (const s of [-1,1]) {
+            band(30,31,1.11,2*s-1.6,2*s+1.6,0xa86a38);
+            band(31,32,1,3*s-1,3*s+1,0x74492b);
+        }
+        return;
+    }
+
+    if (kind === 'roach') {
+        scales([[2,2,1.64],[4,3.55,2.76],[7,4.5,3.72],[11,5,4.59],
+            [15,5.2,4.91],[19,4.3,4.04],[22,3.3,2.8],[25,2.22,1.41]],
+            0x385553,0x85a4a1,0xc9d2c4,0xfff6df);
+        eyes(4.5,0.6,5.42,0xf9522a,1.8);
+        sides(1.09,-0.14,0.9,0.28,1.74,0x4e5e56);
+        for (const [d,x] of [[8,2.5],[10,2.5],[12.3,2.6],[14.23,2.6],
+            [16.2,2.15],[18.2,2.15],[20.4,1.65]]) {
+            sides(x+0.06,0.6,d,0.47,1.03,0xd5ede4);
+            sides(x+0.08,-0.66,d+0.36,0.57,0.81,0xf7f7e3);
+        }
+        band(12,14,1,4.5,6.24,0x6d7974);
+        band(14,16,1,4,7.35,0x495955);
+        band(16,18.3,0.84,3.81,5.76,0x7d7e71);
+        band(12,14.7,1.1,-6.73,-4.6,0xf25625);
+        band(17.8,20.9,1,-5.69,-2.62,0xdc3922);
+        fins(5,-0.6,7.28,0xeea05a,0xda502c);
+        fork(0xab6451,0xdb5637,0x9f4338);
+        return;
+    }
+
+    if (kind === 'pike') {
+        // Płaski, wydłużony pysk, wysunięta żuchwa i płetwy przy ogonie.
+        band(0,5,3.2,-1.02,-0.44,0xe7d697);
+        band(0.42,5,3.6,-0.44,-0.21,0x453e20);
+        band(0.45,5,3.4,-0.21,0.78,0x74803e);
+        band(5,8,4.1,-1.8,1.85,0x727d3e);
+        eyes(4.1,0.65,6.23,0xffda49,1.18);
+        for (const [a,b,w,r] of [[8,12,4.5,2.48],[12,17,4.62,2.62],[17,21,4.2,2.24],
+            [21,23,3.42,1.91],[23,25,2.28,1.29]]) {
+            band(a,b,w*0.8,0.55*r,r,0x35472d);
+            band(a,b,w,-0.61*r,0.55*r,0x647941);
+            band(a,b,w*0.84,-r,-0.61*r,0xe6ddad);
+            for (let d = a+0.78; d < b-0.44; d += 1.86) {
+                sides(w/2+0.07,0.26*r,d,0.55,1.04,0xdaca75);
+                sides(w/2+0.08,-0.29*r,d+0.38,0.69,0.79,0xc0be6b);
+            }
+        }
+        band(18.9,21.13,1,2.08,3.78,0x99873c);
+        band(21.13,22.88,0.96,1.69,4.75,0xb79942);
+        band(22.88,24,0.81,1.1,3.37,0x665f2d);
+        band(20,23.1,1,-3.6,-1.73,0xb88731);
+        band(13.7,16,1,-3.74,-2.23,0xa88b3b);
+        fins(4.5,-0.58,8.21,0x978532,0xc7a24f);
+        fork(0x756533,0xbb8e30,0x705631);
+        return;
     }
 
     if (kind === 'sardine' || kind === 'mackerel') {

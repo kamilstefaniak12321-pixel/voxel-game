@@ -128,7 +128,28 @@ assembled.material.onBeforeCompile(shader);
 check(shader.vertexShader.includes('canopyLow + 128.0'),'Signed byte is explicitly restored during RGB555 decode');
 check(shader.vertexShader.includes('surfaceAlbedo.a > 0.5'),'Geometry without canopy keeps neutral alpha sentinel');
 check(shader.fragmentShader.includes('canopySkyTint(canopyHue)'),'Decoded canopy affects only indirect sky irradiance');
-assembled.mesh.geometry.dispose();assembled.geometryBundle.shadowGeometry.dispose();assembled.material.dispose();
+// Per-LOD material reuse must also preserve complementary fade masks.
+const next={...assembled, mesh:null,workerMesh:structuredClone(mesh)};
+assembly.buildMesh(next);
+check(assembled.mesh.material===next.mesh.material,'Stationary tiles share one material for their spacing');
+Object.assign(assembly,{scene:new THREE.Scene(),tiles:new Map(),shown:new Set([assembled]),wanted:[next],complete:true});
+assembly.scene.add(assembled.mesh);
+assembly.showWanted();
+check(assembled.mesh.material!==next.mesh.material,'Incoming and retiring tiles have separate materials');
+for (const tile of [assembled,next]){
+    const effect={uniforms:{},vertexShader:THREE.ShaderLib.lambert.vertexShader,fragmentShader:THREE.ShaderLib.lambert.fragmentShader};
+    tile.mesh.material.onBeforeCompile(effect);
+    check(effect.uniforms.uFarTileFade===tile.fade,'Transition shader uses the active fade clock');
+}
+assembly.finishTileFade();
+check(next.mesh.material===assembled.material,'Reuses the original material after a transition');
+for (const tile of [assembled,next]){
+    tile.mesh.geometry.dispose();
+    tile.geometryBundle.shadowGeometry.dispose();
+}
+Object.assign(assembly,{shadowSnapshots:[],shadowResourcePool:[],workers:[],world:{}});
+assembly.dispose();
+equal(assembly.transitionMaterials.size,0,'Transition materials are released at world exit');
 
 // Readiness is a geometry contract, never a distance-only guess.
 const world={chunks:new Map([['0,0',{cx:0,cz:0,mesh:{}}],['1,0',{cx:1,cz:0,mesh:{}}]]),meshVersion:1};

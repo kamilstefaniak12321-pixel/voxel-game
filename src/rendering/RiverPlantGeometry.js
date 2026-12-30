@@ -14,11 +14,11 @@ const linear = (hex) => [16, 8, 0].map((shift) => {
     return Math.round((value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4) * 255);
 });
 const COLORS = {
-    leaf: linear(0x668943), light: linear(0x83a452), dark: linear(0x456c37),
-    stem: linear(0x6a8142), stemDark: linear(0x456c37), reed: linear(0x80914c), brown: linear(0x765037),
-    brownTop: linear(0x9b7951), purple: linear(0xad659b), pink: linear(0xcb85ad),
-    submerged: linear(0x52794a), pad: linear(0x5d873e), padLight: linear(0x739648),
-    white: linear(0xf1eadb), petalPink: linear(0xe6b5c8), pollen: linear(0xd6ae4f),
+    leaf: linear(0x59854a), light: linear(0x91ac59), dark: linear(0x386347),
+    stem: linear(0x748641), stemDark: linear(0x485f37), reed: linear(0x889a4a), brown: linear(0x774832),
+    brownTop: linear(0xa87048), purple: linear(0x994985), pink: linear(0xdb85b6), bud: linear(0xf1afcb),
+    submerged: linear(0x438165), pad: linear(0x478050), padLight: linear(0x7d9e58),
+    white: linear(0xfff7df), petalPink: linear(0xf8cad4), pollen: linear(0xeeb540),
 };
 const cache = new Map();
 const MAX_CACHED_FACES = 65536;
@@ -67,7 +67,8 @@ function makeTemplate(kind, variant, waterlogged, mask) {
     const movement = floating ? 255 : kind === 'milfoil' ? 128 : 0;
     const height = kind === 'cattail' ? 1.9 : kind === 'loosestrife' ? 1.25 : kind === 'propagule' ? 1.6 : 1;
     const model = createPixelPlant(COLORS, floating, movement, height,
-        { light: 'leaf', dark: 'leaf', reed: 'leaf', submerged: 'leaf', pad: 'leaf', padLight: 'leaf', stemDark: 'branch' });
+        { light: 'leaf', dark: 'leaf', reed: 'leaf', submerged: 'leaf', pad: 'leaf', padLight: 'leaf', stemDark: 'branch' },
+        variant);
     const { sheet, box } = model;
 
     if (kind === 'sedge') {
@@ -89,7 +90,7 @@ function makeTemplate(kind, variant, waterlogged, mask) {
             const top = (waterlogged ? 25 : 21) + pick(5) - i * 2;
             const spike = 4 + pick(3);
             // One-pixel square stems, two-pixel thick brown heads.
-            box(x, 0, z, 1, top+1, 1, 'stem');
+            box(x, 0, z, 1, top+1, 1, 'stem', 'brownTop');
             box(x, top-spike, z, 2, spike, 2, 'brown', 'brownTop');
             sheet(2, z, ({ leaf }) => {
                 leaf(x + (i ? 1 : -1), 0, i ? 3 : -3, top - 8 + pick(3), 'leaf');
@@ -107,11 +108,20 @@ function makeTemplate(kind, variant, waterlogged, mask) {
         box(0, 0, 0, 1, top, 1, 'brown', 'brownTop');
         box(-1, 0, 0, 3, 1, 1, 'brown');
         box(0, 0, -1, 1, 1, 3, 'brown');
-        for (const axis of [2, 0]) sheet(axis, 0, ({ rect }) => {
-            rect(-3, top - 2, 3, 1, 'leaf'); rect(1, top - 2, 3, 1, 'light');
-            rect(-2, top - 5, 2, 1, 'light'); rect(1, top - 5, 2, 1, 'leaf');
-            rect(0, top, 1, 2, 'light');
-        });
+        // Dwa piętra naprzeciwległych liści. Dolne są ciemniejsze,
+        // młode rozchylają się pod kątem prostym do poprzedniej pary.
+        for (const axis of [2, 0]) {
+            const upper = (variant & 1 ? 2 : 0) === axis;
+            const y = top - (upper ? 2 : 5);
+            const length = upper ? 3 : 4;
+            sheet(axis, 0, ({ rect }) => {
+                rect(-length, y, length, 1, upper ? 'leaf' : 'dark');
+                rect(1, y, length, 1, upper ? 'light' : 'leaf');
+                rect(-length, y+1, 2, 1, upper ? 'light' : 'leaf');
+                rect(length-1, y+1, 2, 1, upper ? 'light' : 'leaf');
+                rect(0, top, 1, 2, 'light');
+            });
+        }
     } else if (kind === 'loosestrife') {
         for (let i=0; i<2; i++) {
             const x = i ? 1 + pick(2) : -3 + pick(2);
@@ -126,10 +136,12 @@ function makeTemplate(kind, variant, waterlogged, mask) {
                     rect(root+1, y, reach, 1, 'light');
                 }
             });
-            // Alternating pixel clusters around the stem; exposed faces only.
+            // Rozwinięte kwiaty u dołu, nad nimi coraz węższe okółki
+            // i jasny pąk. Sąsiednie kłosy rozkwitają z innej strony.
+            const side = (i + variant) % 2;
             box(x-1, top-6, z, 3, 2, 1, 'purple', 'pink');
-            box(x, top-4, z-1, 1, 2, 3, 'pink', 'purple');
-            box(x, top-2, z, 1, 2, 1, 'pink');
+            box(x, top-4, z-side, 1, 2, 2, 'purple');
+            box(x, top-2, z, 1, 2, 1, 'pink', 'bud');
         }
     } else if (kind === 'milfoil') {
         for (const axis of [2, 0]) sheet(axis, 0, ({ rect }) => {

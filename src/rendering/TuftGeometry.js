@@ -68,14 +68,18 @@ function mound(tuft, variant, random, between, model) {
                 // poziomy odcinek - jak schodki liści na obrazku atlasu.
                 const side = (i + p + variant) % 2 ? 1 : -1;
                 const root = Math.round((random() - 0.5) * 2);
-                const tip = side * Math.round((0.15 + 0.85 * Math.min(1, (i % 3) / 2 + random() * 0.35)) * (radius + 2));
+                // Na każdej płaszczyźnie są wąskie listki z wnętrza
+                // kępy i starsze, szerzej rozłożone na zewnątrz.
+                const rank = (i + p + variant) % count;
+                const reach = (rank + .35 + .6 * random()) / count;
+                const tip = side * Math.round((.1 + .9 * reach) * (radius + 2));
                 const height = Math.max(2, between(tuft.leaves.length) - Math.floor(Math.abs(tip) / 2));
-                const shade = (i + p + variant) % 3 === 0 ? 'leafDark' : (i + p) % 2 ? 'leaf' : 'leafLight';
+                const shade = reach > .75 ? 'leafDark' : reach < .35 ? 'leafLight' : 'leaf';
                 let last = root;
                 for (let y = 0; y < height; y++) {
                     const t = y / Math.max(1, height - 1);
-                    const x = root + Math.round((tip - root) * t ** 1.4);
-                    const color = y === height - 1 ? 'leafLight' : shade;
+                    const x = root + Math.round((tip - root) * t ** (1.1 + reach));
+                    const color = y === height - 1 && height > 2 ? 'leafLight' : shade;
                     for (let u = Math.min(last, x); u <= Math.max(last, x); u++) {
                         pixel(u, y, color);
                     }
@@ -176,7 +180,10 @@ function compoundLeaf(pixel, sx, sz, direction, size) {
 
         pixel(sx + dx * k, sz + dz * k, k === size ? 'leafLight' : 'leaf');
 
-        if (k === size && size > 1) {
+        // Ogonek i koniec zwężają się. Na skosie ostatni piksel
+        // nadal łączy się z blaszką bokiem.
+        if (k === size || (k === 1 && size >= 3)) {
+            if (diagonal) pixel(sx + dx * k, sz + dz * (k - 1), 'leaf');
             continue;
         }
 
@@ -1189,7 +1196,7 @@ export function makeTuftTemplate(tuft, variant, mask = 0) {
     const random = randomFor(40503 + variant * 7919 + tuft.seed);
     const between = ([low, high]) => low + Math.floor(random() * (high - low + 1));
     const height = tuft.height / 16;
-    const plain = createPixelPlant(tuft.colors, false, 0, Math.max(0.3, height));
+    const plain = createPixelPlant(tuft.colors, false, 0, Math.max(0.3, height), null, variant);
     // Duża roślina (wystaje poza komórkę) - bez części w litych blokach obok.
     const model = tuft.wide && mask ? clippedModel(plain, reachClipper(mask)) : plain;
     const { sheet, box } = model;
@@ -1248,18 +1255,23 @@ export function makeTuftTemplate(tuft, variant, mask = 0) {
         // Płaska warstwa łączy się w kilka prostokątów - mało ścian.
 
         const blades = between(tuft.leaves.count);
-        const directions = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
         const first = Math.floor(random() * 8);
 
         sheet(1, 1, ({ pixel }) => {
             for (let i = 0; i < blades; i++) {
-                const [dx, dz] = directions[(first + Math.round(i * 8 / blades)) % 8];
-                const length = between(tuft.leaves.length);
-                const shade = (i + variant) % 2 ? 'leaf' : 'leafLight';
+                const [dx, dz] = DIRECTIONS[(first + Math.round(i * 8 / blades)) % 8];
+                const diagonal = dx !== 0 && dz !== 0;
+                const length = Math.round(between(tuft.leaves.length) * (diagonal ? Math.SQRT1_2 : 1));
+                const side = (i + variant) % 2 ? 1 : -1;
                 for (let k = 1; k <= length; k++) {
-                    pixel(dx * k, dz * k, k === length ? 'leafLight' : shade);
-                    // Szersza nasada liścia przy środku.
-                    if (k === 1 && dx !== 0 && dz !== 0) pixel(dx, 0, shade);
+                    const x = dx * k, z = dz * k;
+                    pixel(x, z, k === length ? 'leafLight' : k === 1 ? 'leafDark' : 'leaf');
+                    // Lekko niesymetryczna blaszka z jaśniejszym nerwem.
+                    if (diagonal) pixel(x - dx, z, 'leaf');
+                    if (k > 1 && k < length) {
+                        if (diagonal) pixel(x, z - dz, 'leafDark');
+                        else pixel(x - side * dz, z + side * dx, 'leafDark');
+                    }
                 }
             }
         });
@@ -1405,6 +1417,10 @@ export function makeTuftTemplate(tuft, variant, mask = 0) {
             // para obrócona o ćwierć obrotu - na krzyż.
             const { every, length, opposite } = tuft.stems.leaves;
             let turn = Math.floor(random() * 8);
+            // Paproć ma pary listków wzdłuż osi jednego wachlarza.
+            // U góry coraz krótsze, z odsłoniętym końcem pędu.
+            const frond = tuft.stems.spread && opposite && every === 1;
+            if (frond && (x || z)) turn = Math.abs(x) >= Math.abs(z) ? 2 : 0;
             for (let y = Math.max(1, foliage - 1) + Math.floor(random() * every); y < top - 2; y += every) {
                 const [sx, sz] = at(y);
                 const size = Math.max(1, between(length) - (y > top * 0.6 ? 1 : 0));
@@ -1412,7 +1428,7 @@ export function makeTuftTemplate(tuft, variant, mask = 0) {
                 if (opposite) {
                     stemLeaves.push([sx, y, sz, (turn + 4) % 8, size]);
                 }
-                turn += opposite ? 2 : 3;
+                if (!frond) turn += opposite ? 2 : 3;
             }
 
         }

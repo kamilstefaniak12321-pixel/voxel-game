@@ -944,6 +944,18 @@ function tintOfColumn(lx, lz) {
 
 }
 
+// Mokradła mocno chłodzą kolor podłoża. Na ciemniejszych, cieniowanych
+// źdźbłach i paprociach zachowaj także jasny rysunek nerwów i końcówek.
+// Płynnie wycofaj korektę przy neutralnym i suchym klimacie.
+function plantTintOfColumn(lx, lz) {
+    const tint = tintOfColumn(lx, lz);
+    const wet = Math.min(1, (.85 - tint[0] / GRASS_TINT_UNIT) / .70);
+    if (wet > 0) {
+        for (let k = 0; k < 3; k++) tint[k] = Math.round(tint[k] + (GRASS_TINT_UNIT - tint[k]) * wet * .52);
+    }
+    return tint;
+}
+
 // ------------------------------------------------------------
 // ROŚLINY: kilka pionowych płaszczyzn skrzyżowanych w środku bloku
 // (2 albo 3 - plant.planes), każda z dwiema stronami. Obrót,
@@ -975,7 +987,7 @@ function addPlants(plants, faceCount, baseX, baseZ, first = 0, end = plants.leng
         // Trawa: obrazek zależny od siedliska (PlantRegionalVariants.js).
         const cross = plain.regional ? pickRegionalPlant(plain, habitatOfColumn(lx, lz), plantRandom(wx, y, wz, REGIONAL_SALT)) : plain;
 
-        const plantTint = tint && meshTint ? tintOfColumn(lx, lz) : null;
+        const plantTint = tint && meshTint ? plantTintOfColumn(lx, lz) : null;
         const code = localGroundCode(groundCode, lx, lz);
 
 
@@ -1190,13 +1202,13 @@ function addRiverPlants(plants, faceCount, baseX, baseZ, grassDetail = null, ove
             : data.carpet ? carpetMask(cell, y, data.carpet)
                 : data.tuft?.coating || data.tuft?.bracket ? wallMask(cell)
                     : data.tuft?.wide ? reachMask(cell, y) : 0;
-        if (event) animationRanges.push({ event, start: faceCount, transform, mask });
         const faces = grass
             ? getBushyGrassFaces(plants[k + 3] === TALL_GRASS_ID, transform.variant, grassDetail)
             : getRiverPlantFaces(data.kind, transform.variant, data.waterlogged, data.tuft, mask);
+        if (event) animationRanges.push({ event, start: faceCount, transform, mask, faces, kind: data.kind });
         // Trawa (kępiasta i modele trawy - PlantModelLevels.js: tint)
         // dostaje kolor klimatu jak zwykła trawa.
-        const climate = (grass || data.tint) && meshTint ? tintOfColumn(lx, lz) : null;
+        const climate = (grass || data.tint) && meshTint ? plantTintOfColumn(lx, lz) : null;
         const { cos, sin } = transform;
         const centerX = lx + transform.x;
         const centerZ = lz + transform.z;

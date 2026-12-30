@@ -5,6 +5,7 @@ import { BLUEBERRY_IDS, isAnimatedPlant, animationKind, blueberryPose,
 import { tuftInfo, isTuftAnimated, tuftAnimationKind, TUFT_CLIP_SECONDS, TUFT_HARVEST_SWITCH,
     tuftPose, sampleTuftAnimation, transformTuftVertex, isFlowerFace } from './TuftAnimation.js';
 import { getRiverPlantFaces } from './RiverPlantGeometry.js';
+import { planeFruitCount } from './PlaneModelGeometry.js';
 import { blockRenderData } from './BlockRenderData.js';
 import { getFruitBushFaces } from './FruitBushGeometry.js';
 import { fruitBushInfo, isFruitBushAnimated, fruitBushAnimationKind, fruitBushPose,
@@ -106,11 +107,81 @@ const FRUIT_BUSH = {
     shadeHeight: (vertex, pose) => vertex[1] * pose.size
 };
 
+// W modelach z kart każdy etap ma własną liczbę liści i owoców.
+// Zachowujemy rytm animacji krzaków, ale poruszamy tylko ich bieżące
+// karty. W trybie prostym owoce są częścią rysunku całej rośliny.
+function cardPose(id, count) {
+    const visible = id ? 1 : 0;
+    const fruit = new Float32Array(count);
+    fruit.fill(1, 0, planeFruitCount(blockRenderData[id]?.riverPlant?.kind));
+    return { size: 1, core: visible, fluff: visible, lift: 0, leafAngle: 0, berryAngle: 0, fruit };
+}
+
+const CARD_BUSH = {
+    seconds: PLANT_CLIP_SECONDS,
+    kind: (before, after) => isAnimatedPlant(after || before)
+        ? animationKind(before, after) : fruitBushAnimationKind(before, after),
+    begin(event, before, after, previous) {
+        event.renderId = event.kind === 'break' || event.kind === 'harvest' ? before : after;
+        const count = planeFruitCount(blockRenderData[event.renderId].riverPlant.kind);
+        const from = cardPose(before, count);
+        if (previous) {
+            const pose = sampleBlueberryAnimation(previous, previous.time, previous.pose);
+            from.size = pose.size;
+            from.core = pose.core;
+            from.lift = pose.lift;
+            from.leafAngle = pose.leafAngle;
+            from.berryAngle = pose.berryAngle;
+            from.fruit.set(pose.fruit.subarray(0, count));
+        }
+        if (event.kind === 'grow' && (before === BLUEBERRY_IDS.young || fruitBushInfo(before)?.index === 0)) {
+            from.size *= .55;
+        }
+        event.from = from;
+        event.to = cardPose(after, count);
+        event.pose = cardPose(0, count);
+    },
+    advance(event) {
+        // Po zniknięciu owoców wracamy do kart pustego krzewu i jego UV.
+        if (event.kind !== 'harvest' || event.renderId === event.after || event.time < .275) return false;
+        event.renderId = event.after;
+        return true;
+    },
+    sample(event, time, out) {
+        sampleBlueberryAnimation(event, time, out);
+        if (event.kind === 'grow' && !out.fruit.length && time < .8) {
+            out.leafAngle += Math.sin(time * Math.PI / .8) ** 2 * .026;
+        }
+        return out;
+    },
+    faces: (event, range) => range.faces,
+    transform(face, vertex, index, pose, event, out) {
+        const berry = face.fruitIndex !== undefined;
+        const t = berry ? pose.fruit[face.fruitIndex] : pose.core;
+        const center = face.center;
+        for (let k = 0; k < 3; k++) {
+            const origin = berry ? center[k] : 0;
+            out[k] = (origin + (vertex[k] - origin) * t) * pose.size;
+            out[3 + k] = face.normal[k];
+        }
+        // Uginanie jest proporcjonalne do wysokości. Styk z ziemią
+        // zostaje nieruchomy, a obie strony mają wspólne wagi wiatru.
+        out[0] += out[1] * (berry ? pose.berryAngle : pose.leafAngle);
+        out[1] += pose.lift * Math.min(1, Math.max(0, out[1] * 2));
+        out[6] = Math.round(face.weights[index] * t * pose.size);
+        return out;
+    }
+};
+
 // Atrybuty geometrii zmieniane przez animację (kępki - bez kolorów).
 const SHADED = ['position', 'normal', 'plantMotion', 'color', 'atmosphereLight', 'surfaceOcclusion'];
 const UNSHADED = ['position', 'normal', 'plantMotion'];
 
-const familyOf = (id) => (BLUEBERRY.isAnimated(id) ? BLUEBERRY : FRUIT_BUSH.isAnimated(id) ? FRUIT_BUSH : TUFT.isAnimated(id) ? TUFT : null);
+function familyOf(id) {
+    const bush = BLUEBERRY.isAnimated(id) ? BLUEBERRY : FRUIT_BUSH.isAnimated(id) ? FRUIT_BUSH : null;
+    if (bush) return blockRenderData[id]?.riverPlant?.kind.startsWith('plane:') ? CARD_BUSH : bush;
+    return TUFT.isAnimated(id) ? TUFT : null;
+}
 
 // Transient visual overrides, never saved. The normal block-change remesh adds
 // canonical topology; then only affected vertex ranges are uploaded. No extra
@@ -189,6 +260,7 @@ export class PlantAnimations {
         const event = { chunk, index, lx, y, lz, x, z, family, after, kind,
             duration: family.seconds[kind], time: 0, wait: 0, binding: null };
         family.begin(event, before, after, previous);
+        event.modelKind = blockRenderData[event.renderId]?.riverPlant?.kind;
         this.remove(found);
         if (!this.chunks.has(chunk)) this.chunks.set(chunk, new Map());
         this.chunks.get(chunk).set(index, event);
@@ -210,7 +282,16 @@ export class PlantAnimations {
     bindGeometry(geometry, ranges) {
         for (const range of ranges) {
             const event = range.event;
+            // Zmiana trybu modeli w trakcie animacji unieważnia stary zakres.
+            if (range.kind !== event.modelKind) {
+                this.remove(event);
+                continue;
+            }
             const faces = event.family.faces(event, range);
+            if (faces.length !== range.faces.length) {
+                this.remove(event);
+                continue;
+            }
             const start = range.start * 4, count = faces.length * 4;
             const copy = name => (event.family.shadeHeight ? geometry.attributes[name].array.slice(start * 4, (start + count) * 4) : null);
             event.binding = { geometry, start, count, faces, transform: range.transform,
@@ -281,6 +362,7 @@ export class PlantAnimations {
             event.time = Math.min(event.duration, event.time + Math.max(0, dt));
             if (event.family.advance?.(event)) {
                 // Inny model (np. etap po zbiorze) - zwykła przebudowa chunka.
+                event.modelKind = blockRenderData[event.renderId]?.riverPlant?.kind;
                 event.binding = null;
                 event.wait = 0;
                 this.invalidate(chunk);

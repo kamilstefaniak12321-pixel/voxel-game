@@ -69,16 +69,48 @@ function axisRange(a, b, c) {
     return [a + Math.min(0, b) + Math.min(0, c), a + Math.max(0, b) + Math.max(0, c)];
 }
 
+// ChunkMesher splits plant cards along 1–2. The second triangle adds
+// (s + t - 1) times the fourth corner's offset from the parallelogram.
+// A patch crossing this crease can also have extrema on the crease itself.
+function bentPatch(min, max, a, right, down, offset, s, t, ds, dt) {
+    const side = s + t - 1;
+    const from = Math.max(0, -side - dt), to = Math.min(ds, -side);
+    for (let k = 0; k < 3; k++) {
+        const x = right[k], y = down[k], w = offset[k];
+        const base = a[k] + s * x + t * y;
+        const p = base + w * Math.max(0, side);
+        const q = base + ds * x + w * Math.max(0, side + ds);
+        const r = base + dt * y + w * Math.max(0, side + dt);
+        const last = base + ds * x + dt * y + w * Math.max(0, side + ds + dt);
+        min[k] = Math.min(p, q, r, last);
+        max[k] = Math.max(p, q, r, last);
+        if (from < to) {
+            const first = base - side * y + from * (x - y);
+            const second = base - side * y + to * (x - y);
+            min[k] = Math.min(min[k], first, second);
+            max[k] = Math.max(max[k], first, second);
+        }
+    }
+}
+
 // Ignore transparent patches of cards (including large sprites). Each patch
 // covers at most two texture pixels on regular cards. Merge nearby occupied
 // patches into a few stable boxes, preserving space between stems/branches.
 function addFace(bins, vertices, uv, mask) {
-    const [a, b, c] = vertices;
+    const [a, b, c, d] = vertices;
     const right = b.map((n, i) => n - a[i]), down = c.map((n, i) => n - a[i]);
+    // Keep the existing path for sprites and rectangular pixel faces.
+    const offset = d && (Math.abs(d[0] - c[0] - right[0]) > 1e-8 ||
+        Math.abs(d[1] - c[1] - right[1]) > 1e-8 || Math.abs(d[2] - c[2] - right[2]) > 1e-8)
+        ? d.map((n, k) => n - c[k] - right[k]) : null;
     const u = uv[1].map((n, i) => n - uv[0][i]), v = uv[2].map((n, i) => n - uv[0][i]);
     const divisions = (delta, duv) => Math.max(1, Math.ceil(Math.hypot(...delta) * 4),
         mask ? Math.ceil(Math.max(Math.abs(duv[0]) * mask.width, Math.abs(duv[1]) * mask.height) / 2) : 0);
-    const nx = divisions(right, u), ny = divisions(down, v);
+    let nx = divisions(right, u), ny = divisions(down, v);
+    if (offset) {
+        nx = Math.max(nx, divisions(d.map((n, k) => n - c[k]), u));
+        ny = Math.max(ny, divisions(d.map((n, k) => n - b[k]), v));
+    }
     const stepX = right.map(n => n / nx), stepY = down.map(n => n / ny);
     const bounds = a.map((n, i) => axisRange(n, stepX[i], stepY[i]));
     const uvBounds = uv[0].map((n, i) => axisRange(n, u[i] / nx, v[i] / ny));
@@ -95,9 +127,13 @@ function addFace(bins, vertices, uv, mask) {
             }
             if (!ink) continue;
         }
-        const delta = stepX.map((n, axis) => n * i + stepY[axis] * j);
-        const min = bounds.map((r, axis) => r[0] + delta[axis]);
-        const max = bounds.map((r, axis) => r[1] + delta[axis]);
+        const min = [], max = [];
+        if (offset) bentPatch(min, max, a, right, down, offset, i / nx, j / ny, 1 / nx, 1 / ny);
+        else for (let k = 0; k < 3; k++) {
+            const delta = stepX[k] * i + stepY[k] * j;
+            min[k] = bounds[k][0] + delta;
+            max[k] = bounds[k][1] + delta;
+        }
         const bin = (axis) => Math.floor((min[axis] + max[axis]) * 2 + 1e-7) + 32;
         const key = (bin(0) * 64 + bin(1)) * 64 + bin(2);
         const box = bins.get(key);

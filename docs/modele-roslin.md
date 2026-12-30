@@ -157,9 +157,17 @@ górą, korzenie stoją.
 
 Podczas składania domyślnego atlasu `src/rendering/PlantArt.js` nanosi
 na arkusze pikselowe liście, płatki i owoce. Kształty i palety są
-przypisane do nazw roślin i ich wariantów. Dla pozostałych sylwetek
-zostaje rysunek z PNG z ocieplonymi krawędziami liści. Paczka tekstur
-gracza ma pierwszeństwo.
+przypisane do nazw roślin i ich wariantów. Od 1.73.0 `PlantSprites.js`
+rysuje sylwetki do trybu prostego i do widoków z daleka, a
+`UndergrowthArt.js` cieniuje m.in. mchy i porosty wewnątrz obrysu PNG.
+Paczka tekstur gracza ma pierwszeństwo.
+
+W trybie półrealistycznym szerokość i nachylenie karty mogą się zmieniać
+od nasady do końca liścia. Obie strony mają ten sam podział na trójkąty.
+Celowanie w `src/interaction/PlantSelection.js` odtwarza z nich położenie
+na teksturze, również na skręconych liściach. Po zmianie geometrii sprawdź
+obie strony i prześwity poleceniem `node tools/sprawdz_celowanie_w_liscie.mjs`.
+Testy arkuszy, sylwetek, runa i szczegółowych modeli 3D są częścią `npm test`.
 
 ## Nowa roślina
 

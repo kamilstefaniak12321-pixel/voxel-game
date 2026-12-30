@@ -37,9 +37,12 @@ const PLACEMENTS = {
     hazel: [[-4, 8, -3.5, 0], [3.5, 11, 3, 1], [4.5, 7, -1.5, 2], [-3, 13.5, 2.5, 3], [0, 15, -2.5, 1], [-2, 6.5, 4, 0]]
 };
 
+// Ciemne wnętrze, młode liście i starsze liście boczne.
 const LEAF_TINT = {
-    strawberry: [242, 255, 205], blackberry: [186, 214, 213],
-    chili: [218, 255, 222], hazel: [255, 241, 181]
+    strawberry: [[163, 198, 178], [248, 255, 194], [219, 240, 189]],
+    blackberry: [[134, 168, 189], [215, 237, 210], [180, 214, 202]],
+    chili: [[169, 205, 190], [232, 255, 202], [201, 241, 225]],
+    hazel: [[186, 187, 142], [255, 251, 187], [234, 224, 160]]
 };
 
 const itemCache = new Map();
@@ -60,9 +63,9 @@ const wind = (height, top) => Math.round(102 * Math.min(1, Math.max(0, height) /
 
 function makeFruit(species) {
     const palette = {
-        red: linear(0xc83e38), redLight: linear(0xe66449), redDark: linear(0x962d38),
-        seed: linear(0xe1ad63), green: linear(0x658b39), greenLight: linear(0x89a449),
-        purple: linear(0x30243e), purpleLight: linear(0x594461), purpleDark: linear(0x241f31),
+        red: linear(0xcb3436), redLight: linear(0xef6144), redDark: linear(0x942742),
+        seed: linear(0xffbb67), green: linear(0x426b34), greenLight: linear(0x89a74e),
+        purple: linear(0x382943), purpleLight: linear(0x695179), purpleDark: linear(0x201e32),
         nut: linear(0xa46a36), nutLight: linear(0xc48b50), nutDark: linear(0x79502d)
     };
     const roles = Object.fromEntries(Object.keys(palette).map(name => [name,
@@ -134,20 +137,31 @@ export function getFruitItemModel(itemType) {
 function leafTransform(species, part, point) {
     const profile = FRUIT_BUSH_PROFILES[species];
     let [x, y, z] = point;
-    const wide = profile.width / .75;
-    x *= wide; z *= wide;
-    y *= profile.height / .75;
-    if (species === 'chili') {
-        // Visible lower stalk and a small open crown high on the plant.
-        x *= part < 6 ? .8 : 1;
-        z *= part < 6 ? .8 : 1;
+    const t = y / .75;
+    const core = part < 6;
+    let width, lean = 0;
+    y = t * profile.height;
+    if (species === 'strawberry') {
+        // Płaska rozeta truskawki z niskim środkiem i liśćmi na boki.
+        width = core ? .55 + .41 * t : .63 + .37 * t;
+        if (core || part === 10) y *= .78;
+    } else if (species === 'chili') {
+        // Wąski, odsłonięty pęd z liśćmi wysoko nad ziemią.
+        width = core ? .46 + .4 * t : .49 + .51 * t;
+        lean = -.55 * t;
         y = profile.height * .2 + y * .8;
     } else if (species === 'blackberry') {
-        // The central core is compact; the upper sheets make an airy crown.
-        if (part < 6) { x *= .88; z *= .88; }
+        // Gałęzie jeżyny przewieszają się na jedną stronę.
+        width = core ? .74 + .15 * t : .85 + .1 * t;
+        lean = (part === 7 ? -1 : .9) * t;
         if (part === 11 || part === 12) y += P;
+    } else {
+        // Leszczyna ma pień węższy od rozłożystej korony.
+        width = .35 + .65 * t;
+        if (core) y = profile.height * .15 + y * .85;
     }
-    return [x, y, z];
+    const scale = width * profile.width / .75;
+    return [x * scale + lean * P, y, z * scale];
 }
 
 function faceNormal(vertices) {
@@ -168,7 +182,8 @@ function makeFoliage(species) {
         const vertices = face.vertices.map(point => leafTransform(species, face.partIndex, point));
         faces.push({ ...face, vertices, normal: faceNormal(vertices),
             center: leafTransform(species, face.partIndex, face.center),
-            color: LEAF_TINT[species], texture: LEAF_TEXTURE,
+            color: LEAF_TINT[species][face.partIndex < 6 ? 0 : face.partIndex % 2 ? 1 : 2],
+            texture: LEAF_TEXTURE,
             outer: face.partIndex >= 6, fruitIndex: -1,
             weights: vertices.map(point => wind(point[1], profile.height)) });
     }
@@ -178,7 +193,7 @@ function makeFoliage(species) {
         for (const source of getBlueberryFaces('empty').filter(face => [9, 10].includes(face.partIndex))) {
             const vertices = source.vertices.map(([x, y, z]) => [x * .72, (.625 + y * .6) * HAZEL_HEIGHT_SCALE, z * .72]);
             faces.push({ ...source, vertices, normal: faceNormal(vertices),
-                center: bounds([{vertices}]).center, color: LEAF_TINT.hazel,
+                center: bounds([{vertices}]).center, color: LEAF_TINT.hazel[1],
                 texture: LEAF_TEXTURE, outer: true, fruitIndex: -1,
                 weights: vertices.map(point => wind(point[1], profile.height)) });
         }

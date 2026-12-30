@@ -117,3 +117,18 @@ automatycznie otrzymują nowy wygląd, bez regenerowania świata.
 
 Kod: `FruitBushGeometry.js`, `FruitBushAnimation.js`, `ModelIcon.js`.
 Sprawdzenie: `node tools/sprawdz_krzaki_owocowe.mjs`.
+
+## Krzewy w trybie prostym i półrealistycznym (1.73.0)
+
+W trybie półrealistycznym obie strony owocu mają ten sam środek.
+Owoce na wyżej położonych pędach dojrzewają pierwsze i zostają na
+swoim miejscu, gdy pojawiają się kolejne. Podczas zbioru zmniejszają
+się do punktu. W trybie prostym owoce są częścią rysunku krzewu,
+więc przy zbiorze roślina się ugina i zmienia rysunek.
+
+`ChunkMesher.js` przekazuje dokładne ściany aktywnego modelu do
+`PlantAnimations.js`. Rodzina `CARD_BUSH` porusza wierzchołkami
+tych ścian. Zmiana modelu podczas reakcji unieważnia stary zakres.
+Test `node tools/sprawdz_animacje_kart.mjs` sprawdza położenie, UV,
+normalne i wiatr po zakończeniu animacji, a w trakcie również
+niezmienność obu sąsiednich roślin.

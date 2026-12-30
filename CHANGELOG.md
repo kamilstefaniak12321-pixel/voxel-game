@@ -11,6 +11,22 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.73.0 - Roślinność i runo
+
+Wersja robocza. Zmiany względem 1.72.0.
+
+- Źdźbła, liście i płatki mają bardziej zróżnicowane kształty. Kępy traw
+  rozchylają się ku światłu, a dłuższe liście opadają na końcach.
+- Nowe rysunki roślin podkreślają unerwienie liści, różnice między gatunkami
+  i barwy kwiatów. Własne paczki tekstur nadal mają pierwszeństwo.
+- Sadzonki iglaków mają piętra gałęzi, a kwiaty i trzciny lekko pochylone
+  główki. Krzewy zachowują układ pędów po zerwaniu owoców.
+- Na torfowcach, mchach, porostach i poziomkach widać drobne skupiska
+  listków. Z daleka poszczególne gatunki łatwiej rozpoznać po sylwetce.
+- Celownik uwzględnia zwężenia, skręt i prześwity liści z obu stron.
+- Poprawka animacji sadzenia i zbioru. W trybie prostym i półrealistycznym
+  krzewy owocowe mogły się zniekształcać i rozciągać sąsiednie rośliny.
+
 ## 1.72.0 - Ruch postaci
 
 Wersja robocza. Zmiany względem 1.71.0.

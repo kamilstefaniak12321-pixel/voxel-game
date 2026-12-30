@@ -1,6 +1,6 @@
 // Model pixels are exactly 1/16 block. Greedy rectangles preserve the stepped
 // silhouette while avoiding one draw face per pixel; solids omit internal faces.
-import { pixelSurfaceProfile } from './SurfaceProfiles.js';
+import { pixelSurfaceProfile, SURFACE_KIND } from './SurfaceProfiles.js';
 export const PLANT_PIXEL = 1 / 16;
 
 // Klucze liczbowe zamiast tekstu "x,y,z" - duże modele (krzew indygowca,
@@ -44,15 +44,38 @@ function cellRectangles(cells) {
     return result;
 }
 
-export function createPixelPlant(palette, floating, movement, motionHeight, roles = null) {
+// Barwy w liniowym RGB. Chłodny cień u nasady przechodzi w cieplejsze
+// światło na wierzchu kępy. Tonujemy już scalone prostokąty. Zmiany
+// barwy nie mnożą ścian i nie rozdzielają płatków od animacji kwiatów.
+const LEAF_LIGHT = [[.71, .78, .95], [.87, .9, .99], [1, 1, 1], [1.15, 1.09, .98]];
+const leafTones = new WeakMap();
+function leafTone(color, variant, light) {
+    let tones = leafTones.get(color);
+    if (!tones) leafTones.set(color, tones = []);
+    const key = variant * 4 + light;
+    if (!tones[key]) {
+        const warmth = ((variant * 5) % 8 - 3.5) * .026;
+        const [r, g, b] = LEAF_LIGHT[light];
+        tones[key] = [r + warmth, g + warmth * .34, b - warmth * .8].map((factor, i) =>
+            Math.min(255, Math.round(color[i] * factor)));
+    }
+    return tones[key];
+}
+
+export function createPixelPlant(palette, floating, movement, motionHeight, roles = null, leafVariant = null) {
     const faces = [], voxels = new Map();
     function face(vertices, axis, sign, color, sheet) {
         // Initial winding: XY +Z, ZY -X, XZ -Y. Reverse for the other side.
         if (sign !== (axis === 2 ? 1 : -1)) vertices = [vertices[0], vertices[2], vertices[1], vertices[3]];
         const normal = [0, 0, 0]; normal[axis] = sign;
         const weights = vertices.map(p => floating ? 255 : Math.round(Math.min(1, p[1] / motionHeight) * 255));
-        faces.push({ vertices, normal, color: palette[color], weights, movement,
-            surfaceProfile: pixelSurfaceProfile(color, sheet, roles) });
+        const surfaceProfile = pixelSurfaceProfile(color, sheet, roles);
+        let rgb = palette[color];
+        if (leafVariant !== null && surfaceProfile[0] === SURFACE_KIND.LEAF) {
+            const level = ((vertices[0][1] + vertices[3][1]) * 2 / motionHeight) + normal[1] * .6;
+            rgb = leafTone(rgb, leafVariant, Math.max(0, Math.min(3, Math.floor(level))));
+        }
+        faces.push({ vertices, normal, color: rgb, weights, movement, surfaceProfile });
     }
     function surface(axis, plane, rectangle, sign = 0, sheet = false) {
         const { u, v, width: w, height: h, color } = rectangle;
@@ -74,12 +97,17 @@ export function createPixelPlant(palette, floating, movement, motionHeight, role
         const rect = (u, v, w, h, color) => {
             for (let j=0; j<h; j++) for (let i=0; i<w; i++) pixel(u+i, v+j, color);
         };
-        // One-pixel tips and two-pixel bases; each edge follows the pixel grid.
+        // Blaszka rozchyla się pod własnym ciężarem. Każdy schodek
+        // zachodzi na poprzedni, nawet u krótkich, wygiętych liści.
         const leaf = (root, bottom, spread, height, color) => {
+            let last = root;
             for (let y=0; y<height; y++) {
                 const t = y / Math.max(1, height-1);
-                const x = root + Math.round(spread * t * t);
-                rect(x, bottom+y, t < .55 ? 2 : 1, 1, color);
+                const x = root + Math.round(spread * t * (.25 + .75 * t));
+                const left = Math.min(last, x);
+                const right = Math.max(last, x + (t < .45 ? 1 : 0));
+                rect(left, bottom + y, right - left + 1, 1, color);
+                last = x;
             }
         };
         draw({ pixel, rect, leaf });

@@ -150,7 +150,6 @@ import {
     CHUNK_HEIGHT,
     SEA_LEVEL,
     VIEW_BOB_HEIGHT,
-    LAND_DIP_SPEED,
     LAND_DIP_MAX,
     SHADOW_INDOOR_DARKNESS,
     SHAFT_BRIGHTNESS,
@@ -720,8 +719,6 @@ export class Game extends GameInteraction {
 
         this.hand.resize(this.camera.aspect);
 
-        // Kamera na chwilę w dół po upadku (bloki).
-        this.landDip = 0;
 
         this.cameraMode = 'first';
 
@@ -894,11 +891,11 @@ export class Game extends GameInteraction {
 
 
         // Dźwięk (audio/SoundManager.js) - ustawia main.js; bez niego
-        // gra działa po cichu. Kroki: przebyta droga od ostatniego kroku.
+        // gra działa po cichu. BootTrail liczy kontakty stóp z podłożem.
 
         this.sounds = null;
 
-        this.stepDistance = 0;
+        this.stepContacts = 0;
         this.stepFrom = new THREE.Vector3();
         this.swimDistance = 0;
 
@@ -1680,53 +1677,40 @@ export class Game extends GameInteraction {
     // Animacja i położenie modelu, blok w ręce, światło w miejscu gracza.
 
     updateModel(dt) {
-
         const player = this.player;
+        const resting = this.sleep.lying || this.rafts?.mounted;
+        const emptyHanded = this.sleep.lying || this.freeze.active;
+        this.hand.setHeld(emptyHanded ? null : this.selectedBlock);
+        this.hand.setEating(Boolean(this.eating));
+        this.hand.advanceEquip(dt);
 
-        // W bryle lodu postać zastyga w ostatniej pozie.
-        const pose = this.freeze.active ? null : this.animator.update(dt, {
-            vx: player.vel.x,
-            vy: player.vel.y,
-            vz: player.vel.z,
-            onGround: player.onGround,
-            crouching: player.crouching,
-            sprinting: player.sprinting,
-            flying: player.flying,
-            swimming: player.swimming,
+        const trail = player.bootTrail;
+        const pose = this.animator.update(dt, {
+            vx: resting ? 0 : player.vel.x,
+            vy: resting ? 0 : player.vel.y,
+            vz: resting ? 0 : player.vel.z,
+            onGround: resting || player.onGround,
+            crouching: !resting && player.crouching,
+            sprinting: !resting && player.sprinting,
+            flying: !resting && player.flying,
+            swimming: !resting && player.swimming,
+            frozen: this.freeze.active,
+            walking: trail.active,
+            stepPhase: !resting && trail.active ? trail.phase : undefined,
             yaw: player.yaw,
-            pitch: player.pitch,
-            landed: player.landed,
+            pitch: this.sleep.lying ? 0 : player.pitch,
+            landed: resting ? 0 : player.landed,
+            held: Boolean(this.hand.displayedType),
+            equip: this.hand.equip,
             eating: Boolean(this.eating)
         });
-
-        if (pose) this.model.setPose(pose);
-
-        // Śpiący leży (stopy w miejscu gracza, głowa w stronę wezgłowia).
-        const snowLift = this.sleep.lying || this.rafts?.mounted ? 0 : .27 * (player.snowDepth ?? 0);
+        trail.bodyYaw = this.animator.bodyYaw;
+        if (!this.freeze.active) this.model.setPose(pose);
+        const snowLift = resting ? 0 : .27 * (player.snowDepth ?? 0);
         this.model.place(player.pos, this.sleep.lying ? player.yaw : this.animator.bodyYaw, this.animator.previewLift + snowLift, this.sleep.lying);
-
-        // Śpiący i zamarznięty nie trzymają niczego w ręce.
-        const emptyHanded = this.sleep.lying || this.freeze.active;
-
-        this.model.setHeldBlock(emptyHanded ? null : this.selectedBlock);
-
-        // Bryła lodu wokół zamarzniętego (1.26.0).
+        this.model.setHeldBlock(emptyHanded ? null : this.hand.displayedType);
         this.model.setIce(this.freeze.ice);
-
-
-        // Ręka w widoku z oczu i kamera w dół po upadku.
-
-        this.hand.setHeld(emptyHanded ? null : this.selectedBlock);
-
-        this.hand.setEating(Boolean(this.eating));
-
-        this.hand.update(dt, player);
-
-        if (player.landed > LAND_DIP_SPEED) {
-            this.landDip = Math.max(this.landDip, Math.min(LAND_DIP_MAX, (player.landed - LAND_DIP_SPEED) * 0.02));
-        }
-
-        this.landDip *= Math.exp(-dt * 7);
+        this.hand.update(dt, player, this.animator.motion);
 
 
         // Światło na wysokości piersi gracza (jak w rogach ścian bloków):
@@ -1872,7 +1856,9 @@ export class Game extends GameInteraction {
 
         // Bieg i spadanie z kosmosu (ogień) poszerzają pole widzenia.
 
-        const target = (this.player.sprinting ? SPRINT_FOV_FACTOR : 1) * this.skyfall.fovFactor;
+        const motion = this.animator.motion;
+        const sprint = motion.frozen ? 0 : motion.run * motion.move;
+        const target = (1 + sprint * (SPRINT_FOV_FACTOR - 1)) * this.skyfall.fovFactor;
 
         const previous = this.fovBoost;
 
@@ -1944,9 +1930,9 @@ export class Game extends GameInteraction {
 
         // Kołysanie widoku z oczu przy chodzeniu (i w dół po upadku).
 
-        const bob = !this.view && this.settings.get('viewBobbing') ? this.hand.bob : null;
+        const bob = !this.view && this.settings.get('viewBobbing') && !this.sleep.lying ? this.animator.motion : null;
 
-        const bobbing = bob !== null && (bob.amount > 0.01 || this.landDip > 0.002);
+        const bobbing = bob && !bob.frozen && (bob.bob > .01 || bob.land > .002 || bob.brake > .01);
 
         const saved = this.view || shake > 0.001 || bobbing
             ? { position: camera.position.clone(), rotation: camera.rotation.clone() }
@@ -1957,21 +1943,13 @@ export class Game extends GameInteraction {
         // obraz (celowanie i ruch liczą się z oczu gracza).
 
         if (bobbing) {
-
-            const a = bob.amount;
-
-            const side = Math.sin(bob.phase) * VIEW_BOB_HEIGHT * 0.5 * a;
-
-            const down = Math.abs(Math.cos(bob.phase)) * VIEW_BOB_HEIGHT * a + this.landDip;
-
+            const contact = bob.step * bob.step * bob.bob;
+            const side = bob.weight * VIEW_BOB_HEIGHT * .5;
+            const down = contact * VIEW_BOB_HEIGHT + LAND_DIP_MAX * bob.land + .021 * bob.brake;
             camera.position.add((this.bobOffset ??= new THREE.Vector3()).set(side, -down, 0).applyQuaternion(camera.quaternion));
-
-            camera.rotation.z += Math.sin(bob.phase) * 0.008 * a;
-
-            camera.rotation.x += Math.abs(Math.cos(bob.phase)) * 0.004 * a;
-
+            camera.rotation.z += bob.weight * .008;
+            camera.rotation.x += contact * .004 - .008 * bob.brake;
             camera.updateMatrixWorld();
-
         }
 
         if (this.view) {
@@ -3064,9 +3042,7 @@ export class Game extends GameInteraction {
 
     swingArm(seconds) {
 
-        this.animator.swing();
-
-        this.hand.swing(seconds);
+        this.animator.swing(seconds);
 
     }
 
@@ -3114,20 +3090,20 @@ export class Game extends GameInteraction {
     }
 
 
-    // Kroki: co kawałek drogi po ziemi dźwięk bloku pod stopami
-    // (kucanie - ciszej i rzadziej, bieg - głośniej i rzadziej), przez
-    // trawę i kwiaty - jeszcze szelest. Po skoku / upadku - stuk
-    // przy lądowaniu (tym głośniejszy, im mocniej).
+    // Dźwięk przy kontakcie stopy i dodatkowy szelest w roślinach.
+    // Twarde lądowanie ma własny dźwięk zależny od siły uderzenia.
 
     updateFootsteps() {
 
         const player = this.player;
 
-        const moved = Math.hypot(player.pos.x - this.stepFrom.x, player.pos.z - this.stepFrom.z);
+        const contact = this.stepContacts !== player.bootTrail.contacts;
+        this.stepContacts = player.bootTrail.contacts;
 
         const moved3 = player.pos.distanceTo(this.stepFrom);
 
         this.stepFrom.copy(player.pos);
+        if (this.freeze.active || this.sleep.lying || this.rafts?.mounted) return;
 
 
         // Pływanie: co kawałek drogi (także w górę i w dół) ruch ramion
@@ -3158,33 +3134,15 @@ export class Game extends GameInteraction {
 
             this.playStep(Math.min(1, 0.3 + (player.landed - 4) / 14));
 
-            this.stepDistance = 0;
 
             return;
 
         }
 
 
-        // Teleport albo lot - bez kroków.
-
-        if (!player.onGround || player.flying || moved > 2) {
-            return;
-        }
-
-
-        const stride = player.snowDepth > 0 ? player.snowStride :
-            player.crouching ? 0.9 : player.sprinting ? 2.1 : 1.6;
-
-        this.stepDistance += moved;
-
-        if (this.stepDistance >= stride) {
-
-            this.stepDistance -= stride;
-
+        if (contact && player.onGround && !player.flying) {
             this.playStep(player.crouching ? 0.35 : player.sprinting ? 0.8 : 0.6);
-
         }
-
     }
 
 

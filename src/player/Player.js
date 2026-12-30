@@ -155,8 +155,7 @@ export class Player {
         this.onGround = false;
         this.ignoreIce = false;
 
-        // Głębokość przy stopach w metrach, droga do kolejnego śladu
-        // i strona buta (+1 to prawy).
+        // Głębokość puchu i rytm kroków na każdym podłożu.
         this.snowDepth = 0;
         this.bootTrail = new BootTrail();
 
@@ -252,6 +251,7 @@ spawn() {
 
     this.vel.set(0, 0, 0);
 
+    this.bootTrail.reset();
     this.skyfall = false;
 
 }
@@ -1047,6 +1047,7 @@ setState(state) {
 
 
     this.pos.set(state.x, state.y, state.z);
+    this.bootTrail.reset();
 
     this.yaw = state.yaw;
     this.pitch = state.pitch;
@@ -1171,12 +1172,9 @@ update(dt, input) {
     // Wejście do wody (plusk - tym głośniejszy, im szybciej) i wyjście.
 
     this.updateWater();
-    if (this.world.snow) {
-        const wasSnow = wasOnGround && this.snowDepth > 0;
-        this.snowDepth = this.snowAtFeet();
-        this.bootTrail.update(this.world.snow, this.pos, this, this.snowDepth, oldX, oldY, oldZ,
-            wasSnow, this.walking, this.landed);
-    }
+    this.snowDepth = this.snowAtFeet();
+    this.bootTrail.update(this.world.snow, this.pos, this, this.snowDepth, oldX, oldY, oldZ,
+        wasOnGround, this.walking, this.landed, dt);
 
     if (!this.flying && wasSubmerged < 0.05 && this.submerged >= 0.05) {
         this.splash = Math.max(0.5, fallSpeed, horizontal * 0.4);

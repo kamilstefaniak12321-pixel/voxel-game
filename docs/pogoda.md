@@ -348,7 +348,8 @@ prześwituje lód.
   zapadają się nogi, tym krótszy krok i wolniejszy chód oraz bieg.
   W najgłębszym śniegu prędkość spada o 48%. Łatwiej wrócić po swoich
   śladach, szczególnie po kilkukrotnym przejściu tą samą trasą.
-- Odciski butów pokazują kierunek marszu. Po lądowaniu widać oba buty.
+- Od 1.72.0 stopa gracza zostawia prosty kwadrat o boku 22,5 cm,
+  zgodny z przekrojem nogi modelu. Po lądowaniu widać oba odciski.
   Przy rzece można znaleźć trójpalczaste tropy czapli i odciski płetw
   zimujących kaczek. Jeże i żaby zostawiają drobniejsze ślady, jeśli
   trafią na śnieg w okresie swojej aktywności. Młode mają mniejsze stopy.

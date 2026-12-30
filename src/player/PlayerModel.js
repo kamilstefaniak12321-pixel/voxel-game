@@ -14,6 +14,9 @@ import { createTorchModel, disposeTorchModel } from '../rendering/TorchMaterial.
 import { blockSurfaceProfile, SURFACE_PROFILES } from '../rendering/SurfaceProfiles.js';
 import { ITEM_THICKNESS, buildExtrudedItemGeometry } from '../rendering/ExtrudedItemGeometry.js';
 import { skinTexture } from './skin.js';
+import { MODEL_PIXEL, LEG_PIXELS } from './PlayerDimensions.js';
+export { MODEL_PIXEL } from './PlayerDimensions.js';
+export { createPose } from './animations.js';
 
 // ------------------------------------------------------------
 // MODEL GRACZA
@@ -38,9 +41,7 @@ import { skinTexture } from './skin.js';
 // Szczegóły i układ skórki: docs/gracz.md.
 // ------------------------------------------------------------
 
-// Rozmiar jednego piksela skórki w blokach (gracz ma 1,8 bloku).
-
-export const MODEL_PIXEL = 1.8 / 32;
+// Dół nogi i odcisk stopy korzystają z tych samych wymiarów.
 
 // Leżąca postać: o tyle nad powierzchnią jest oś ciała (plecy na materacu).
 const LYING_LIFT = 2.2 * MODEL_PIXEL;
@@ -78,36 +79,10 @@ const PARTS = [
     { name: 'body', x: 0, z: 0, top: 24, size: [8, 12, 4], uv: [16, 16], overlay: [16, 32], inflate: 0.25, bones: ['waist', 'pelvis'] },
     { name: 'armR', x: 6, z: 0, top: 24, size: [4, 12, 4], uv: [40, 16], overlay: [40, 32], inflate: 0.25, bones: ['shoulderR', 'elbowR'] },
     { name: 'armL', x: -6, z: 0, top: 24, size: [4, 12, 4], uv: [32, 48], overlay: [48, 48], inflate: 0.25, bones: ['shoulderL', 'elbowL'] },
-    { name: 'legR', x: 2, z: 0, top: 12, size: [4, 12, 4], uv: [0, 16], overlay: [0, 32], inflate: 0.25, bones: ['hipR', 'kneeR'] },
-    { name: 'legL', x: -2, z: 0, top: 12, size: [4, 12, 4], uv: [16, 48], overlay: [0, 48], inflate: 0.25, bones: ['hipL', 'kneeL'] }
+    { name: 'legR', x: 2, z: 0, top: 12, size: [LEG_PIXELS, 12, LEG_PIXELS], uv: [0, 16], overlay: [0, 32], inflate: 0.25, bones: ['hipR', 'kneeR'] },
+    { name: 'legL', x: -2, z: 0, top: 12, size: [LEG_PIXELS, 12, LEG_PIXELS], uv: [16, 48], overlay: [0, 48], inflate: 0.25, bones: ['hipL', 'kneeL'] }
 ];
 
-
-// Pusta poza: wszystkie kąty 0 (stoi prosto, ręce wzdłuż ciała).
-// Kąty w radianach; znaki:
-//   lean   - pochylenie do przodu (+),
-//   twist  - skręt w lewo (+, patrząc z góry przeciwnie do zegara),
-//   sway   - przechył na prawy bok (+),
-//   swing  - ręka / noga do przodu (+),
-//   spread - ręka / noga w bok, od ciała (+),
-//   bend   - zgięcie łokcia (+ przedramię do przodu) / kolana (+ goleń do tyłu),
-//   pitch  - głowa w górę (+), yaw - głowa w lewo (+), roll - przechył głowy.
-// drop - o ile pikseli obniżyć miednicę (kucanie, ugięte nogi).
-
-export function createPose() {
-
-    return {
-        drop: 0,
-        pelvis: { lean: 0, twist: 0, sway: 0 },
-        waist: { lean: 0, twist: 0, sway: 0 },
-        head: { pitch: 0, yaw: 0, roll: 0 },
-        armR: { swing: 0, spread: 0, twist: 0, bend: 0 },
-        armL: { swing: 0, spread: 0, twist: 0, bend: 0 },
-        legR: { swing: 0, spread: 0, twist: 0, bend: 0 },
-        legL: { swing: 0, spread: 0, twist: 0, bend: 0 }
-    };
-
-}
 
 // ------------------------------------------------------------
 // Budowa geometrii
@@ -452,6 +427,7 @@ export { ITEM_THICKNESS, buildExtrudedItemGeometry };
 // przodu, ok. 20 stopni w górę.
 
 const HELD_TILT = -25 * Math.PI / 180;
+const WRIST_AXIS = new THREE.Vector3(1, 0, 0);
 const HELD_ITEM_BASIS = new THREE.Matrix4().makeBasis(
     new THREE.Vector3(0, Math.sin(HELD_TILT), -Math.cos(HELD_TILT)),
     new THREE.Vector3(0, Math.cos(HELD_TILT), Math.sin(HELD_TILT)),
@@ -681,6 +657,7 @@ export class PlayerModel {
         // Kości.
 
         this.bones = {};
+        this.soleMatrix = new THREE.Matrix4();
 
         for (const name of BONE_NAMES) {
 
@@ -765,11 +742,10 @@ export class PlayerModel {
 
         // Kości w pozycji spoczynkowej (do powiązania z siatką).
 
-        for (const bone of Object.values(this.bones)) {
+        for (const [name, bone] of Object.entries(this.bones)) {
             bone.rotation.set(0, 0, 0);
+            bone.position.fromArray(BONES[name].at).multiplyScalar(MODEL_PIXEL);
         }
-
-        this.bones.pelvis.position.y = BONES.pelvis.at[1] * MODEL_PIXEL;
 
 
         const geometry = buildGeometry(this.style, this.boneIndex);
@@ -800,7 +776,7 @@ export class PlayerModel {
     savePose() {
 
         return Object.fromEntries(
-            Object.entries(this.bones).map(([name, bone]) => [name, bone.rotation.clone()])
+            Object.entries(this.bones).map(([name, bone]) => [name, { rotation: bone.rotation.clone(), position: bone.position.clone() }])
         );
 
     }
@@ -808,8 +784,9 @@ export class PlayerModel {
 
     restorePose(saved) {
 
-        for (const [name, rotation] of Object.entries(saved)) {
-            this.bones[name].rotation.copy(rotation);
+        for (const [name, transform] of Object.entries(saved)) {
+            this.bones[name].rotation.copy(transform.rotation);
+            this.bones[name].position.copy(transform.position);
         }
 
     }
@@ -892,7 +869,7 @@ export class PlayerModel {
         if (this.held.geometry.userData.extruded) {
             const [gx, gy] = itemGrip(type);
             this.held.geometry.translate(-gx, -gy, 0);
-            this.held.quaternion.setFromRotationMatrix(HELD_ITEM_BASIS);
+            this.turnWrist();
             this.held.position.set(0, -6.2 * MODEL_PIXEL, -0.6 * MODEL_PIXEL);
         }
         else {
@@ -932,13 +909,22 @@ export class PlayerModel {
     }
 
 
+    // Oś chwytu przechodzi przez trzonek. Przy uderzeniu ostrze idzie
+    // w dół razem z nadgarstkiem, a punkt uchwytu pozostaje w dłoni.
+    turnWrist() {
+        this.held.quaternion.setFromRotationMatrix(HELD_ITEM_BASIS);
+        this.held.rotateOnWorldAxis(WRIST_AXIS, this.wrist ?? 0);
+    }
+
     // Ustawia stawy według pozy (createPose).
 
     setPose(pose) {
+        this.wrist = pose.wrist;
+        if (this.held.geometry.userData.extruded) this.turnWrist();
 
         const b = this.bones;
 
-        b.pelvis.position.y = (BONES.pelvis.at[1] - pose.drop) * MODEL_PIXEL;
+        b.pelvis.position.set(pose.pelvis.x, BONES.pelvis.at[1] - pose.drop, pose.pelvis.z).multiplyScalar(MODEL_PIXEL);
 
         b.pelvis.rotation.set(-pose.pelvis.lean, pose.pelvis.twist, -pose.pelvis.sway);
         b.waist.rotation.set(-pose.waist.lean, pose.waist.twist, -pose.waist.sway);
@@ -951,6 +937,12 @@ export class PlayerModel {
 
         const limb = (bone, joint, values, side, kneeLike) => {
 
+            // Minimalny ruch barku względem tułowia pozwala sięgnąć
+            // dalej bez rozciągania przedramienia i narzędzia.
+            if (!kneeLike) {
+                bone.position.y = (4 + values.lift) * MODEL_PIXEL;
+                bone.position.z = -values.reach * MODEL_PIXEL;
+            }
             bone.rotation.set(values.swing, values.twist * side, values.spread * side, 'ZXY');
 
             joint.rotation.set(kneeLike ? -values.bend : values.bend, 0, 0);
@@ -961,6 +953,21 @@ export class PlayerModel {
         limb(b.shoulderL, b.elbowL, pose.armL, -1, false);
         limb(b.hipR, b.kneeR, pose.legR, 1, true);
         limb(b.hipL, b.kneeL, pose.legL, -1, true);
+
+        // Uwzględnij najniższy narożnik kwadratowej stopy, także przy
+        // pochyleniu miednicy i kroku w bok. W locie nogi są swobodne.
+        if (pose.grounded > 0) {
+            b.pelvis.updateMatrix();
+            const bottom = Math.min(this.soleHeight(b.hipR, b.kneeR), this.soleHeight(b.hipL, b.kneeL));
+            b.pelvis.position.y -= bottom * pose.grounded;
+        }
+    }
+
+    soleHeight(hip, knee) {
+        hip.updateMatrix();
+        knee.updateMatrix();
+        const m = this.soleMatrix.multiplyMatrices(this.bones.pelvis.matrix, hip.matrix).multiply(knee.matrix).elements;
+        return m[13] - MODEL_PIXEL * (6 * m[5] + LEG_PIXELS / 2 * (Math.abs(m[1]) + Math.abs(m[9])));
 
     }
 

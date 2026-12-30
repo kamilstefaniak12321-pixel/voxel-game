@@ -40,16 +40,17 @@ registerHooks({
         if (url.endsWith('/src/rendering/CarpenterTableRenderer.js')) {
             return { format: 'module', shortCircuit: true, source: 'export class CarpenterTableRenderer {}; export const TABLE_ROTATION = {};' };
         }
-        if (url.endsWith('/src/net/RemotePlayers.js')) {
+        if (url.endsWith('/src/player/PlayerModel.js')) {
             return { format: 'module', shortCircuit: true, source: `
-                export class RemotePlayers {
-                    constructor() { this.players = new Map(); }
-                    add(id, name, skin) { this.players.set(id, { id, name, skin, state: null }); }
-                    remove(id) { this.players.delete(id); }
-                    receive(id, state) { const p = this.players.get(id); if (p) p.state = state; }
-                    update() {}
-                    positions() { return [...this.players.values()].filter((p) => p.state).map((p) => p.state); }
-                    dispose() { this.players.clear(); }
+                import { Group } from 'three';
+                export class PlayerModel {
+                    object = new Group();
+                    setStyle() {}
+                    setIce() {}
+                    setHeldBlock(type) { this.held = type; }
+                    setPose(pose) { this.pose = pose; }
+                    place() {}
+                    dispose() {}
                 }` };
         }
         if (url.endsWith('/src/player/skin.js')) {
@@ -71,6 +72,7 @@ registerHooks({
 const P = await import('../src/net/protocol.js');
 const { RemoteChunkStore } = await import('../src/net/RemoteChunkStore.js');
 const { StateSync } = await import('../src/net/StateSync.js');
+const { NetSession } = await import('../src/net/NetSession.js');
 const { NetHost } = await import('../src/net/NetHost.js');
 const { NetClient } = await import('../src/net/NetClient.js');
 const { peerOptions } = await import('../src/net/PeerTransport.js');
@@ -81,6 +83,13 @@ const { CHUNK_SIZE, CHUNK_HEIGHT } = await import('../src/config.js');
 const { SavedChunkStore } = await import('../src/storage/SavedChunkStore.js');
 const { World } = await import('../src/world/World.js');
 const { readFarLayerColumn } = await import('../src/world/SavedChunkSurface.js');
+
+// Etykieta gracza i tekstury bez przeglądarki. Ruch, animator i obsługa
+// pakietów działają tak samo jak w grze.
+globalThis.document = { createElement: () => ({ getContext: () => ({
+    measureText: () => ({ width: 60 }), fillRect() {}, fillText() {}
+}) }) };
+globalThis.Image = class { set src(value) { this.onerror?.(); } };
 
 let checks = 0;
 const check = (condition, message) => { assert.ok(condition, message); checks++; };
@@ -122,6 +131,12 @@ const STONE = getBlockId('stone'), PLANKS = getBlockId('oak_planks');
     check(state.x === 10.12 && state.y === 64 && state.z === -5.5 && state.yaw === 1.235, 'Pozycja i obrót');
     check(state.onGround && state.sprinting && state.swimming && !state.crouching && !state.flying, 'Flagi ruchu');
     check(state.held === 'oak_planks' && state.swings === 7, 'Przedmiot w ręce i machnięcia');
+    const old = P.unpackPlayer(packed.slice(0, 12));
+    check(old.swingSeconds === .28 && old.equip === 1 && old.walking, 'Starsze pakiety bez czasu zamachu i zmiany przedmiotu');
+    for (const [seconds, equip] of [[0, NaN], [Infinity, 2], [-1, -.1], [1.01, '0']]) {
+        const bad = P.unpackPlayer([...packed.slice(0, 12), seconds, equip]);
+        check(bad.swingSeconds === .28 && bad.equip === 1, 'Nieprawidłowe dane animacji mają wartości domyślne');
+    }
     check(P.unpackPlayer([1, 2]) === null && P.unpackPlayer(['x', 0, 0, 0, 0, 0, 0, 0, 0, null, 0]) === null && P.unpackPlayer(null) === null, 'Zły stan odrzucony');
 }
 
@@ -268,6 +283,7 @@ function fakeWorld() {
     const world = {
         blocks, chunks, savedChunks: new Map(), onBlockSet: null, chunkGate: null, onChunkReady: null, loadRadius: 3,
         getBlockId: (x, y, z) => blocks.get(`${x},${y},${z}`) ?? 0,
+        getLight: () => ({ sky: 15, red: 0, green: 0, blue: 0 }),
         getChunk: (cx, cz) => chunks.get(`${cx},${cz}`) ?? null,
         setBlock(x, y, z, type) {
             const id = type ? getBlockId(type) : 0, previous = world.getBlockId(x, y, z);
@@ -282,6 +298,7 @@ function fakeWorld() {
 function fakeGame(world = fakeWorld()) {
     const game = {
         world,
+        scene: { add() {} },
         worldInfo: { name: 'Świat', seed: 7, terrain: 'classic' },
         mode: 'adventure',
         time: { days: 1.25, speed: 1, getState() { return this.days; } },
@@ -296,6 +313,61 @@ function fakeGame(world = fakeWorld()) {
         ...stateGame()
     };
     return game;
+}
+
+// Pakiety co 1/15 s i płynny ruch postaci między nimi na różnych ekranach.
+for (const hz of [30, 60, 120]) {
+    const game = fakeGame(), actor = game.player;
+    const session = new NetSession({ id: 'ja', name: 'Jan' });
+    session.attach(game);
+    const remote = session.players, entry = remote.add('g', 'Gość');
+    const send = () => remote.receive('g', P.unpackPlayer(JSON.parse(JSON.stringify(session.playerMessage()))));
+    const move = () => {
+        for (let frame = 0; frame < hz; frame++) {
+            actor.pos.z += actor.vel.z / hz;
+            if (frame % (hz / 15) === 0) send();
+            remote.update(1 / hz);
+            if (entry.bootTrail.active) assert.equal(entry.animator.motion.phase, entry.bootTrail.phase);
+        }
+    };
+    actor.onGround = actor.walking = true;
+    game.selectedBlock = 'oak_planks';
+    game.hand = { displayedType: null };
+    game.animator = { motion: { equip: 0 }, swingSeconds: .32 };
+    send();
+    remote.update(1 / hz);
+    check(entry.model.held === null && entry.animator.motion.equip === 0, 'Pusta dłoń przed wyjęciem wybranego bloku');
+    game.hand.displayedType = 'stone';
+    game.animator.motion.equip = .35;
+    game.swingArm();
+    send();
+    remote.update(1 / hz);
+    check(entry.model.held === 'stone' && entry.animator.motion.held > 0 && entry.animator.motion.equip === .35,
+        'Widać faktycznie wyświetlany przedmiot i jego uniesienie');
+    check(entry.animator.swingSeconds === .32, 'Gość zachowuje czas zamachu');
+    actor.vel.z = -4;
+    move();
+    const trail = entry.bootTrail, dry = trail.contacts;
+    check(dry > 0 && trail.active, 'Rytm gościa także bez pokrywy śnieżnej');
+    const prints = [];
+    game.world.snow = { depthAt: () => .22, stamp: (...args) => prints.push(args) };
+    move();
+    check(prints.length > 0 && prints.length === trail.contacts - dry, 'Jeden odcisk na kontakt stopy ze śniegiem');
+    const count = prints.length;
+    actor.walking = false;
+    move();
+    check(!trail.active && prints.length === count, 'Gość na lodzie ślizga się bez dokładania kroków');
+    actor.onGround = false;
+    actor.vel.y = -7;
+    send();
+    remote.update(1 / hz);
+    actor.onGround = true;
+    actor.vel.y = actor.vel.z = 0;
+    send();
+    remote.update(1 / hz);
+    remote.update(1 / hz);
+    check(prints.length === count + 2, 'Obie stopy raz przy lądowaniu między wiadomościami');
+    remote.dispose();
 }
 
 // Pełny pakiet i późniejsze zmiany muszą odświeżać ten sam cache,

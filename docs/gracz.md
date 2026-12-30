@@ -91,36 +91,31 @@ albo `/skorka plik`. Zostaje zapamiętana w przeglądarce;
 
 ## Animacje
 
-Animacje są **proceduralne** - nie ma zapisanych klatek, tylko wzory
-z liczbami w `src/player/animations.js` (kąty w stopniach, z opisami).
-Silnik: `src/player/PlayerAnimator.js`.
+Od 1.72.0 `PlayerAnimator.update` wylicza raz na klatkę pozę szkieletu
+i opis ruchu (`motion`). Używają ich model, dłoń z perspektywy oczu,
+kamera i cień. F5 zmienia wyłącznie perspektywę. Cień powstaje z aktualnej
+pozy kości i uwzględnia przezroczyste piksele skórki i narzędzi.
 
-| animacja | co się dzieje |
+| Sytuacja | Ruch postaci |
 |---|---|
-| **stanie** | oddech (klatka lekko się unosi), ręce trochę odstają i kołyszą się |
-| **chód** | nogi do przodu i do tyłu, kolano zgina się, gdy noga idzie do przodu; ręce na przemian z nogami, łokcie lekko zgięte; miednica i klatka skręcają się w przeciwne strony |
-| **bieg** | dłuższe kroki, kolana mocno w górę, łokcie zgięte (praca rąk), pochylenie do przodu, podskok w fazie lotu |
-| **kucanie** | miednica i klatka pochylone, uda do przodu, kolana zgięte, ręce przed sobą |
-| **skradanie** | chód w kucki - krótkie kroki |
-| **skok / spadanie** | noga z przodu idzie w górę, ręce lekko w bok; przy spadaniu ręce rozkładają się szerzej |
-| **lądowanie** | ugięcie kolan - tym mocniejsze, im szybciej gracz spadał |
-| **machnięcie** | prawa ręka do przodu i w dół (niszczenie / stawianie bloku), klatka skręca się za nią |
-| **latanie** | nogi luźno, lekko z tyłu; przy ruchu pochylenie do przodu |
-| **pływanie** | żabka: ręce do przodu i na boki, nogi kopią; płynąc - ciało prawie poziomo, w miejscu - utrzymywanie się na wodzie (liczby: `swim` w `animations.js`) |
-| **głowa i ciało** | głowa patrzy tam, gdzie kamera (do 60° w bok); ciało obraca się za kamerą, a przy chodzeniu w bok - w stronę ruchu |
+| Postój | Spokojny oddech i stopniowe przenoszenie ciężaru z nogi na nogę. |
+| Chód i bieg | Ręce pracują naprzemiennie z nogami. W biegu zmieniają się wychylenie, wymach i praca łokci. |
+| Hamowanie i skradanie | Nogi skracają krok, biodra opadają, a klatka i barki przez chwilę nadążają za tempem. Postać lekko zmienia pochylenie i rozkład ciężaru. |
+| Skok i lądowanie | Noga prowadząca zależy od chwili wybicia. Podczas spadania ręce rozkładają się szerzej. Kolana uginają się zależnie od siły lądowania. |
+| Lot i pływanie | Podczas lotu postać pochyla się w kierunku ruchu. Podczas pływania na przemian wyciąga ręce i pracuje nogami. |
+| Obrót | Głowa podąża za kamerą w granicach 58° na boki. W ruchu tułów ustawia się częściowo w kierunku kroku. |
 
-Najważniejsze sztuczki:
+`BootTrail` mierzy przebytą drogę także na suchej ziemi. Kontakt stopy
+wyznacza jednocześnie rytm chodu, dźwięk i odcisk w śniegu. Poślizg
+bez pracy nóg nie dodaje kroków. Przy zmianie tempa częstotliwość
+zmienia się płynnie. `PlayerModel` koryguje wysokość miednicy według
+najniższego narożnika obu stóp. Barki mogą przesunąć się względem
+tułowia o najwyżej pół piksela skórki na każdej osi.
 
-- **Faza kroku rośnie z przebytą drogą**, nie z czasem - nogi
-  przebierają się tak szybko, jak gracz naprawdę idzie.
-- **Stany mieszają się płynnie** (wagi 0-1): chód przechodzi w bieg,
-  kucanie dochodzi do każdej pozy, skok wtapia się w krok.
-- **Stopy zostają na ziemi** - miednica obniża się dokładnie o tyle, o ile
-  skróciły się ugięte nogi (kucanie, lądowanie, kroki).
+Parametry ruchu są w `src/player/animations.js`. Do obejrzenia przejść
+służą na przykład `/animacja bieg`, `/animacja skradanie` i `/model tempo 0.25`.
+Przywróć normalny ruch poleceniami `/animacja wyl` i `/model tempo 1`.
 
-Strojenie: zmień liczbę w `animations.js`, odśwież grę i sprawdź
-`/animacja chodzenie` (model idzie w miejscu, kamera z przodu)
-i `/model tempo 0.25` (zwolnione 4 razy).
 
 ## Sterowanie i ruch
 
@@ -164,29 +159,25 @@ głębi - nigdy nie wchodzi w ścianę. Oświetla się jak model gracza
 (telefon pionowo) przesuwa się bliżej środka, żeby nie uciekła za
 krawędź.
 
-**Animacje ręki:**
+### Ruch dłoni i kamery
 
-- **machnięcie** - przy każdym kliknięciu i przy każdym uderzeniu
-  w trakcie kopania: pusta ręka - cios do przodu, blok i przedmiot -
-  szerokim łukiem w górę i do środka ekranu, potem w dół (0,3 s; przy
-  kopaniu tyle, ile trwa jedno uderzenie, więc machnięcia idą jedno za
-  drugim bez przerw),
-- **wyjęcie** - po zmianie miejsca na pasku ręka chowa się w dół i wraca
-  z nowym przedmiotem (0,22 s),
-- **kołysanie** przy chodzeniu (ósemka, w rytm kroków; przy biegu
-  mocniej), w miejscu - lekki oddech,
-- **spóźnianie się** za obrotem kamery - ręka "płynie" za wzrokiem.
+Przy zmianie przedmiotu dłoń opada i wraca w 0,22 s. W połowie
+tego ruchu przedmiot zmienia się w obu perspektywach. Rękaw
+podąża za chwytem również podczas zamachu. Wspólny czas uderzenia
+obejmuje uniesienie ręki, wyprost łokcia z obrotem nadgarstka i powrót.
+Jedzenie, pływanie, ugięcie kolan i zmiana tempa wpływają na tę samą
+pozę. W widoku z oczu dochodzi delikatne opóźnienie za obrotem kamery.
 
-**Kołysanie widoku**: przy chodzeniu kamera kiwa się w rytm kroków (na
-boki i w dół, z lekkim przechyłem; `VIEW_BOB_HEIGHT`, `VIEW_BOB_STEPS`
-w `src/config.js`), a po upadku z wysoka na chwilę się ugina. Kiwa się
-tylko obraz - celowanie i ruch liczą się z oczu gracza. Wyłączenie:
-*Ustawienia → Gracz → Kołysanie przy chodzeniu* albo `/ustaw kolysanie wyl`;
-samą rękę wyłącza `/ustaw reka wyl`.
+Kamera przechyla się i obniża w rytm kontaktów stóp. Po lądowaniu
+opada wraz z ugięciem kolan. Celowanie pozostaje niezależne od kołysania.
+Ruch obrazu można wyłączyć przez *Ustawienia → Gracz → Kołysanie przy
+chodzeniu* lub `/ustaw kolysanie wyl`. Dłoń ukrywa `/ustaw reka wyl`.
 
-Strojenie: pozy (położenie, obrót, wielkość) są w `POSES` na początku
-`src/player/FirstPersonHand.js` - w układzie kamery: +X w prawo, +Y
-w górę, -Z do przodu.
+Pozy dłoni definiuje `POSES` w `src/player/FirstPersonHand.js`.
+Amplitudy ruchu kamery to `VIEW_BOB_HEIGHT` i `LAND_DIP_MAX` w `src/config.js`.
+Ruch i jego zgodność między perspektywami sprawdzają testy
+`sprawdz_ruch_postaci.mjs`, `sprawdz_reke_ruch.mjs` i `sprawdz_cien_postaci.mjs`.
+
 
 ## Kopanie
 

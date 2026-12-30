@@ -11,6 +11,19 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.72.0 - Ruch postaci
+
+Wersja robocza. Zmiany względem 1.71.0.
+
+- Kroki, ruch ręki, kołysanie widoku i cień postaci mają wspólny rytm.
+  Cień pokazuje ruch kończyn i kształt trzymanego przedmiotu.
+- Bieg, postój i skradanie mają subtelne warianty. Przy hamowaniu
+  postać przenosi ciężar, a ramiona jeszcze przez chwilę nadążają za ruchem.
+- W śniegu zostają proste kwadratowe ślady odpowiadające stopom postaci.
+  Tropy zwierząt zachowują własne kształty.
+- Przy zmianie kamery dłoń zachowuje moment zamachu i wymiany przedmiotu.
+  W grze ze znajomymi widać też różnicę między krótkim i długim zamachem.
+
 ## 1.71.0 - Tropy na śniegu
 
 Wersja robocza. Zmiany względem 1.70.0.

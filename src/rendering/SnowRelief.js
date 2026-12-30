@@ -46,7 +46,7 @@ function carve(relief) {
 }
 
 // Najczęściej nie trzeba ponownie tworzyć wyżłobień. Nowa pokrywa
-// podnosi i opuszcza całość, a zasypywanie stopniowo spłyca bieżnik.
+// podnosi i opuszcza całość, a zasypywanie stopniowo spłyca odcisk.
 export function snowRelief(tile,marks) {
     if (!marks) return null;
     let signature=0;

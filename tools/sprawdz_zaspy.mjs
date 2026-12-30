@@ -14,6 +14,7 @@ registerHooks({
 
 const { GroundSnow, MAX_SNOW, MAX_PRINTS } = await import('../src/world/GroundSnow.js');
 const { snowRelief, drawSnowTile } = await import('../src/rendering/SnowRelief.js');
+const { FOOT_WIDTH } = await import('../src/player/PlayerDimensions.js');
 const { SurfaceIce, ICE_HEIGHT, ICE_SOLID } = await import('../src/world/SurfaceIce.js');
 const { Chunk } = await import('../src/world/Chunk.js');
 const { Weather } = await import('../src/weather/Weather.js');
@@ -125,6 +126,7 @@ assert.equal(field.marks[0].dz,.8);
         tile.sink=.075/255;
         tile.imprint=snowRelief(tile,field.marksAt(x,3));
         assert.ok(tile.imprint.grid.some(p=>p>0));
+        assert.ok(tile.imprint.grid.every(p=>p===0 || p===255), 'Równe dno odcisku');
         assert.equal(snowRelief(tile,field.marksAt(x,3)),tile.imprint);
     }
     let area=0,wall=0,bottom=0;
@@ -139,7 +141,7 @@ assert.equal(field.marks[0].dz,.8);
     drawSnowTile(out,tiles,5,4);
     drawSnowTile(out,tiles,6,4);
     assert.ok(Math.abs(area-2)<1e-6);
-    assert.ok(wall>10 && bottom>.02 && bottom<.1);
+    assert.ok(wall>10 && Math.abs(bottom-FOOT_WIDTH**2)<.005);
 }
 assert.ok(field.stamp(...imprint));
 assert.ok(near(.1) > 0 && near(.1) < once);

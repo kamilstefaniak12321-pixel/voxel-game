@@ -1,27 +1,14 @@
+import { FOOT_WIDTH } from '../player/PlayerDimensions.js';
+
 // Lewy ślad widziany z góry, pierwszy wiersz wskazuje kierunek ruchu.
 // Kropka to nienaruszony śnieg. Cyfry określają nacisk od lekkiego
-// muśnięcia błony pławnej po głęboki odcisk palców lub bieżnika.
+// muśnięcia błony pławnej po głęboki odcisk palców.
 export const SNOW_PRINT_RESOLUTION = 40; // pikseli na blok
+const foot = Math.round(FOOT_WIDTH * SNOW_PRINT_RESOLUTION);
 
 const shapes = {
-    boot: [
-        '...23343..',
-        '..3444443.',
-        '.344222443',
-        '2442332244',
-        '3423444324',
-        '4422222244',
-        '2433443343',
-        '342333224.',
-        '.4421112..',
-        '.3421.....',
-        '.321......',
-        '.3433333..',
-        '.44222244.',
-        '.44344344.',
-        '.34444443.',
-        '..233332..'
-    ],
+    // Dolna płaszczyzna nogi modelu to prosty kwadrat 4 × 4 piksele skórki.
+    boot: Array(foot).fill('4'.repeat(foot)),
     // Wydra zostawia wachlarz pięciu palców nad szeroką poduszką.
     paw: [
         '....34.2..',

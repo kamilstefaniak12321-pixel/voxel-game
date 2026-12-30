@@ -1,629 +1,217 @@
 import { MOVE_SPEED, JUMP_SPEED, GRAVITY, CROUCH_SPEED_FACTOR, SPRINT_SPEED_FACTOR } from '../config.js';
-
-import { ANIMATIONS as A } from './animations.js';
-
-import { createPose } from './PlayerModel.js';
-
-// ------------------------------------------------------------
-// ANIMACJE GRACZA
-//
-// Co klatkę liczy pozę modelu (kąty stawów) ze stanu gracza: jak
-// szybko idzie, czy biegnie, kuca, jest w powietrzu, właśnie
-// wylądował, macha ręką, gdzie patrzy.
-//
-// Animacje są "proceduralne" - nie ma zapisanych klatek, tylko wzory
-// (sinusy) z liczbami z animations.js. Dzięki temu chód płynnie
-// przechodzi w bieg, kucanie i skok, a nogi przebierają się tak
-// szybko, jak gracz naprawdę idzie.
-//
-// Najważniejsze sztuczki:
-//   - faza kroku rośnie z przebytą drogą (nie z czasem), więc stopy
-//     nie "ślizgają się" przy zmianie prędkości,
-//   - stany mieszają się wagami 0-1, które zmieniają się płynnie,
-//   - miednica obniża się dokładnie tyle, ile skracają się ugięte
-//     nogi - stopy zostają na ziemi (kucanie, chód, lądowanie),
-//   - głowa patrzy tam, gdzie kamera, a ciało za nią nadąża.
-// ------------------------------------------------------------
+import { ANIMATIONS as A, createPose } from './animations.js';
 
 const DEG = Math.PI / 180;
+const TAU = Math.PI * 2;
+const mix = (a, b, t) => a + (b - a) * t;
+const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const follow = (x, target, rate, dt) => mix(x, target, -Math.expm1(-rate * dt));
 
-// Długość uda i goleni (piksele skórki).
-const SEGMENT = 6;
-
-
-function clamp(value, min, max) {
-
-    return value < min ? min : value > max ? max : value;
-
+function pulse(t, peak, end) {
+    const x = clamp(t < peak ? t / peak : (end - t) / (end - peak));
+    return x * x * (3 - 2 * x);
 }
 
-
-function lerp(a, b, t) {
-
-    return a + (b - a) * t;
-
-}
-
-
-function smoothstep(edge0, edge1, value) {
-
-    const t = clamp((value - edge0) / (edge1 - edge0), 0, 1);
-
-    return t * t * (3 - 2 * t);
-
-}
-
-
-// Kąt w zakresie -PI..PI.
-
-function wrap(angle) {
-
-    return Math.atan2(Math.sin(angle), Math.cos(angle));
-
-}
-
-
-// Płynne dochodzenie do celu (rate - jak szybko, 1/s).
-
-function approach(value, target, rate, dt) {
-
-    return value + (target - value) * (1 - Math.exp(-rate * dt));
-
-}
-
-
-// Zgięcie kolana w czasie kroku: największe, gdy noga przechodzi
-// do przodu (trochę przed środkiem wymachu).
-
-function swingCurve(phase) {
-
-    return Math.max(0, Math.cos(phase + 0.45)) ** 1.3;
-
-}
-
-// ------------------------------------------------------------
-
+// Jeden przebieg na klatkę. Kości, widok z oczu i kamera czytają tę samą
+// próbkę ruchu, także przy zmianie kamery w środku zamachu.
 export class PlayerAnimator {
-
     constructor() {
-
         this.pose = createPose();
-
-        // Kierunek ciała (obraca się za kamerą i kierunkiem ruchu).
-        this.bodyYaw = 0;
-
-        // Faza kroku (radiany; pełny cykl = 2 PI).
-        this.phase = 0;
-
-        // Wagi stanów 0-1.
-        this.move = 0;
-        this.run = 0;
-        this.crouch = 0;
-        this.air = 0;
-        this.fly = 0;
-        this.swim = 0;
-
-        // Faza ruchu ramion przy pływaniu (radiany).
-        this.swimPhase = 0;
-
-        // Która noga idzie w górę przy skoku (1 = prawa, -1 = lewa).
-        this.airSide = 1;
-
-        this.time = 0;
-
-        // Lądowanie i machnięcie ręką (sekundy od początku; Infinity = brak).
-        this.landTime = Infinity;
-        this.landStrength = 0;
-        this.swingTime = Infinity;
-
-        // Spowolnienie animacji (/model tempo).
+        this.motion = { frozen: false, swing: 0, strike: 0, eat: 0, equip: 1, held: 0 };
+        this.bodyYaw = this.time = this.phase = this.swimPhase = 0;
+        this.move = this.run = this.crouch = this.air = this.fly = this.swim = 0;
+        this.pace = this.inertia = this.shoulders = this.upperRun = this.upperCrouch = 0;
+        this.forward = this.airSide = 1;
+        this.side = 0;
+        this.landTime = this.swingTime = Infinity;
+        this.landStrength = this.fromSwing = this.fromStrike = 0;
+        this.swingSeconds = A.swing.duration;
         this.timeScale = 1;
-
-        // Podgląd animacji (/animacja): { mode, time } albo null.
         this.preview = null;
-
-        // O ile podnieść model w podglądzie (skok w miejscu), bloki.
         this.previewLift = 0;
-
-        this.initialized = false;
-
     }
 
-
-    // Machnięcie ręką (zniszczenie / postawienie bloku).
-
-    swing() {
-
+    swing(seconds = A.swing.duration) {
+        this.swingSeconds = seconds > 0 && Number.isFinite(seconds) ? seconds : A.swing.duration;
         this.swingTime = 0;
-
+        this.fromSwing = this.motion.swing;
+        this.fromStrike = this.motion.strike;
     }
 
-
-    // state: { vx, vy, vz, onGround, crouching, sprinting, flying,
-    //          swimming, yaw, pitch (kamery), landed (prędkość lądowania
-    //          albo 0) }
+    face(state, vx, vz, speed, dt) {
+        const yaw = state.yaw ?? 0;
+        let target = yaw;
+        const neck = A.turn.headMax * DEG;
+        if (speed > .15 && !state.flying) {
+            const limit = A.turn.strafeMax * DEG;
+            // Przejście przez ruch dokładnie w bok nie może przestawiać
+            // barków z +42° na -42° po minimalnej zmianie kierunku.
+            const turn = Math.atan2(-vx, -vz) - yaw;
+            target += limit * Math.sin(2 * turn);
+        } else if (Math.abs(wrap(yaw - this.bodyYaw)) < neck) {
+            target = this.bodyYaw;
+        }
+        this.bodyYaw = wrap(this.bodyYaw + follow(0, wrap(target - this.bodyYaw), A.turn.follow, dt));
+        if (speed > .15) {
+            const c = Math.cos(this.bodyYaw), s = Math.sin(this.bodyYaw);
+            this.forward = follow(this.forward, (-vx * s - vz * c) / speed, 18, dt);
+            this.side = follow(this.side, (vx * c - vz * s) / speed, 18, dt);
+        }
+    }
 
     update(dt, input) {
-
+        const m = this.motion;
+        m.frozen = Boolean(input.frozen);
+        if (m.frozen) return this.pose;
         dt *= this.timeScale;
-
+        if (this.time === 0) this.bodyYaw = input.yaw ?? 0;
         this.time += dt;
-
         this.previewLift = 0;
-
-
         const state = this.preview ? this.previewState(dt, input) : input;
+        const vx = state.vx ?? 0, vz = state.vz ?? 0;
+        const speed = Math.hypot(vx, vz);
+        this.face(state, vx, vz, speed, dt);
 
+        const B = A.blend;
+        const ground = state.onGround && !state.flying && !state.swimming;
+        const moving = ground && state.walking === false ? 0 : clamp(speed / 1.15);
+        const air = !state.onGround && !state.flying && !state.swimming;
+        if (!this.airborne && air) this.airSide = Math.sin(this.phase) >= 0 ? 1 : -1;
+        this.airborne = air;
+        m.time = this.time;
+        m.move = this.move = follow(this.move, moving, B.move, dt);
+        m.run = this.run = follow(this.run, state.sprinting && moving ? 1 : 0, B.run, dt);
+        m.crouch = this.crouch = follow(this.crouch, state.crouching && ground ? 1 : 0, B.crouch, dt);
+        m.air = this.air = follow(this.air, air ? 1 : 0, B.air, dt);
+        m.fly = this.fly = follow(this.fly, state.flying ? 1 : 0, B.air, dt);
+        m.swim = this.swim = follow(this.swim, state.swimming ? 1 : 0, B.swim, dt);
 
-        if (!this.initialized) {
+        // Różnica dwóch czasów reakcji tworzy krótkie wychylenie przy
+        // ruszaniu i hamowaniu, niezależnie od liczby klatek na sekundę.
+        const pace = moving * clamp(speed / (MOVE_SPEED * SPRINT_SPEED_FACTOR));
+        this.pace = follow(this.pace, pace, 22, dt);
+        this.inertia = follow(this.inertia, pace, B.follow, dt);
+        m.accel = clamp(2 * (this.pace - this.inertia));
+        m.brake = clamp(2 * (this.inertia - this.pace));
+        this.shoulders = follow(this.shoulders, moving, B.shoulders, dt);
+        this.upperRun = follow(this.upperRun, this.run, B.shoulders, dt);
+        this.upperCrouch = follow(this.upperCrouch, this.crouch, B.shoulders, dt);
 
-            this.bodyYaw = state.yaw;
-
-            this.initialized = true;
-
+        if (Number.isFinite(state.stepPhase) && this.timeScale === 1) {
+            this.phase = state.stepPhase;
+        } else if (ground && moving) {
+            // Podgląd w miejscu albo /model tempo.
+            const stride = mix(mix(A.walk.stride, A.run.stride, m.run), A.crouch.stride, m.crouch);
+            this.phase = (this.phase + dt * TAU * speed / stride) % TAU;
         }
-
-
-        // --- Kierunek ciała -------------------------------------
-
-        const speed = Math.hypot(state.vx, state.vz);
-
-        const moving = speed > 0.3;
-
-        const headMax = A.turn.headMax * DEG;
-
-
-        if (moving && !state.flying) {
-
-            // Ciało obraca się w stronę ruchu (w bok najwyżej strafeMax),
-            // przy chodzeniu do tyłu zostaje przodem do kamery.
-
-            const moveYaw = Math.atan2(-state.vx, -state.vz);
-
-            let relative = wrap(moveYaw - state.yaw);
-
-            if (Math.abs(relative) > Math.PI / 2 + 0.01) {
-                relative = wrap(relative - Math.PI);
-            }
-
-            relative = clamp(relative, -A.turn.strafeMax * DEG, A.turn.strafeMax * DEG);
-
-            const target = state.yaw + relative;
-
-            this.bodyYaw = wrap(this.bodyYaw + wrap(target - this.bodyYaw) * (1 - Math.exp(-A.turn.bodyFollowSpeed * dt)));
-
+        m.phase = this.phase;
+        m.step = Math.sin(m.phase);
+        this.swimPhase = (this.swimPhase + dt * TAU * Math.max(1 / A.swim.period, speed / A.swim.stride) * m.swim) % TAU;
+        m.swimPhase = this.swimPhase;
+        m.ground = (1 - m.air) * (1 - m.fly) * (1 - m.swim);
+        m.bob = m.move * m.ground * (1 + .26 * m.run - .44 * m.crouch);
+        m.weight = Math.sin(m.phase - .55) * m.move * m.ground;
+        m.breath = Math.sin(TAU * m.time / A.idle.breathPeriod);
+        if (state.landed > A.land.minSpeed) {
+            this.landTime = 0;
+            this.landStrength = clamp((state.landed - A.land.minSpeed) / (A.land.fullSpeed - A.land.minSpeed));
         }
-        else {
-
-            // Stoi: ciało rusza się dopiero, gdy głowa obróciła się za daleko.
-
-            const difference = wrap(state.yaw - this.bodyYaw);
-
-            if (Math.abs(difference) > headMax) {
-                this.bodyYaw = wrap(state.yaw - Math.sign(difference) * headMax);
-            }
-
-            if (state.flying) {
-                this.bodyYaw = wrap(this.bodyYaw + wrap(state.yaw - this.bodyYaw) * (1 - Math.exp(-4 * dt)));
-            }
-
-        }
-
-
-        // Prędkość wzdłuż ciała (do tyłu = ujemna) - faza kroku.
-
-        const forward = -state.vx * Math.sin(this.bodyYaw) - state.vz * Math.cos(this.bodyYaw);
-
-        const signedSpeed = forward < -0.1 * speed ? -speed : speed;
-
-
-        // --- Wagi stanów ----------------------------------------
-
-        const expected =
-            MOVE_SPEED *
-            (state.crouching ? CROUCH_SPEED_FACTOR : 1) *
-            (state.sprinting ? SPRINT_SPEED_FACTOR : 1);
-
-        const grounded = state.onGround || state.flying || state.swimming;
-
-        this.move = approach(this.move, state.flying ? 0 : clamp(speed / (expected * 0.7), 0, 1), A.blend.move, dt);
-        this.run = approach(this.run, state.sprinting && moving ? 1 : 0, A.blend.run, dt);
-        this.crouch = approach(this.crouch, state.crouching && !state.flying ? 1 : 0, A.blend.crouch, dt);
-        this.fly = approach(this.fly, state.flying ? 1 : 0, A.blend.air, dt);
-        this.swim = approach(this.swim, state.swimming ? 1 : 0, A.blend.swim, dt);
-
-
-        // Ruchy ramion przy pływaniu: w miejscu powoli, płynąc - co
-        // kawałek drogi (także w górę i w dół).
-
-        if (state.swimming) {
-
-            const swimSpeed = Math.hypot(speed, state.vy);
-
-            this.swimPhase = (this.swimPhase + (2 * Math.PI) * dt * (1 / A.swim.period + swimSpeed / A.swim.stride)) % (Math.PI * 200);
-
-        }
-
-
-        // Start skoku: noga w górę ta, która akurat była z przodu.
-
-        if (!grounded && this.air < 0.05) {
-            this.airSide = Math.sin(this.phase) >= 0 ? 1 : -1;
-        }
-
-        this.air = approach(this.air, grounded ? 0 : 1, A.blend.air, dt);
-
-
-        // Lądowanie.
-
-        if (state.landed > 0) {
-
-            const L = A.land;
-
-            const strength = Math.max(
-                state.landed > 4 ? 0.2 : 0,
-                clamp((state.landed - L.minSpeed) / (L.fullSpeed - L.minSpeed), 0, 1)
-            );
-
-            if (strength > 0) {
-
-                this.landTime = 0;
-                this.landStrength = strength;
-
-            }
-
-        }
-
         this.landTime += dt;
+        m.land = this.landStrength * pulse(this.landTime, A.land.rise, A.land.duration);
         this.swingTime += dt;
-
-        // Jedzenie (state.eating): ręka płynnie idzie do ust i wraca.
-
-        this.eatBlend = (this.eatBlend ?? 0) + ((state.eating ? 1 : 0) - (this.eatBlend ?? 0)) * Math.min(1, dt * 10);
-        this.eatClock = (this.eatClock ?? 0) + dt;
-
-
-        // --- Krok -----------------------------------------------
-
-        const stride = lerp(lerp(A.walk.stride, A.run.stride, this.run), A.crouch.stride, this.crouch);
-
-        if (moving && grounded && !state.flying) {
-            this.phase = (this.phase + signedSpeed * dt / stride * 2 * Math.PI) % (Math.PI * 200);
-        }
-
-
-        this.buildPose(state, speed);
-
+        const t = m.swingProgress = clamp(this.swingTime / this.swingSeconds);
+        const lift = pulse(t, A.swing.lift, 1);
+        m.swing = t < A.swing.lift ? mix(this.fromSwing, 1, lift) : lift;
+        m.strike = pulse(t - .22, A.swing.strike - .22, .78) + this.fromStrike * clamp(1 - t / .22);
+        m.equip = input.equip ?? 1;
+        m.held = follow(m.held, input.held ? 1 : 0, 20, dt);
+        m.eat = follow(m.eat, state.eating ? 1 : 0, 12, dt);
+        m.chew = Math.sin(m.time * A.eat.chewSpeed);
+        this.buildPose(state);
+        m.armSwing = this.pose.armR.swing;
+        m.armBend = this.pose.armR.bend;
         return this.pose;
-
     }
 
+    buildPose(state) {
+        const p = this.pose, m = this.motion;
+        const walk = m.ground * m.move, idle = m.ground * (1 - m.move);
+        // Wolne, niezależne zmiany postawy. Nie przesuwają chwili kontaktu stóp.
+        const rest = Math.sin(.73 * m.time) * idle;
+        const drive = Math.sin(1.07 * m.time + .6) * m.run * walk;
+        const low = Math.sin(.85 * m.time - .4) * m.crouch;
+        const gait = key => mix(mix(A.walk[key], A.run[key], m.run), A.crouch[key], m.crouch);
+        const upper = key => mix(mix(A.walk[key], A.run[key], this.upperRun), A.crouch[key], this.upperCrouch);
+        const stride = m.step * walk;
+        const stroke = Math.sin(m.swimPhase) * m.swim;
+        const lean = upper('lean') * Math.max(this.shoulders, this.upperCrouch) * m.ground
+            + 5 * m.accel + 6 * m.brake + 12 * m.land + 2.5 * drive + 3 * low
+            + 7 * m.air + (12 + (A.swim.lean - 12) * m.move) * m.swim + 9 * m.fly * m.move;
+        p.grounded = m.ground;
+        p.drop = 3.5 * m.crouch + 1.7 * m.land;
+        p.pelvis.lean = .32 * lean * DEG;
+        p.pelvis.twist = (gait('twist') * stride * this.forward + 2 * rest) * DEG;
+        p.pelvis.sway = (gait('sway') * m.weight + 1.3 * rest + low) * DEG;
+        p.pelvis.x = .33 * m.weight + .29 * rest + .16 * low;
+        p.pelvis.z = .78 * m.crouch + .43 * m.brake - .25 * m.accel;
+        p.waist.lean = (.68 * lean + .68 * m.breath + 4 * m.strike) * DEG;
+        p.waist.twist = -1.85 * p.pelvis.twist + (A.swing.twist * (1.55 * m.strike - .65 * m.swing) + 10 * stroke) * DEG;
+        p.waist.sway = -.54 * p.pelvis.sway + DEG * (1.5 * drive - 2 * m.swing + 4 * stroke);
+        const limit = A.turn.headMax * DEG;
+        p.head.yaw = clamp(wrap((state.yaw ?? 0) - this.bodyYaw) - p.pelvis.twist - p.waist.twist, -limit, limit);
+        p.head.pitch = clamp((state.pitch ?? 0) + p.pelvis.lean + p.waist.lean, -1.35, 1.35);
+        p.head.roll = .7 * (p.pelvis.sway + p.waist.sway);
 
-    // Poza z wag stanów (najpierw w stopniach, na końcu w radiany).
+        // Głębokość przysiadu wynika z długości i ugięcia nóg. Po
+        // ustawieniu podeszew na ziemi oczy pozostają na wysokości kamery.
+        const base = mix(A.idle.knee + 6 * walk + 5 * m.run, A.crouch.bend + walk, m.crouch);
+        const landing = mix(84, 11, m.crouch) * m.land * (2 - m.land);
+        const bend = base + landing + 8 * m.brake;
+        for (const side of [1, -1]) {
+            const leg = side > 0 ? p.legR : p.legL;
+            const arm = side > 0 ? p.armR : p.armL;
+            const lift = Math.max(0, side * Math.cos(m.phase)) ** 2 * walk;
+            const leading = side === this.airSide;
+            leg.bend = Math.min(139, bend + gait('knee') * lift + (leading ? A.jump.knee : 24) * m.air
+                + 12 * m.fly + (24 - 12 * side * Math.cos(m.swimPhase)) * m.swim) * DEG;
+            leg.swing = p.pelvis.lean + leg.bend / 2 + DEG * (
+                side * stride * (gait('leg') + 2 * drive) * this.forward
+                + (leading ? A.jump.lift : -14) * m.air + side * (A.swim.kick * stroke + 7 * m.fly)
+                - (A.swim.trail * m.swim + 8 * m.fly) * m.move);
+            leg.spread = (1 + m.crouch * 3 + Math.max(0, stride * this.side) * 21 + 4 * m.fly) * DEG;
 
-    buildPose(state, speed) {
-
-        const pose = this.pose;
-
-        const W = A.walk;
-        const R = A.run;
-        const C = A.crouch;
-        const I = A.idle;
-
-        const move = this.move;
-        const run = this.run;
-        const crouch = this.crouch;
-        const air = this.air;
-        const fly = this.fly;
-        const swim = this.swim;
-
-
-        // Parametry kroku: chód -> bieg -> skradanie.
-
-        const gait = (key) => {
-
-            const value = lerp(W[key], R[key], run);
-
-            return key in C ? lerp(value, C[key], crouch) : value;
-
-        };
-
-        const legSwing = gait('legSwing');
-        const kneeSwing = gait('kneeSwing');
-        const kneeStance = lerp(gait('kneeStance'), 0, crouch);
-        const armSwing = gait('armSwing');
-        const walkElbow = gait('elbow');
-        const elbowSwing = gait('elbowSwing');
-        const hipTwist = gait('hipTwist') * (1 - 0.5 * crouch);
-        const chestTwist = gait('chestTwist') * (1 - 0.5 * crouch);
-        const sway = gait('sway');
-        const lean = gait('lean');
-        const bounce = gait('bounce');
-
-        const p = this.phase;
-        const s = Math.sin(p);
-
-
-        // Oddech (gdy stoi).
-
-        const breath = Math.sin(2 * Math.PI * this.time / I.breathPeriod);
-
-        const still = 1 - move;
-
-
-        // --- Chód / bieg / stanie ---------------------------------
-
-        let legR = legSwing * s * move;
-        let legL = -legSwing * s * move;
-
-        let kneeR = (kneeStance + kneeSwing * swingCurve(p)) * move + I.knee * still;
-        let kneeL = (kneeStance + kneeSwing * swingCurve(p + Math.PI)) * move + I.knee * still;
-
-        let armR = -armSwing * s * move;
-        let armL = armSwing * s * move;
-
-        let spreadR = I.armSpread + I.armSway * breath * still;
-        let spreadL = spreadR;
-
-        let elbowR = lerp(I.elbow, walkElbow + elbowSwing * Math.max(0, -s), move);
-        let elbowL = lerp(I.elbow, walkElbow + elbowSwing * Math.max(0, s), move);
-
-        let pelvisLean = lean * 0.4 * move;
-        let waistLean = lean * 0.6 * move - I.breathLean * breath * still;
-
-        let pelvisTwist = hipTwist * s * move;
-        let waistTwist = -(hipTwist + chestTwist) * s * move;
-
-        let pelvisSway = sway * s * move;
-
-
-        // --- Kucanie (dochodzi do każdej pozy) ---------------------
-
-        pelvisLean += C.pelvisLean * crouch;
-        waistLean += C.waistLean * crouch;
-
-        legR += C.hip * crouch;
-        legL += C.hip * crouch;
-        kneeR += C.knee * crouch;
-        kneeL += C.knee * crouch;
-
-        armR += C.armForward * crouch;
-        armL += C.armForward * crouch;
-        elbowR += C.elbow * crouch;
-        elbowL += C.elbow * crouch;
-
-
-        // --- Latanie ----------------------------------------------
-
-        if (fly > 0.001) {
-
-            const F = A.fly;
-
-            const forward = Math.min(1, speed / MOVE_SPEED);
-
-            legR = lerp(legR, F.legSwing, fly);
-            legL = lerp(legL, F.legSwing, fly);
-            kneeR = lerp(kneeR, F.knee, fly);
-            kneeL = lerp(kneeL, F.knee, fly);
-            spreadR = lerp(spreadR, F.armSpread, fly);
-            spreadL = lerp(spreadL, F.armSpread, fly);
-            elbowR = lerp(elbowR, F.elbow, fly);
-            elbowL = lerp(elbowL, F.elbow, fly);
-            armR = lerp(armR, 0, fly);
-            armL = lerp(armL, 0, fly);
-            pelvisLean = lerp(pelvisLean, F.lean * forward, fly);
-            waistLean = lerp(waistLean, F.lean * forward * 0.5, fly);
-
+            const arc = -side * Math.sin(m.phase - .13) * this.shoulders * m.ground;
+            arm.bend = (mix(A.idle.elbow, upper('elbow'), Math.max(this.shoulders, this.upperCrouch))
+                + 6 * m.air + 22 * m.swim + 4 * drive + side * (2 * rest + 4 * low)) * DEG;
+            arm.swing = p.pelvis.lean + p.waist.lean - arm.bend * .53 + DEG * (
+                arc * (upper('arm') + 5 * drive + 3 * low) * this.forward + 4 * rest * side
+                + 9 * m.brake + (leading ? -15 : 21) * m.air + 8 * m.fly + A.swim.arm * stroke * side);
+            arm.spread = (A.idle.armSpread + 4 * m.run + 5 * m.crouch + 4 * m.land + 2 * low
+                + mix(A.jump.spread, A.jump.fallSpread, clamp(.5 - (state.vy ?? 0) / 8)) * m.air
+                + 26 * m.fly + 31 * m.swim) * DEG;
+            arm.lift = .16 * arc + .09 * m.breath + .12 * m.land;
+            arm.reach = .25 * arc;
         }
 
-
-        // --- Pływanie ----------------------------------------------
-
-        if (swim > 0.001) {
-
-            const S = A.swim;
-
-            const forward = Math.min(1, speed / (MOVE_SPEED * 0.5));
-
-            const q = this.swimPhase;
-
-            // 0 - ręce wyciągnięte do przodu, 1 - rozgarnięte na boki.
-
-            const sweep = 0.5 + 0.5 * Math.sin(q);
-
-            const arm = S.armForward * (1 - 0.6 * sweep);
-            const spread = 8 + S.armSpread * sweep;
-            const elbow = 12 + S.elbow * (1 - sweep);
-
-            const kick = S.legKick * Math.sin(2 * q);
-            const knee = S.knee * (0.5 + 0.5 * Math.sin(2 * q + 1));
-
-            const lean = S.leanIdle + (S.lean - S.leanIdle) * forward;
-
-            armR = lerp(armR, arm, swim);
-            armL = lerp(armL, arm, swim);
-            spreadR = lerp(spreadR, spread, swim);
-            spreadL = lerp(spreadL, spread, swim);
-            elbowR = lerp(elbowR, elbow, swim);
-            elbowL = lerp(elbowL, elbow, swim);
-
-            legR = lerp(legR, kick - lean * 0.15, swim);
-            legL = lerp(legL, -kick - lean * 0.15, swim);
-            kneeR = lerp(kneeR, knee, swim);
-            kneeL = lerp(kneeL, S.knee - knee, swim);
-
-            pelvisLean = lerp(pelvisLean, lean * 0.6, swim);
-            waistLean = lerp(waistLean, lean * 0.4, swim);
-
-            pelvisTwist *= 1 - swim;
-            waistTwist *= 1 - swim;
-            pelvisSway *= 1 - swim;
-
-        }
-
-
-        // --- Powietrze: wznoszenie -> spadanie --------------------
-
-        if (air > 0.001) {
-
-            const t = smoothstep(3, -5, state.vy);
-
-            const P = (key) => lerp(A.rise[key], A.fall[key], t);
-
-            // Noga z przodu przy skoku idzie w górę (airSide).
-
-            const up = this.airSide > 0;
-
-            const swingUp = P('legRSwing');
-            const kneeUp = P('kneeR');
-            const swingDown = P('legLSwing');
-            const kneeDown = P('kneeL');
-
-            legR = lerp(legR, up ? swingUp : swingDown, air);
-            kneeR = lerp(kneeR, up ? kneeUp : kneeDown, air);
-            legL = lerp(legL, up ? swingDown : swingUp, air);
-            kneeL = lerp(kneeL, up ? kneeDown : kneeUp, air);
-
-            armR = lerp(armR, P('armSwing'), air);
-            armL = lerp(armL, P('armSwing'), air);
-            spreadR = lerp(spreadR, P('armSpread'), air);
-            spreadL = lerp(spreadL, P('armSpread'), air);
-            elbowR = lerp(elbowR, P('elbow'), air);
-            elbowL = lerp(elbowL, P('elbow'), air);
-
-            waistLean += P('lean') * air;
-
-        }
-
-
-        // --- Lądowanie: ugięcie (narasta szybko, schodzi wolniej) ---
-
-        const L = A.land;
-
-        if (this.landTime < L.duration) {
-
-            const t = this.landTime;
-
-            const rise = 0.06;
-
-            let envelope = t < rise ? t / rise : 1 - (t - rise) / (L.duration - rise);
-
-            envelope = smoothstep(0, 1, envelope) * this.landStrength;
-
-            legR += L.hip * envelope;
-            legL += L.hip * envelope;
-            kneeR += L.knee * envelope;
-            kneeL += L.knee * envelope;
-            pelvisLean += L.lean * 0.6 * envelope;
-            waistLean += L.lean * 0.4 * envelope;
-            armR += L.armForward * envelope;
-            armL += L.armForward * envelope;
-            elbowR += L.elbow * envelope;
-            elbowL += L.elbow * envelope;
-
-        }
-
-
-        // --- Jedzenie: prawa ręka przy ustach, drobne ruchy kęsów ---
-
-        if (this.eatBlend > 0.001) {
-
-            const E = A.eat, e = this.eatBlend;
-            const chew = Math.sin(this.eatClock * E.chewSpeed) * E.chew;
-
-            armR += (E.arm + chew - armR) * e;
-            spreadR += (E.spread - spreadR) * e;
-            elbowR += (E.elbow + chew - elbowR) * e;
-
-        }
-
-
-        // --- Machnięcie prawą ręką --------------------------------
-
-        const S = A.swing;
-
-        if (this.swingTime < S.duration) {
-
-            const t = this.swingTime / S.duration;
-
-            // Szybko w górę i do przodu, potem spokojnie w dół.
-
-            const envelope = Math.sin(Math.PI * Math.min(1, t ** 0.7));
-
-            armR += S.arm * envelope;
-            spreadR += S.spread * envelope;
-            elbowR += S.elbow * envelope;
-            waistTwist += S.chestTwist * envelope;
-
-        }
-
-
-        // --- Zapis pozy (radiany) ----------------------------------
-
-        pose.pelvis.lean = pelvisLean * DEG;
-        pose.pelvis.twist = pelvisTwist * DEG;
-        pose.pelvis.sway = pelvisSway * DEG;
-
-        pose.waist.lean = waistLean * DEG;
-        pose.waist.twist = waistTwist * DEG;
-        pose.waist.sway = 0;
-
-        pose.armR.swing = armR * DEG;
-        pose.armR.spread = spreadR * DEG;
-        pose.armR.bend = Math.max(0, elbowR) * DEG;
-        pose.armL.swing = armL * DEG;
-        pose.armL.spread = spreadL * DEG;
-        pose.armL.bend = Math.max(0, elbowL) * DEG;
-
-        pose.legR.swing = legR * DEG;
-        pose.legR.bend = Math.max(0, kneeR) * DEG;
-        pose.legL.swing = legL * DEG;
-        pose.legL.bend = Math.max(0, kneeL) * DEG;
-
-
-        // Stopy na ziemi: miednica obniża się o tyle, o ile skróciły się
-        // ugięte nogi (liczy się dłuższa noga - ta, na której stoi).
-
-        const reach = (swing, bend) => {
-
-            const thigh = swing - pelvisLean;
-
-            return SEGMENT * (Math.cos(thigh * DEG) + Math.cos((thigh - bend) * DEG));
-
-        };
-
-        const longest = Math.max(reach(legR, kneeR), reach(legL, kneeL));
-
-        const planted = (1 - air) * (1 - fly) * (1 - swim);
-
-        pose.drop = (2 * SEGMENT - longest) * planted - bounce * Math.abs(s) * move * planted;
-
-
-        // Głowa patrzy tam, gdzie kamera (poprawka o skręt i pochylenie tułowia).
-
-        const headMax = (A.turn.headMax + 15) * DEG;
-
-        pose.head.yaw = clamp(wrap(state.yaw - this.bodyYaw) - pose.pelvis.twist - pose.waist.twist, -headMax, headMax);
-
-        pose.head.pitch = clamp(state.pitch + pose.pelvis.lean + pose.waist.lean, -80 * DEG, 80 * DEG);
-
-        pose.head.roll = 0;
-
+        const arm = p.armR, action = Math.max(m.swing, m.strike);
+        p.wrist = -(.26 * m.swing + 1.06 * m.strike) * (1 - m.eat);
+        arm.swing = mix(arm.swing, -.22, 1 - m.equip) + DEG * 12 * m.held * m.equip;
+        arm.bend += DEG * 18 * m.held * m.equip;
+        arm.swing = mix(arm.swing, DEG * (A.swing.arm + 25 * (m.swing - m.strike)) + .66 * p.head.pitch, action);
+        arm.bend = mix(arm.bend, DEG * (A.swing.elbow * (1 - m.strike) + 6), action);
+        arm.spread = mix(arm.spread, -.1, action);
+        arm.lift = mix(arm.lift, .41, m.swing);
+        arm.reach = mix(arm.reach, .5, m.strike);
+        arm.swing = mix(arm.swing, DEG * (A.eat.arm + A.eat.chew * m.chew) + .4 * p.head.pitch, m.eat);
+        arm.spread = mix(arm.spread, DEG * A.eat.spread, m.eat);
+        arm.bend = mix(arm.bend, DEG * A.eat.elbow, m.eat);
     }
-
-
-    // --------------------------------------------------------
-    // PODGLĄD (/animacja) - udawany stan gracza.
-    // --------------------------------------------------------
 
     previewState(dt, real) {
-
         const preview = this.preview;
-
         preview.time += dt;
-
         const t = preview.time;
-
 
         const state = {
             vx: 0, vy: 0, vz: 0,
@@ -636,112 +224,77 @@ export class PlayerAnimator {
             landed: 0
         };
 
-
         const walkAt = (speed) => {
-
             state.vx = -Math.sin(this.bodyYaw) * speed;
             state.vz = -Math.cos(this.bodyYaw) * speed;
-
             // Głowa patrzy przed siebie (razem z ciałem).
             state.yaw = this.bodyYaw;
             state.pitch = 0;
-
         };
 
-
         switch (preview.mode) {
-
             case 'walk':
                 walkAt(MOVE_SPEED);
                 break;
-
             case 'run':
                 state.sprinting = true;
                 walkAt(MOVE_SPEED * SPRINT_SPEED_FACTOR);
                 break;
-
             case 'crouch':
                 state.crouching = true;
                 state.yaw = this.bodyYaw;
                 state.pitch = 0;
                 break;
-
             case 'sneak':
                 state.crouching = true;
                 walkAt(MOVE_SPEED * CROUCH_SPEED_FACTOR);
                 break;
-
             case 'jump': {
-
                 // Skok co 1,4 s: lot jak w grze (prędkość skoku i grawitacja).
-
                 const period = 1.4;
                 const flight = 2 * JUMP_SPEED / -GRAVITY;
-
                 const local = t % period;
                 const previous = (t - dt) % period;
-
                 state.yaw = this.bodyYaw;
                 state.pitch = 0;
-
                 if (local < flight) {
-
                     state.onGround = false;
                     state.vy = JUMP_SPEED + GRAVITY * local;
-
                     // Model leci w górę i w dół jak przy prawdziwym skoku.
                     this.previewLift = JUMP_SPEED * local + GRAVITY * local * local / 2;
-
                 }
                 else if (previous < flight) {
-
                     state.landed = JUMP_SPEED;
-
                 }
-
                 break;
-
             }
-
             case 'swing':
-
                 state.yaw = this.bodyYaw;
                 state.pitch = 0;
-
                 if (Math.floor(t / 0.7) !== Math.floor((t - dt) / 0.7)) {
                     this.swing();
                 }
-
                 break;
-
             case 'fly':
                 state.flying = true;
                 break;
-
             // Pływanie: płynąc do przodu i w miejscu.
-
             case 'swim':
                 state.onGround = false;
                 state.swimming = true;
                 walkAt(MOVE_SPEED * 0.5);
                 break;
-
             case 'tread':
                 state.onGround = false;
                 state.swimming = true;
                 state.yaw = this.bodyYaw;
                 state.pitch = 0;
                 break;
-
             default:
                 state.yaw = this.bodyYaw;
                 state.pitch = 0;
                 break;
-
         }
-
         return state;
-
     }
-
 }

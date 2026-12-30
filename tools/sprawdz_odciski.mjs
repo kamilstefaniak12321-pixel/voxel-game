@@ -7,6 +7,7 @@ registerHooks({
     }
 });
 const { SNOW_PRINT_RESOLUTION, snowPrint } = await import('../src/world/SnowPrints.js');
+const { MODEL_PIXEL, LEG_PIXELS } = await import('../src/player/PlayerDimensions.js');
 
 const kinds = ['boot', 'paw', 'beaver', 'web', 'bird', 'frog', 'hedgehog'];
 assert.equal(SNOW_PRINT_RESOLUTION, 40);
@@ -22,8 +23,16 @@ for (const kind of kinds) {
     assert.equal(right.height, height);
     assert.ok(width >= 6 && width <= 12 && height >= 6 && height <= 16);
     assert.equal(Math.max(...data), 255);
-    assert.ok(new Set(data).size >= 4);
-    assert.notDeepEqual(data, right.data);
+    if (kind==='boot') {
+        assert.equal(width, 9);
+        assert.equal(width, height);
+        assert.equal(width/SNOW_PRINT_RESOLUTION, LEG_PIXELS*MODEL_PIXEL);
+        assert.ok(data.every(value=>value===255), 'Równa podstawa całej nogi bez bieżnika');
+        assert.deepEqual(data, right.data);
+    } else {
+        assert.ok(new Set(data).size >= 4);
+        assert.notDeepEqual(data, right.data);
+    }
     for (let y = 0; y < height; y++) {
         assert.ok(data.subarray(y * width, (y + 1) * width).some(Boolean));
         for (let x = 0; x < width; x++) {
@@ -34,8 +43,5 @@ for (const kind of kinds) {
     seen.add(data.join(','));
 }
 assert.equal(seen.size, kinds.length);
-const boot = snowPrint('boot', -1);
-const pressure = y => boot.data.subarray(y * boot.width, (y + 1) * boot.width).reduce((a,b) => a+b);
-assert.ok(pressure(4) > 2 * pressure(10) && pressure(13) > 2 * pressure(10), 'Osobny obcas i przód podeszwy');
 assert.ok(snowPrint('web', 1).data.filter(Boolean).length > snowPrint('bird', 1).data.filter(Boolean).length);
-console.log('OK. Siedem rodzajów odcisków, kierunek, lustro, nacisk i ponowne użycie masek.');
+console.log('OK. Kwadrat stopy gracza i sześć masek zwierząt, kierunek, lustro, nacisk i ponowne użycie masek.');

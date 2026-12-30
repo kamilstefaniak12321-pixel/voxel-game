@@ -516,17 +516,10 @@ export const MINING_HIT_SECONDS = 0.25;
 export const MINING_DELAY_SECONDS = 0.15;
 export const CREATIVE_REPEAT_SECONDS = 0.25;
 
-// WIDOK Z OCZU (src/player/FirstPersonHand.js): kołysanie przy chodzeniu
-// - ile bloków w górę i w dół (kamera; bieg - więcej) i jak szybko
-// (kroki na blok drogi).
+// Widok z oczu podąża za krokiem i ugięciem kolan z PlayerAnimator.
+// Maksymalne przesunięcie w blokach przy chodzeniu i twardym lądowaniu.
 export const VIEW_BOB_HEIGHT = 0.055;
-export const VIEW_BOB_STEPS = 0.62;
-
-// Po upadku kamera na chwilę się ugina - przy lądowaniu szybszym niż
-// LAND_DIP_SPEED bloków/s (zwykły skok ląduje z prędkością ok. 9),
-// najwyżej o LAND_DIP_MAX bloku.
-export const LAND_DIP_SPEED = 10;
-export const LAND_DIP_MAX = 0.2;
+export const LAND_DIP_MAX = 0.16;
 
 // Daleki teren (horyzont): do ilu bloków od gracza widać uproszczony,
 // kanciasty teren za zasięgiem widzenia (0 = wyłączony). Kratki rosną

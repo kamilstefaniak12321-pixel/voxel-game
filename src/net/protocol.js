@@ -99,18 +99,25 @@ export const cleanChat = (text) => String(text ?? '').replace(/[\u0000-\u001f]/g
 // Stan gracza w jednej tablicy (mało bajtów, 15 razy na sekundę):
 // pozycja, prędkość, obrót, flagi ruchu, przedmiot w ręce, machnięcia.
 const FLAGS = ['onGround', 'crouching', 'sprinting', 'flying', 'swimming'];
+// Brak flagi w starszej grze oznacza, że kroki rozpoznajemy po prędkości.
+const NO_STEPS = 1 << (FLAGS.length + 3);
+const swingDuration = seconds => Number.isFinite(seconds) && seconds > 0 && seconds <= 1 ? seconds : .28;
+const equipAmount = value => Number.isFinite(value) && value >= 0 && value <= 1 ? value : 1;
 
 // clothes - kod noszonych ubrań (1.27.0 - items/clothing.js: clothesCode),
 // frozen - zamarznięty w bryle lodu (1.26.0 - game/Freeze.js).
-export function packPlayer(player, held, swings, sleeping = false, eating = false, clothes = '', frozen = false) {
+export function packPlayer(player, held, swings, sleeping = false, eating = false, clothes = '', frozen = false,
+    swingSeconds = .28, equip = 1) {
     const r = (v, k = 100) => Math.round(v * k) / k;
     let flags = 0;
     FLAGS.forEach((key, bit) => { if (player[key]) flags |= 1 << bit; });
     if (sleeping) flags |= 1 << FLAGS.length;
     if (eating) flags |= 1 << (FLAGS.length + 1);
     if (frozen) flags |= 1 << (FLAGS.length + 2);
+    if (player.walking === false) flags |= NO_STEPS;
     return [r(player.pos.x), r(player.pos.y), r(player.pos.z), r(player.vel.x), r(player.vel.y), r(player.vel.z),
-        r(player.yaw, 1000), r(player.pitch, 1000), flags, held ?? null, swings, clothes || ''];
+        r(player.yaw, 1000), r(player.pitch, 1000), flags, held ?? null, swings, clothes || '',
+        r(swingDuration(swingSeconds), 1000), r(equipAmount(equip))];
 }
 
 export function unpackPlayer(s) {
@@ -126,6 +133,10 @@ export function unpackPlayer(s) {
     state.frozen = Boolean(s[8] & (1 << (FLAGS.length + 2)));
     // Ubrania (1.27.0): krótki kod, starsi gracze go nie wysyłają.
     state.clothes = typeof s[11] === 'string' && s[11].length <= 400 ? s[11] : '';
+    // Poślizg bez pracy nóg nie tworzy śladów pomimo prędkości gracza.
+    state.walking = !(s[8] & NO_STEPS) && Math.abs(state.vx) + Math.abs(state.vz) > .05;
+    state.swingSeconds = swingDuration(s[12]);
+    state.equip = equipAmount(s[13]);
     return state;
 }
 

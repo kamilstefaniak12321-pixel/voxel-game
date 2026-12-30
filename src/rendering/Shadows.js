@@ -648,20 +648,76 @@ export function setShadowFastLeaves(on) {
 }
 
 
-// Model gracza - pełne pudełka.
-
-const modelDepthMaterial = new THREE.ShaderMaterial({
+// Ruchome modele świata (drzwi i klapy w World.modelShadowScene).
+export const MODEL_CASTER_MATERIAL = new THREE.ShaderMaterial({
     vertexShader: DEPTH_VERTEX,
     fragmentShader: 'void main() {}',
     colorWrite: false,
     side: THREE.DoubleSide
 });
 
-// Ruchome modele świata, które rzucają cień do bliskiej mapy (drzwi
-// i klapy - DoorRenderer.js, scena World.modelShadowScene).
-export const MODEL_CASTER_MATERIAL = modelDepthMaterial;
+// MeshDepthMaterial w Three uwzględnia kości SkinnedMesh oraz test alfa.
+// Zachowujemy grupy geometrii, bo tylko nakładka skórki ma wycięcia.
+class PlayerDepthPass {
+    constructor() {
+        this.solid = new THREE.MeshDepthMaterial({ colorWrite: false, side: THREE.DoubleSide });
+        this.cutouts = [];
+        this.slots = [];
+        this.prepareMesh = this.prepareMesh.bind(this);
+    }
 
-const MODEL_LAYER = 2;
+    depthMaterial(source) {
+        // Płomień pochodni i przezroczysta powłoka lodu nie zapisują głębi.
+        if (!source?.visible || !source.depthWrite) return hiddenMaterial;
+        if (!source.map || !source.alphaTest) return this.solid;
+        const depth = this.cutouts[this.cutoutCount++] ??= this.solid.clone();
+        depth.map = source.map;
+        depth.alphaTest = source.alphaTest;
+        return depth;
+    }
+
+    prepareMesh(mesh) {
+        if (!mesh.isMesh) return;
+        const slot = this.slots[this.count++] ??= { groups: [] };
+        const source = mesh.material;
+        slot.mesh = mesh;
+        slot.source = source;
+        if (Array.isArray(source)) {
+            slot.groups.length = source.length;
+            for (let i = 0; i < source.length; i++) slot.groups[i] = this.depthMaterial(source[i]);
+            mesh.material = slot.groups;
+        } else {
+            mesh.material = this.depthMaterial(source);
+        }
+    }
+
+    render(renderer, object, camera) {
+        const visible = object.visible;
+        const autoUpdate = object.matrixWorldAutoUpdate;
+        this.count = this.cutoutCount = 0;
+        try {
+            // W widoku z oczu ciało nadal rzuca cień. Rysujemy tylko jego
+            // poddrzewo, bez dodatkowej ręki i bez zmiany warstw sceny.
+            object.visible = true;
+            object.matrixWorldAutoUpdate = false;
+            object.traverseVisible(this.prepareMesh);
+            renderer.render(object, camera);
+        } finally {
+            for (let i = 0; i < this.count; i++) {
+                const slot = this.slots[i];
+                slot.mesh.material = slot.source;
+                slot.mesh = slot.source = null;
+            }
+            object.matrixWorldAutoUpdate = autoUpdate;
+            object.visible = visible;
+        }
+    }
+
+    dispose() {
+        this.solid.dispose();
+        for (const material of this.cutouts) material.dispose();
+    }
+}
 
 
 // Z przestrzeni kamery (-1..1) do tekstury (0..1).
@@ -897,7 +953,7 @@ export class SunShadows {
             -MODEL_MAP_RADIUS, MODEL_MAP_RADIUS, MODEL_MAP_RADIUS, -MODEL_MAP_RADIUS, 0.1, MODEL_MAP_FAR
         );
 
-        this.modelCamera.layers.set(MODEL_LAYER);
+        this.playerDepth = new PlayerDepthPass();
 
         // Światło, które teraz rzuca cienie.
         //   direction - kierunek DO światła,
@@ -1307,7 +1363,7 @@ export class SunShadows {
         u.uSunShadowLight.value = this.light === 'sun' ? 0 : 1;
         u.uSunShadowDir.value.copy(this.direction);
         u.uSunShadowInfo.value.y = strength;
-        u.uSunShadowInfo.value.w = strength > 0 ? 1 : 0;
+        u.uSunShadowInfo.value.w = strength > 0 && u.uModelShadowMap.value ? 1 : 0;
         u.uSunShadowAmbient.value = SHADOW_INDOOR_DARKNESS * (this.active ? this.ambientStrength : 0);
         u.uFarShadowInfo.value.z = this.hasFar && this.farValid && strength > 0 ? 1 : 0;
         u.uDistantShadowInfo.value.z = this.hasFar && this.distantValid && strength > 0 ? 1 : 0;
@@ -1416,11 +1472,16 @@ export class SunShadows {
 
         // Cień gracza - co klatkę (model ciągle się rusza).
 
-        if (model) {
-            this.renderModel(model, scene);
+        try {
+            if (model) {
+                this.renderModel(model);
+            } else {
+                shadowUniforms.uModelShadowMap.value = null;
+                shadowUniforms.uSunShadowInfo.value.w = 0;
+            }
+        } finally {
+            renderer.setRenderTarget(previous);
         }
-
-        renderer.setRenderTarget(previous);
 
     }
 
@@ -1656,7 +1717,7 @@ export class SunShadows {
     }
 
 
-    renderModel(model, scene) {
+    renderModel(model) {
 
         const renderer = this.renderer;
         const camera = this.modelCamera;
@@ -1664,10 +1725,16 @@ export class SunShadows {
 
         object.updateMatrixWorld(true);
 
-        const center = this.box.setFromObject(object).getCenter(this.modelCenter);
+        // Talia podąża za pozą i zostawia miejsce na uniesione narzędzie.
+        // Buforowane granice SkinnedMesh mogą nadal opisywać postać w bezruchu.
+        const center = model.bones?.waist
+            ? this.modelCenter.setFromMatrixPosition(model.bones.waist.matrixWorld)
+            : this.box.setFromObject(object).getCenter(this.modelCenter);
 
-        camera.quaternion.copy(this.near.camera.quaternion);
+        if (Math.abs(this.direction.y) > 0.995) camera.up.set(0, 0, -1);
+        else camera.up.set(0, 1, 0);
         camera.position.copy(center).addScaledVector(this.direction, MODEL_MAP_DISTANCE);
+        camera.lookAt(center);
         camera.updateMatrixWorld();
 
         this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -1677,30 +1744,12 @@ export class SunShadows {
             shadowUniforms.uModelShadowMatrix.value, 2 * MODEL_MAP_RADIUS / MODEL_MAP_SIZE);
 
 
-        // W widoku z oczu modelu nie widać, ale cień rzuca.
-
-        const visible = object.visible;
-
-        object.visible = true;
-
-        object.traverse((child) => child.layers.enable(MODEL_LAYER));
-
-        const override = scene.overrideMaterial;
-        const autoUpdate = scene.matrixWorldAutoUpdate;
-
-        scene.overrideMaterial = modelDepthMaterial;
-        scene.matrixWorldAutoUpdate = false;
-
         renderer.setRenderTarget(this.modelTarget);
         renderer.clear();
-        renderer.render(scene, camera);
+        this.playerDepth.render(renderer, object, camera);
 
         shadowUniforms.uModelShadowMap.value = this.modelTarget.depthTexture;
-
-        scene.overrideMaterial = override;
-        scene.matrixWorldAutoUpdate = autoUpdate;
-
-        object.visible = visible;
+        shadowUniforms.uSunShadowInfo.value.w = 1;
 
     }
 
@@ -1779,6 +1828,7 @@ export class SunShadows {
     dispose() {
 
         this.setQuality(0);
+        this.playerDepth.dispose();
 
     }
 

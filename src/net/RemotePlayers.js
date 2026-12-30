@@ -112,8 +112,8 @@ export class RemotePlayers {
         label.position.set(0, 2.15, 0);
         this.game.scene.add(model.object);
         const entry = { id, name, model, texture, lighting, label, animator: new PlayerAnimator(),
-            bootTrail: new BootTrail(), snowDepth: 0,
-            state: null, pos: new THREE.Vector3(), yaw: 0, pitch: 0, swings: 0, lastSeen: 0, landed: 0, wasGround: true };
+            bootTrail: new BootTrail(), snowDepth: 0, grounded: false, held: null,
+            state: null, pos: new THREE.Vector3(), yaw: 0, pitch: 0, swings: 0, lastSeen: 0, landed: 0 };
         this.players.set(id, entry);
         return entry;
     }
@@ -135,14 +135,19 @@ export class RemotePlayers {
         if (!entry.state || entry.pos.distanceTo(new THREE.Vector3(state.x, state.y, state.z)) > TELEPORT) {
             entry.pos.set(state.x, state.y, state.z);
             entry.snowDepth = 0;
+            entry.bootTrail.reset();
+            entry.grounded = false;
+            entry.landed = 0;
             entry.yaw = state.yaw;
+            entry.animator.bodyYaw = state.yaw;
+        } else if (state.onGround && !entry.state.onGround && entry.state.vy < -3) {
+            entry.landed = -entry.state.vy;
         }
-        if (entry.state && state.swings !== entry.swings) entry.animator.swing();
+        if (entry.state && state.swings !== entry.swings) entry.animator.swing(state.swingSeconds);
         entry.swings = state.swings;
-        if (state.onGround && !entry.wasGround && (entry.state?.vy ?? 0) < -6) entry.landed = -(entry.state.vy);
-        entry.wasGround = state.onGround;
         entry.state = state;
-        entry.model.setHeldBlock(state.sleeping || state.frozen ? null : heldAllowed(state.held));
+        entry.held = state.sleeping || state.frozen ? null : heldAllowed(state.held);
+        entry.model.setHeldBlock(entry.held);
         // Ubrania (1.27.0): skórka maluje się na nowo tylko po zmianie.
         if ((state.clothes ?? '') !== (entry.clothes ?? '')) {
             entry.clothes = state.clothes ?? '';
@@ -176,21 +181,27 @@ export class RemotePlayers {
             const frozen = Boolean(state.frozen);
             entry.ice = Math.max(0, Math.min(1, (entry.ice ?? 0) + (frozen ? dt / 2.2 : -dt / 2.5)));
             entry.model.setIce(entry.ice);
+            // Mierzymy drogę faktycznie wyświetlanego modelu. Sieć przesyła
+            // stan rzadziej niż rysujemy klatki, również przy lądowaniu.
+            const trail = entry.bootTrail, snow = this.game.world.snow;
+            const wasGround = entry.grounded;
+            entry.grounded = state.onGround && !lying && !frozen && !state.flying && !state.swimming;
+            entry.snowDepth = snow && entry.grounded ? snow.depthAt(entry.pos.x, entry.pos.y, entry.pos.z) : 0;
+            const moving = Math.abs(state.vx) + Math.abs(state.vz) > .05;
+            const walking = state.walking ?? moving;
+            trail.bodyYaw = entry.animator.bodyYaw;
+            trail.update(snow, entry.pos, state, entry.snowDepth, x, y, z, wasGround, walking, entry.landed, dt);
             if (!frozen) {
-                const pose = entry.animator.update(dt, lying ? { vx: 0, vy: 0, vz: 0, onGround: true, yaw: entry.yaw, pitch: 0, landed: 0 } : {
+                const pose = entry.animator.update(dt, lying ? {
+                    vx: 0, vy: 0, vz: 0, onGround: true, yaw: entry.yaw, pitch: 0, landed: 0, walking: false
+                } : {
                     vx: state.vx, vy: state.vy, vz: state.vz, onGround: state.onGround, crouching: state.crouching,
                     sprinting: state.sprinting, flying: state.flying, swimming: state.swimming,
-                    yaw: entry.yaw, pitch: entry.pitch, landed: entry.landed, eating: state.eating
+                    yaw: entry.yaw, pitch: entry.pitch, landed: entry.landed, eating: state.eating,
+                    stepPhase: trail.active ? trail.phase : undefined, walking: entry.grounded ? trail.active : moving,
+                    held: Boolean(entry.held), equip: state.equip
                 });
                 entry.model.setPose(pose);
-            }
-            const snow = this.game.world.snow;
-            if (snow) {
-                const depth = state.onGround && !lying && !frozen && !state.flying && !state.swimming ?
-                    snow.depthAt(entry.pos.x, entry.pos.y, entry.pos.z) : 0;
-                entry.bootTrail.update(snow, entry.pos, state, depth, x, y, z, entry.snowDepth > 0,
-                    Math.abs(state.vx) + Math.abs(state.vz) > .05, entry.landed);
-                entry.snowDepth = depth;
             }
             entry.landed = 0;
             entry.model.place(entry.pos, lying ? entry.yaw : entry.animator.bodyYaw, .27 * entry.snowDepth, lying);

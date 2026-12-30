@@ -6,18 +6,17 @@ import { getItemModel as getFruitItemModel } from '../rendering/ItemGeometry.js'
 import { blockAtlasTexture } from '../rendering/TextureAtlas.js';
 import { createModelMaterial } from '../rendering/ModelMaterial.js';
 import { setPotatoDefine } from '../rendering/BlockRenderData.js';
-import { VIEW_BOB_STEPS } from '../config.js';
+import { PlayerAnimator } from './PlayerAnimator.js';
 import { skinTexture } from './skin.js';
-import { buildArmGeometry, buildBlockGeometry } from './PlayerModel.js';
+import { buildArmGeometry, buildBlockGeometry, itemGrip } from './PlayerModel.js';
 import { getTorchInfo } from '../blocks/torches.js';
 import { createTorchModel, disposeTorchModel } from '../rendering/TorchMaterial.js';
 
 // ------------------------------------------------------------
 // RĘKA W WIDOKU Z OCZU
 //
-// W prawym dolnym rogu ekranu: blok albo przedmiot, który trzymasz
-// (jak w Minecrafcie), a z pustą ręką - sama ręka ze skórki gracza
-// (z rękawem, jeśli skórka go ma).
+// Prawa ręka pochodzi ze skórki gracza, razem z rękawem. Dłoń
+// trzyma narzędzie w tym samym punkcie trzonka co model postaci.
 //
 // Ręka ma własną scenę i kamerę, rysowaną na samym końcu, na wyczyszczonej
 // głębi - nigdy nie wchodzi w ścianę. Kamera ręki stoi tam, gdzie kamera
@@ -25,26 +24,15 @@ import { createTorchModel, disposeTorchModel } from '../rendering/TorchMaterial.
 // model gracza (ModelMaterial.js - światło w miejscu gracza, słońce,
 // lampa w ręce, meteoryt).
 //
-// Animacje (wszystko w układzie kamery):
-//   - wyjęcie: po zmianie przedmiotu ręka chowa się w dół i wraca,
-//   - machnięcie: przy kopaniu i stawianiu (swing),
-//   - kołysanie przy chodzeniu (te same kroki co kołysanie kamery
-//     w Game.js - bob), mocniej przy biegu,
-//   - spóźnianie się za obrotem kamery (ręka "płynie" za wzrokiem),
-//   - oddech: lekkie unoszenie się, gdy stoisz.
+// PlayerAnimator liczy jedną fazę ruchu dla modelu, dłoni i kamery.
+// Tutaj zmienia się wyłącznie perspektywa i opóźnienie za spojrzeniem.
 // ------------------------------------------------------------
 
 // Pole widzenia kamery ręki (stałe - nie zależy od ustawień i biegu).
 const HAND_FOV = 70;
 
-// Ile trwa machnięcie i wyjęcie (s). Przy kopaniu machnięcie trwa tyle,
-// co jedno uderzenie (MINING_HIT_SECONDS), więc kolejne machnięcia
-// łączą się w jeden płynny ruch.
-const SWING_SECONDS = 0.3;
 const EQUIP_SECONDS = 0.22;
-
-// Prędkość chodzenia (bloki/s), przy której kołysanie jest "pełne".
-const WALK_SPEED = 4.3;
+const UP = new THREE.Vector3(0, 1, 0);
 
 
 // Ułożenie (w układzie kamery: +X w prawo, +Y w górę, -Z do przodu).
@@ -57,36 +45,35 @@ export const POSES = {
     // w dół, w prawo i do tyłu (bark poza ekranem), obrócona tak, że
     // widać wierzch i bok (twist). Machnięcie (swing): cios do przodu.
     arm: {
-        position: [0.36, -0.18, -0.75], toShoulder: [0.3, -0.5, 0.8], twist: -1, scale: 1,
-        swing: { move: [-0.26, 0.1, -0.4], turn: [0.3, 0.4, -0.12] }
+        position: [0.39, -0.24, -0.73], twist: -0.9, scale: 0.89,
+        swing: { move: [-0.26, 0.06, -0.33], turn: [0.22, 0.3, -0.1] }
     },
 
     // Blok: sześcian obrócony tak, że widać dwa boki i wierzch.
-    block: { position: [0.6, -0.36, -0.9], rotation: [0.3, 0.35, 0], scale: 0.3 },
+    block: { position: [0.51, -0.26, -0.9], rotation: [0.3, 0.35, 0], scale: 0.3, grip: [0.05, -0.45, 0.38] },
 
     // Przedmiot (płaski obrazek): obrazek idzie w głąb ekranu, więc
     // trzonek jest w prawym dolnym rogu, a głowica wyżej, bliżej środka.
-    item: { position: [0.45, -0.3, -0.75], rotation: [0, 2.07, 0.4], scale: 0.5 },
+    item: { position: [0.44, -0.16, -0.84], rotation: [0, 2.07, 0.4], scale: 0.5 },
 
-    // Bryłka owocu: widać bok i górę, bez obracania jak kartka.
-    fruit: { position: [0.48, -0.3, -0.78], rotation: [0.2, -0.45, 0.12], scale: 0.38 },
+    // Osobny model 3D przedmiotu, np. polano lub krzesiwo.
+    fruit: { position: [0.46, -0.25, -0.82], rotation: [0.2, -0.45, 0.12], scale: 0.38, grip: [0.08, -0.2, 0.12] },
 
     // Roślina: dwie skrzyżowane płaszczyzny.
-    plant: { position: [0.55, -0.34, -0.8], rotation: [0.08, -0.4, 0.12], scale: 0.4 },
+    plant: { position: [0.49, -0.25, -0.86], rotation: [0.08, -0.4, 0.12], scale: 0.4, grip: [0, -0.3, 0] },
 
     // Chwyt za dolną część trzonka; płomień pozostaje nad dłonią.
-    torch: { position: [0.43, -0.4, -0.75], rotation: [-0.12, -0.25, -0.12], scale: 0.75 }
+    torch: { position: [0.43, -0.43, -0.8], rotation: [-0.12, -0.25, -0.12], scale: 0.75, grip: [0, 0.16, 0] }
 
 };
 
 // Machnięcie blokiem i przedmiotem: szeroki łuk - w górę i do środka
 // ekranu (tam, gdzie celujesz), w dół na cel i z powrotem, z obrotem
 // "na cios" (narzędzie uderza głowicą).
-const SWING = { move: [-0.36, 0.16, -0.24], turn: [-1.25, 0.5, -0.4] };
+const SWING = { move: [-0.28, 0.085, -0.17], turn: [-0.97, 0.37, -0.26] };
 
-// Jedzenie: przesunięcie (do środka, w górę, do siebie) i obrót tego, co
-// gracz trzyma; chew - jak mocno rusza się przy kęsach.
-const EAT = { move: [-0.3, 0.1, 0.06], turn: [0.35, 0.5, 0.2], chew: 0.022, chewSpeed: 15 };
+// Podczas jedzenia dłoń zbliża się do ust poniżej celownika.
+const EAT = { move: [-0.33, -0.04, 0.12], turn: [0.35, 0.5, 0.2], chew: 0.022 };
 
 const WIDE_ASPECT = 16 / 9;
 
@@ -111,7 +98,7 @@ export class FirstPersonHand {
         sky.attachLights(this.scene);
 
 
-        // Uchwyt: przesuwany przy animacjach; w nim ręka albo przedmiot.
+        // Wspólny punkt odniesienia dla przedmiotu i ręki.
 
         this.root = new THREE.Group();
 
@@ -124,6 +111,10 @@ export class FirstPersonHand {
         ];
 
         this.arm = new THREE.Mesh(buildArmGeometry(), this.armMaterials);
+        this.grip = new THREE.Vector3();
+        this.axis = new THREE.Vector3();
+        this.inverse = new THREE.Quaternion();
+        this.twist = new THREE.Quaternion();
 
         this.root.add(this.arm);
 
@@ -145,29 +136,18 @@ export class FirstPersonHand {
         this.pose = POSES.arm;
 
 
-        // Animacje.
-
-        this.swingTime = Infinity;
-
-        this.swingSeconds = SWING_SECONDS;
-
         this.equip = 1;             // 0 = schowana, 1 = wyjęta
 
         this.equipping = false;
 
-        this.phase = 0;             // kroki (wspólne z kołysaniem kamery)
-
-        this.amount = 0;            // jak mocno się kołysze (0 = stoi)
-
-        this.time = 0;
-
         this.lagYaw = null;
         this.lagPitch = 0;
+        this.lag = { yaw: 0, pitch: 0 };
 
         this.aspectScale = 1;
 
 
-        // Kołysanie dla kamery świata (Game.render).
+        // Zachowane dla podglądów korzystających z dawnego hand.bob.
 
         this.bob = { phase: 0, amount: 0 };
 
@@ -200,7 +180,7 @@ export class FirstPersonHand {
 
         // Zmiana: ręka chowa się i wraca z nowym przedmiotem.
 
-        this.equipping = true;
+        this.equipping = type !== this.shown;
 
     }
 
@@ -226,9 +206,8 @@ export class FirstPersonHand {
 
             this.held.visible = false;
 
-            this.arm.visible = true;
-
             this.pose = POSES.arm;
+            this.grip.set(0, 0, 0);
 
             return;
 
@@ -237,10 +216,11 @@ export class FirstPersonHand {
         const torch = getTorchInfo(type);
         if (torch) {
             this.held.geometry = new THREE.BufferGeometry();
-            this.held.visible = this.arm.visible = false;
+            this.held.visible = false;
             this.torch = createTorchModel(torch.colorKey, 'down');
             this.root.add(this.torch);
             this.pose = POSES.torch;
+            this.setGrip(this.torch);
             this.setLowDetail(this.lowDetail);
             return;
         }
@@ -281,12 +261,11 @@ export class FirstPersonHand {
 
         this.held.visible = true;
 
-        this.arm.visible = false;
-
         this.pose =
             fruit ? POSES.fruit : flat ? POSES.item :
             model === 'cross' || model === 'riverPlant' ? POSES.plant :
             POSES.block;
+        this.setGrip(this.held);
 
         this.held.material = block && (model === 'cube')
             ? this.heldMaterial
@@ -297,226 +276,142 @@ export class FirstPersonHand {
     }
 
 
-    // Machnięcie (kopanie, stawianie). seconds - ile trwa (kopanie:
-    // tyle co jedno uderzenie).
-
-    // Jedzenie (0.100.0): to, co gracz trzyma, podjeżdża do ust i lekko
-    // się porusza przy kęsach, dopóki on = true.
-    setEating(on) {
-
-        this.eating = Boolean(on);
-
+    // Położenie uchwytu względem przedmiotu jest stałe aż do zmiany ekwipunku.
+    setGrip(object) {
+        const { pose, grip } = this;
+        object.rotation.set(...pose.rotation);
+        object.scale.setScalar(pose.scale);
+        if (pose.grip) grip.fromArray(pose.grip);
+        else {
+            const [u, v] = itemGrip(this.shown);
+            grip.set(u, v, 0);
+        }
+        grip.multiplyScalar(pose.scale).applyQuaternion(object.quaternion);
     }
 
-
-    swing(seconds = SWING_SECONDS) {
-
-        this.swingTime = 0;
-
-        this.swingSeconds = seconds;
-
+    get displayedType() {
+        return this.shown;
     }
 
-
-    // Co klatkę. player - Player (prędkość, czy na ziemi...).
-
-    update(dt, player) {
-
-        this.time += dt;
-
-
-        // Wyjęcie / schowanie.
-
+    // Gra wywołuje tę funkcję przed obliczeniem pozy. Ten sam przedmiot
+    // zmienia się w obu widokach i w cieniu dokładnie w połowie ruchu.
+    advanceEquip(dt) {
+        let travel = dt * 2 / EQUIP_SECONDS;
         if (this.equipping) {
-
-            this.equip = Math.max(0, this.equip - dt / EQUIP_SECONDS * 2);
-
-            if (this.equip === 0) {
-
-                this.show(this.type);
-
-                this.equipping = false;
-
+            if (travel + 1e-8 < this.equip) {
+                this.equip -= travel;
+                return;
             }
-
+            travel = Math.max(0, travel - this.equip);
+            this.equip = 0;
+            this.show(this.type);
+            this.equipping = false;
         }
-        else if (this.equip < 1) {
-
-            this.equip = Math.min(1, this.equip + dt / EQUIP_SECONDS * 2);
-
-        }
-
-
-        this.swingTime += dt;
-
-        this.eatBlend = (this.eatBlend ?? 0) + ((this.eating ? 1 : 0) - (this.eatBlend ?? 0)) * Math.min(1, dt * 9);
-        this.eatClock = (this.eatClock ?? 0) + dt;
-
-
-        // Kroki: kołysanie tylko przy chodzeniu po ziemi.
-
-        const speed = Math.hypot(player.vel.x, player.vel.z);
-
-        const walking = player.onGround && !player.flying && !player.swimming;
-
-        const target = walking ? Math.min(1.5, speed / WALK_SPEED) : 0;
-
-        this.amount += (target - this.amount) * Math.min(1, dt * 8);
-
-        if (walking) {
-            this.phase += speed * dt * Math.PI * VIEW_BOB_STEPS;
-        }
-
-        this.bob.phase = this.phase;
-        this.bob.amount = this.amount;
-
-
-        // Ręka spóźnia się za obrotem kamery.
-
-        if (this.lagYaw === null) {
-            this.lagYaw = player.yaw;
-            this.lagPitch = player.pitch;
-        }
-
-        let dyaw = player.yaw - this.lagYaw;
-
-        dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
-
-        const follow = Math.min(1, dt * 14);
-
-        this.lagYaw += dyaw * follow;
-        this.lagPitch += (player.pitch - this.lagPitch) * follow;
-
-        this.lag = {
-            yaw: Math.max(-0.5, Math.min(0.5, dyaw)),
-            pitch: Math.max(-0.5, Math.min(0.5, player.pitch - this.lagPitch))
-        };
-
-        this.place();
-
+        this.equip = Math.min(1, this.equip + travel);
     }
 
+    setEating(on) {
+        this.eating = Boolean(on);
+    }
 
-    // Ustawia rękę / przedmiot według pozy i animacji.
+    // Również w samodzielnym podglądzie dłoni używamy animacji gracza.
+    swing(seconds) {
+        (this.preview ??= new PlayerAnimator()).swing(seconds);
+    }
 
-    place() {
-
-        const pose = this.pose;
-
-        const root = this.root;
-
-        const [px, py, pz] = pose.position;
-
-        let x = px;
-        let y = py;
-        let z = pz;
-
-        let rx = 0;
-        let ry = 0;
-        let rz = 0;
-
-
-        // Wyjęcie: w dół, poza ekran.
-
-        y -= (1 - smooth(this.equip)) * 0.6;
-
-
-        // Kołysanie przy chodzeniu (ósemka) i oddech.
-
-        const a = this.amount;
-
-        x += Math.sin(this.phase) * 0.022 * a;
-        y -= Math.abs(Math.cos(this.phase)) * 0.03 * a;
-        rz += Math.sin(this.phase) * 0.03 * a;
-
-        y += Math.sin(this.time * 1.6) * 0.004 * (1 - Math.min(1, a));
-
-
-        // Spóźnianie się za wzrokiem.
-
-        if (this.lag) {
-
-            x -= this.lag.yaw * 0.12;
-            y += this.lag.pitch * 0.1;
-
-            ry += this.lag.yaw * 0.35;
-            rx -= this.lag.pitch * 0.3;
-
+    update(dt, player, motion) {
+        if (!motion) {
+            this.advanceEquip(dt);
+            const animator = this.preview ??= new PlayerAnimator();
+            animator.update(dt, {
+                vx: player.vel.x, vy: player.vel.y ?? 0, vz: player.vel.z,
+                onGround: player.onGround, flying: player.flying, swimming: player.swimming,
+                sprinting: player.sprinting, crouching: player.crouching,
+                yaw: player.yaw, pitch: player.pitch, landed: player.landed ?? 0,
+                eating: this.eating, held: Boolean(this.shown), equip: this.equip
+            });
+            motion = animator.motion;
         }
+        if (motion.frozen) return;
+        this.bob.phase = motion.phase;
+        this.bob.amount = motion.bob;
 
+        // Tylko spóźnienie nadgarstka za spojrzeniem jest lokalne.
+        // Najkrótszy łuk zapobiega szarpnięciu przy przekroczeniu ±π.
+        const yaw = player.yaw - (this.lagYaw ?? player.yaw);
+        const pitch = this.lagYaw === null ? 0 : player.pitch - this.lagPitch;
+        const drag = Math.exp(-17 * dt);
+        this.lag.yaw = THREE.MathUtils.clamp(Math.atan2(Math.sin(yaw), Math.cos(yaw)) * drag, -0.36, 0.36);
+        this.lag.pitch = THREE.MathUtils.clamp(pitch * drag, -0.3, 0.3);
+        this.lagYaw = player.yaw - this.lag.yaw;
+        this.lagPitch = player.pitch - this.lag.pitch;
+        this.place(motion);
+    }
 
-        // Machnięcie (jak w Minecrafcie): do środka, w górę i do przodu,
-        // obrót w dół.
+    // Ruch w perspektywie kamery. Faza kontaktu stopy, ruch barku,
+    // ugięcie po lądowaniu i zamach pochodzą z bieżącej pozy modelu.
+    place(motion) {
+        const { pose, root, grip } = this;
+        let [x, y, z] = pose.position;
+        let rx = 0, ry = 0, rz = 0;
+        const equip = motion?.equip ?? this.equip;
+        const raised = smooth(equip);
+        y -= (1 - raised) * 1.1;
+        root.visible = equip > 0.01;
 
-        if (this.swingTime < this.swingSeconds) {
+        if (motion) {
+            const m = motion;
+            const contact = m.step * m.step * m.bob;
+            const free = 1 - Math.max(m.swing, m.strike, m.eat);
+            const arm = Math.sin(m.armSwing) * free;
+            const bend = Math.sin(m.armBend) * free;
+            const stroke = Math.sin(m.swimPhase) * m.swim * free;
+            const turn = this.lag;
+            x += -0.023 * m.weight - 0.018 * arm + 0.047 * stroke - turn.yaw * 0.1;
+            y += 0.006 * m.breath - 0.025 * contact + 0.025 * bend + 0.016 * arm
+                - 0.025 * m.crouch - 0.06 * m.land + 0.018 * m.air
+                + 0.022 * m.brake - 0.017 * m.accel + 0.04 * stroke + turn.pitch * 0.09;
+            z += -0.058 * arm + 0.026 * m.crouch - 0.085 * stroke
+                - 0.03 * m.fly + 0.036 * m.accel - 0.04 * m.brake;
+            rx += 0.09 * arm - 0.11 * m.land + 0.07 * m.air + 0.06 * m.brake - turn.pitch * 0.24;
+            ry += 0.04 * m.weight + 0.1 * stroke + turn.yaw * 0.26;
+            rz += -0.04 * m.weight - 0.055 * m.crouch - 0.06 * m.air + 0.18 * stroke;
 
-            const t = this.swingTime / this.swingSeconds;
+            // Zamach poprzedza wyprost łokcia. Oba szczyty wypadają
+            // w tych samych klatkach co w sylwetce za plecami.
+            const { move, turn: arc } = pose.swing ?? SWING;
+            x += move[0] * (0.34 * m.swing + 0.66 * m.strike);
+            y += move[1] * (pose === POSES.arm ? .4 * m.swing + 1.45 * m.strike : m.swing - 1.33 * m.strike);
+            z += move[2] * m.strike;
+            rx += arc[0] * (m.strike - 0.23 * m.swing);
+            ry += arc[1] * m.swing;
+            rz += arc[2] * m.swing;
 
-            const s = Math.sqrt(t);
-
-            const { move, turn } = pose.swing ?? SWING;
-
-            x += move[0] * Math.sin(s * Math.PI);
-            y += move[1] * Math.sin(s * Math.PI * 2);
-            z += move[2] * Math.sin(t * Math.PI);
-
-            rx += turn[0] * Math.sin(s * Math.PI);
-            ry += turn[1] * Math.sin(t * t * Math.PI);
-            rz += turn[2] * Math.sin(s * Math.PI);
-
+            x += EAT.move[0] * m.eat;
+            y += (EAT.move[1] + EAT.chew * m.chew) * m.eat;
+            z += EAT.move[2] * m.eat;
+            rx += EAT.turn[0] * m.eat;
+            ry += EAT.turn[1] * m.eat;
+            rz += (EAT.turn[2] + 0.05 * m.chew) * m.eat;
         }
-
-
-        // Jedzenie: do środka ekranu, pod brodę, przechylone do ust.
-
-        if (this.eatBlend > 0.001) {
-
-            const e = this.eatBlend, chew = Math.sin(this.eatClock * EAT.chewSpeed);
-
-            x += EAT.move[0] * e;
-            y += (EAT.move[1] + EAT.chew * chew) * e;
-            z += EAT.move[2] * e;
-
-            rx += EAT.turn[0] * e;
-            ry += EAT.turn[1] * e;
-            rz += (EAT.turn[2] + 0.05 * chew) * e;
-
-        }
-
 
         root.position.set(x * this.aspectScale, y, z);
-
         root.rotation.set(rx, ry, rz, 'YXZ');
 
-
-        // Ręka: dłoń w uchwycie, oś ręki w stronę barku (toShoulder),
-        // obrócona wokół własnej osi (twist) - widać wierzch i bok.
-
-        if (this.arm.visible) {
-
-            const axis = new THREE.Vector3(...POSES.arm.toShoulder).normalize();
-
-            this.arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
-
-            this.arm.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), POSES.arm.twist));
-
-            this.arm.scale.setScalar(POSES.arm.scale);
-
-        }
-
-        if (this.held.visible) {
-
-            this.held.rotation.set(...pose.rotation);
-
-            this.held.scale.setScalar(pose.scale);
-
-        }
-
-        if (this.torch) {
-            this.torch.rotation.set(...pose.rotation);
-            this.torch.scale.setScalar(pose.scale);
-        }
-
+        // Nadgarstek pozostaje na uchwycie przy każdym kącie przedmiotu.
+        // Przedramię biegnie od niego do łokcia poza kadrem, zamiast
+        // obracać się razem z głowicą narzędzia podczas uderzenia.
+        const axis = this.axis.copy(grip).applyQuaternion(root.quaternion).add(root.position);
+        axis.set(0.64 * this.aspectScale - axis.x, -1.08 - axis.y, -0.16 - axis.z).normalize();
+        // Obrót liczony w układzie kamery. W układzie narzędzia oś
+        // przechodziłaby przez -Y i odwracałaby rękaw w trakcie ciosu.
+        const inverse = this.inverse.copy(root.quaternion).invert();
+        this.arm.quaternion.setFromUnitVectors(UP, axis)
+            .multiply(this.twist.setFromAxisAngle(UP, POSES.arm.twist + rz * 0.5))
+            .premultiply(inverse);
+        const scale = this.shown ? 0.77 : POSES.arm.scale;
+        this.arm.scale.setScalar(scale);
+        this.arm.position.copy(grip).addScaledVector(axis.applyQuaternion(inverse), this.shown ? -0.095 * scale : 0);
     }
 
 

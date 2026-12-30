@@ -92,7 +92,10 @@ export class NetSession {
 
     playerMessage() {
         const game = this.game;
-        return packPlayer(game.player, game.selectedBlock, this.swings, Boolean(game.sleep?.lying), Boolean(game.eating), game.clothes ?? '', Boolean(game.freeze?.active));
+        // Podczas wymiany przedmiotu widać jeszcze poprzedni albo pustą dłoń.
+        const held = game.hand?.displayedType === undefined ? game.selectedBlock : game.hand.displayedType;
+        return packPlayer(game.player, held, this.swings, Boolean(game.sleep?.lying), Boolean(game.eating),
+            game.clothes ?? '', Boolean(game.freeze?.active), game.animator?.swingSeconds, game.animator?.motion?.equip);
     }
 
     chatLine(text) {

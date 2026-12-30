@@ -2802,9 +2802,8 @@ function* buildChunkGeometrySteps(chunk, world, { terrain, plants: includePlants
         geometry.boundingSphere = new THREE.Sphere(
             new THREE.Vector3(S / 2, height / 2, S / 2),
             Math.sqrt((S / 2) * (S / 2) * 2 + (height / 2) * (height / 2))
-                // Full-width grass cards can cross the chunk edge with placement
-                // jitter (1/16) plus shared wind (up to .09/.055 on X/Z).
-                + Math.max(riverPlants.length ? 1.2 : 0, spriteReach, bushyGrass.length ? .25 : 0)
+                // Zapas na rozchylenie trawy przy krawędzi chunka.
+                + Math.max(riverPlants.length ? 1.65 : 0, spriteReach, plantFaces ? .74 : 0)
         );
 
         geometry.userData.bushyGrassDetail = grassDetail;

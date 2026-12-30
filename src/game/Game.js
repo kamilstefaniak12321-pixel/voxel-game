@@ -92,7 +92,8 @@ import { IceMap } from '../rendering/IceMap.js';
 import { GroundSnow } from '../world/GroundSnow.js';
 import { SnowLayer } from '../rendering/SnowLayer.js';
 import { AnimalSnow } from './AnimalSnow.js';
-import { plantWindUniforms } from '../rendering/PlantWind.js';
+import { plantWindUniforms, updatePlantFlow } from '../rendering/PlantWind.js';
+import { PlantBending } from '../rendering/PlantBending.js';
 import { treeWindStrength } from '../blocks/treeSway.js';
 import { WaterfallWetRocks } from '../rendering/WaterfallWetRocks.js';
 import { WaterImpactRipples } from '../rendering/WaterImpactRipples.js';
@@ -605,6 +606,8 @@ export class Game extends GameInteraction {
 
         this.plantGrowth = new PlantGrowth(this.world);
         this.plantAnimations = new PlantAnimations(this.world, this.camera);
+        this.plantBending = new PlantBending();
+        this.firstGust = true;
 
         this.plantGrowth.onTreeGrown = (species) => this.achieve('treeGrown', { species });
 
@@ -1361,8 +1364,14 @@ export class Game extends GameInteraction {
         // zostaje dawny, a drzewa ledwo oddychają. Wyłącza je to samo
         // ustawienie, co kołysanie roślin.
         const treeWind = plantWindUniforms.uTreeWind.value, wind = this.weather.wind;
-        if (wind.speed > 0.2) { treeWind[0] = wind.x / wind.speed; treeWind[1] = wind.z / wind.speed; }
+        const flow = plantWindUniforms.uPlantFlow.value;
+        updatePlantFlow(flow, wind, dt, this.player.pos.x, this.player.pos.z, this.settings.get('plantWind'), this.firstGust);
+        this.firstGust = false;
+        treeWind[0] = flow[0];
+        treeWind[1] = flow[1];
+        treeWind[3] = flow[3];
         treeWind[2] = this.settings.get('plantWind') ? (this.treeWindOverride ?? treeWindStrength(wind.speed)) : 0;
+        if (this.settings.get('plantAnimations')) this.plantBending.update(dt, this);
 
         profile?.endStage('weather');
 
@@ -2717,6 +2726,7 @@ export class Game extends GameInteraction {
         // applyPlantSettings - wspólne z tłem menu).
 
         this.plantAnimations?.setEnabled(settings.get('plantAnimations'));
+        if (!settings.get('plantAnimations')) this.plantBending?.clear();
 
 
         // Zasięg widoku: pełne bloki do 192, dalej stopniowo prostszy krajobraz.
@@ -3277,6 +3287,7 @@ export class Game extends GameInteraction {
         this.shaderWarmup = null;
 
         this.plantAnimations.dispose();
+        this.plantBending.dispose();
         this.world.dispose();
 
         this.highlight.dispose();
@@ -3353,6 +3364,8 @@ export class Game extends GameInteraction {
         this.snowLayer?.dispose();
         this.weather.dispose();
         plantWindUniforms.uPlantSway.value = this.settings.get('plantWind') ? 1 : 0;
+        plantWindUniforms.uPlantFlow.value.splice(0, 4, .94, .341, .54, .5);
+        plantWindUniforms.uTreeWind.value.splice(0, 4, .94, .341, this.settings.get('plantWind') ? .12 : 0, .5);
 
         // Mgła chmury nie zostaje po wyjściu ze świata (materiały są
         // wspólne z tłem menu).

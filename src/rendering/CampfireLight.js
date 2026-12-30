@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE, CHUNK_HEIGHT } from '../config.js';
 import { plantWindUniforms, plantShadowState } from './PlantWind.js';
-import { plantCasterMaterials, plantDepthMaterial } from './Shadows.js';
+import { bindPlantDepthWind, plantCasterMaterials } from './Shadows.js';
 
 // Four nearby hearths, one shared atlas. Static terrain shadows are cached;
 // flickering changes four floats, never chunk meshes or shadow cameras.
@@ -61,6 +61,7 @@ export class CampfireLight {
         this.camera = new THREE.PerspectiveCamera(90, 1, .05, RANGE);
         this.frustum = new THREE.Frustum(); this.matrix = new THREE.Matrix4(); this.box = new THREE.Box3();
         this.meshVersion = 0; this.cursor = 0; this.nextDraw = 0; this.draws = 0;
+        this.previousWind = {};
     }
 
     update(sources, clock) {
@@ -106,8 +107,6 @@ export class CampfireLight {
         const casters = world.shadowScene.children;
         const visibility = casters.map(mesh => mesh.visible);
         const materials = casters.map(mesh => mesh.material);
-        const previousTime = plantDepthMaterial.uniforms.uTime.value;
-        const previousWaveHeight = plantDepthMaterial.uniforms.uWaveHeight.value;
         const near = casters.map(mesh => {
             const c = mesh.userData.chunk;
             if (!c) return false;
@@ -117,10 +116,10 @@ export class CampfireLight {
         });
         this.slots[index].hasPlants = plantShadowState.natural && casters.some((mesh, j) => near[j] &&
             Array.isArray(mesh.material) && mesh.geometry.groups.some(group => group.materialIndex === 1 && group.count > 0));
+        const natural = plantShadowState.natural;
+        if (natural) bindPlantDepthWind(plantWindUniforms, this.previousWind);
         try {
-            if (plantShadowState.natural) {
-                plantDepthMaterial.uniforms.uTime.value = plantWindUniforms.uTime.value;
-                plantDepthMaterial.uniforms.uWaveHeight.value = plantWindUniforms.uWaveHeight.value;
+            if (natural) {
                 casters.forEach(mesh => { mesh.material = plantCasterMaterials(mesh); });
             }
             renderer.autoClear = false; renderer.setRenderTarget(this.target); renderer.setScissorTest(true);
@@ -153,8 +152,7 @@ export class CampfireLight {
         } finally {
             casters.forEach((mesh, i) => { mesh.visible = visibility[i]; });
             casters.forEach((mesh, i) => { mesh.material = materials[i]; });
-            plantDepthMaterial.uniforms.uTime.value = previousTime;
-            plantDepthMaterial.uniforms.uWaveHeight.value = previousWaveHeight;
+            if (natural) bindPlantDepthWind(this.previousWind);
             renderer.setRenderTarget(previous); renderer.setViewport(viewport);
             renderer.setScissor(scissor); renderer.setScissorTest(scissorTest); renderer.autoClear = auto;
         }

@@ -99,7 +99,7 @@ export const SHADOW_BUILD_BUDGET = { draws: 24, triangles: 120000, milliseconds:
 
 // Moving small vegetation has its own map: wind never redraws the terrain.
 // Large voxel tree crowns stay in the existing terrain cascades.
-export const PLANT_SHADOW_CONFIG = { size: 1024, radius: 32, interval: 0.1 };
+export const PLANT_SHADOW_CONFIG = { size: 1024, radius: 32, interval: 0.1, contactInterval: 1 / 15 };
 export const PLANT_SHADOW_BUILD_BUDGET = { draws: 8, triangles: 40000, milliseconds: 0.5 };
 
 // Cień gracza (mała mapa wokół modelu, rysowana co klatkę).
@@ -578,13 +578,59 @@ export const plantDepthMaterial = new THREE.ShaderMaterial({
             gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
         }`,
     fragmentShader: cutoutDepthMaterial.fragmentShader,
-    uniforms: { map: { value: blockAtlasTexture }, uTime: { value: 0 },
-        uWaveHeight: { value: plantWindUniforms.uWaveHeight.value }, uPlantSway: plantWindUniforms.uPlantSway,
-        ...depthLodUniforms },
+    uniforms: { map: { value: blockAtlasTexture }, ...depthLodUniforms },
     colorWrite: false,
     side: THREE.DoubleSide
 });
 plantDepthMaterial.defaultAttributeValues = { uv: [0, 0], plantMotion: [0, 0] };
+
+// Ogniska używają bieżącego wiatru. Mapa słoneczna powstaje partiami,
+// więc wiąże tę samą próbkę podczas każdej z nich. Podmieniamy wyłącznie
+// odwołania w materiale głębi, bez zmieniania parametrów widocznej rośliny.
+const WIND_KEYS = ['uTime', 'uWaveHeight', 'uPlantSway', 'uPlantFlow', 'uPlantBendInfo', 'uPlantBend'];
+export function bindPlantDepthWind(wind, previous = null) {
+    const uniforms = plantDepthMaterial.uniforms;
+    for (const key of WIND_KEYS) {
+        if (previous) previous[key] = uniforms[key];
+        uniforms[key] = wind[key];
+    }
+}
+bindPlantDepthWind(plantWindUniforms);
+
+function capturePlantWind(plants, hasCasters) {
+    const wind = plants.wind;
+    wind.uTime.value = plantWindUniforms.uTime.value;
+    wind.uWaveHeight.value = plantWindUniforms.uWaveHeight.value;
+    wind.uPlantSway.value = plantWindUniforms.uPlantSway.value;
+    wind.uPlantFlow.value.set(plantWindUniforms.uPlantFlow.value);
+    wind.uPlantBendInfo.value.set(plantWindUniforms.uPlantBendInfo.value);
+    const field = plantWindUniforms.uPlantBend.value;
+    if (!hasCasters || !field || wind.uPlantBendInfo.value[3] <= 0) {
+        wind.uPlantBend.value = null;
+        wind.uPlantBendInfo.value[3] = 0;
+        return;
+    }
+    // Sama kopia tekstury Three.js współdzieli piksele z oryginałem.
+    // Własny bufor alokujemy dopiero przy pierwszym ugięciu roślin.
+    const { width, height, data } = field.image;
+    let copy = plants.bendCopy;
+    if (!copy || copy.image.width !== width || copy.image.height !== height) {
+        copy?.dispose();
+        copy = plants.bendCopy = new THREE.DataTexture(new Uint8Array(data.length), width, height);
+        copy.minFilter = field.minFilter;
+        copy.magFilter = field.magFilter;
+        copy.wrapS = field.wrapS;
+        copy.wrapT = field.wrapT;
+    }
+    copy.image.data.set(data);
+    copy.needsUpdate = true;
+    wind.uPlantBend.value = copy;
+}
+
+function plantShadowInterval(quality) {
+    return quality === 3 && plantWindUniforms.uPlantBendInfo.value[3] > .5
+        ? PLANT_SHADOW_CONFIG.contactInterval : PLANT_SHADOW_CONFIG.interval;
+}
 
 // Replacement arrays leave live scene geometry/materials untouched. Campfire
 // cube faces also use this caster, with one time sample for all six faces.
@@ -902,6 +948,10 @@ export class SunShadows {
         const plantView = new ShadowView(PLANT_SHADOW_CONFIG.radius, 16, false);
         plantView.size = PLANT_SHADOW_CONFIG.size;
         this.plants = { view: plantView, target: null, backTarget: null, build: null,
+            previousWind: {}, bendCopy: null,
+            wind: { uTime: { value: 0 }, uWaveHeight: { value: 0 }, uPlantSway: { value: 0 },
+                uPlantFlow: { value: new Float32Array(4) }, uPlantBendInfo: { value: new Float32Array(4) },
+                uPlantBend: { value: null } },
             valid: false, needed: false, changed: true, hasCasters: false,
             center: new THREE.Vector3(), direction: new THREE.Vector3(), light: null,
             changeRevision: 0, sinceDraw: 0, draws: 0, time: 0 };
@@ -1160,6 +1210,8 @@ export class SunShadows {
             disposeTarget(plants.target);
             disposeTarget(plants.backTarget);
             plants.target = plants.backTarget = null;
+            plants.bendCopy?.dispose();
+            plants.bendCopy = plants.wind.uPlantBend.value = null;
         } else if (!plants.target) {
             plants.target = createTarget(PLANT_SHADOW_CONFIG.size);
             plants.backTarget = createTarget(PLANT_SHADOW_CONFIG.size);
@@ -1308,7 +1360,7 @@ export class SunShadows {
             const moved = focus.distanceTo(plants.center) > PLANT_SHADOW_CONFIG.radius * MOVE_SHARE;
             const turned = this.direction.dot(plants.direction) < Math.cos(ANGLE_STEP);
             plants.needed = !plants.valid || moved || turned ||
-                ((plants.hasCasters || plants.changed) && plants.sinceDraw >= PLANT_SHADOW_CONFIG.interval);
+                ((plants.hasCasters || plants.changed) && plants.sinceDraw >= plantShadowInterval(this.quality));
         }
 
 
@@ -1498,22 +1550,19 @@ export class SunShadows {
                     this.box.distanceToPoint(focus) > PLANT_SHADOW_CONFIG.radius + CHUNK_SIZE) continue;
                 appendShadowJobs(jobs, source, true, plantCasterMaterials(source, true), PLANT_SHADOW_BUILD_BUDGET);
             }
-            plants.build = { jobs, cursor: 0, cleared: false, time: plantWindUniforms.uTime.value,
-                waveHeight: plantWindUniforms.uWaveHeight.value,
+            capturePlantWind(plants, jobs.length > 0);
+            plants.build = { jobs, cursor: 0, cleared: false,
                 center: focus.clone(), direction: this.direction.clone(), light: this.light,
                 worldRevision: plants.changeRevision };
             plants.needed = false;
         }
         const build = plants.build, renderer = this.renderer;
         const previous = renderer.getRenderTarget(), autoClear = renderer.autoClear;
-        const previousTime = plantDepthMaterial.uniforms.uTime.value;
-        const previousWaveHeight = plantDepthMaterial.uniforms.uWaveHeight.value;
         const deadline = performance.now() + PLANT_SHADOW_BUILD_BUDGET.milliseconds;
+        bindPlantDepthWind(plants.wind, plants.previousWind);
         try {
             renderer.autoClear = false;
             renderer.setRenderTarget(plants.backTarget);
-            plantDepthMaterial.uniforms.uTime.value = build.time;
-            plantDepthMaterial.uniforms.uWaveHeight.value = build.waveHeight;
             if (!build.cleared) { renderer.clear(); build.cleared = true; }
             this.plantScene.clear();
             while (build.cursor < build.jobs.length) {
@@ -1539,7 +1588,7 @@ export class SunShadows {
                 plants.center.copy(build.center);
                 plants.direction.copy(build.direction);
                 plants.light = build.light;
-                plants.time = build.time;
+                plants.time = plants.wind.uTime.value;
                 plants.hasCasters = build.jobs.length > 0;
                 plants.changed = plants.changeRevision !== build.worldRevision;
                 plants.valid = true;
@@ -1551,8 +1600,7 @@ export class SunShadows {
             }
         } finally {
             this.plantScene.clear();
-            plantDepthMaterial.uniforms.uTime.value = previousTime;
-            plantDepthMaterial.uniforms.uWaveHeight.value = previousWaveHeight;
+            bindPlantDepthWind(plants.previousWind);
             renderer.autoClear = autoClear;
             renderer.setRenderTarget(previous);
         }
@@ -1706,7 +1754,7 @@ export class SunShadows {
         return { budget: { ...SHADOW_BUILD_BUDGET }, lastFrame: { ...this.lastFrame },
             plants: { enabled: this.naturalLighting, budget: { ...PLANT_SHADOW_BUILD_BUDGET },
                 lastFrame: { ...this.plantLastFrame }, radius: PLANT_SHADOW_CONFIG.radius,
-                size: PLANT_SHADOW_CONFIG.size, interval: PLANT_SHADOW_CONFIG.interval,
+                size: PLANT_SHADOW_CONFIG.size, interval: plantShadowInterval(this.quality),
                 valid: this.plants.valid, building: !!this.plants.build, draws: this.plants.draws,
                 remaining: this.plants.build ? this.plants.build.jobs.length - this.plants.build.cursor : 0,
                 sampleTime: this.plants.time, age: this.plants.sinceDraw },

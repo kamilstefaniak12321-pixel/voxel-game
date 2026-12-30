@@ -11,6 +11,19 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.74.0 - Wiatr na łące
+
+Wersja robocza. Zmiany względem 1.73.0.
+
+- Podmuchy wędrują po łące zgodnie z kierunkiem i prędkością wiatru.
+  Źdźbła i kwiaty uginają się przed cięższymi koronami drzew.
+- Rośliny rozchylają się pod graczem, gośćmi i zwierzętami. Po przejściu
+  wracają sprężyście do pionu. Bieg mocniej odgina źdźbła niż wolny krok.
+- Cienie słoneczne i cienie przy ognisku uwzględniają ugięcie. Huby,
+  porosty i zwisające brzegi barwinka pozostają przytwierdzone.
+- W ustawieniach modeli osobno wyłączysz kołysanie na wietrze i reakcje
+  na przejście. Ugięcie jest częścią ustawienia „Animacje roślin”.
+
 ## 1.73.0 - Roślinność i runo
 
 Wersja robocza. Zmiany względem 1.72.0.

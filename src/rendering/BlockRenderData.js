@@ -831,13 +831,13 @@ leafMaterial.onBeforeCompile = (shader, renderer) => {
             '#include <project_vertex>',
             `if (plantMotion.y > 0.0) {
                 float leafPhase = plantMotion.y * 6.2831853;
-                float leafGust = 0.75 + 0.25 * sin(uTime * 0.37 + leafPhase * 0.5);
+                vec2 leafWorld = (modelMatrix * vec4(position, 1.0)).xz;
+                float leafGust = .68 + .32 * sin(uTime * 1.74532925 + uTreeWind.w - .43 * dot(leafWorld, uTreeWind.xy) - 1.0);
                 float leafAmount = 0.6 + 0.4 * fract(plantMotion.y * 7.31);
-                transformed += vec3(
-                    sin(uTime * 1.3 + leafPhase),
-                    0.45 * sin(uTime * 1.9 + leafPhase * 1.7),
-                    cos(uTime * 1.05 + leafPhase * 1.3)
-                ) * leafAmount * leafGust * 0.022 * uPlantSway;
+                vec2 leafFlutter = uTreeWind.xy * (.42 + .58 * sin(uTime * 2.4 + leafPhase))
+                    + vec2(-uTreeWind.y, uTreeWind.x) * .44 * cos(uTime * 1.55 + leafPhase * 1.3);
+                transformed += vec3(leafFlutter.x, .38 * sin(uTime * 1.9 + leafPhase * 1.7), leafFlutter.y)
+                    * leafAmount * leafGust * .023 * uPlantSway;
             }
             transformed += treeSwayOffset((modelMatrix * vec4(transformed, 1.0)).xyz, plantMotion.x, uTime);
             transformed += treeShakeOffset((modelMatrix * vec4(position, 1.0)).xyz, plantMotion.x, true);

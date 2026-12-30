@@ -132,3 +132,33 @@ tych ścian. Zmiana modelu podczas reakcji unieważnia stary zakres.
 Test `node tools/sprawdz_animacje_kart.mjs` sprawdza położenie, UV,
 normalne i wiatr po zakończeniu animacji, a w trakcie również
 niezmienność obu sąsiednich roślin.
+
+## Podmuchy i przechodzenie przez rośliny (1.74.0)
+
+W **Ustawieniach → Modele** można niezależnie wyłączyć „Kołysanie na
+wietrze” i „Animacje roślin”. Pierwszy przełącznik odpowiada za wiatr,
+drugi za dotyk, sadzenie, wzrost i zbiór. Przy wyłączonym wietrze
+przejście przez trawę wciąż odgina źdźbła. Pływające liście podążają
+za falami. Huby i porosty pozostają przytwierdzone do podłoża.
+
+- `PlantWind.js` pobiera wiatr z pogody nad graczem. Prędkość zawiera
+  miejscowe porywy. Zmiana kierunku jest płynna, a przesunięcie fazy
+  utrzymuje ciągłość podmuchu także daleko od początku świata.
+  Cięższe korony reagują z opóźnieniem.
+- `PlantContactSources.js` odczytuje pozycje gracza, gości i zwierząt
+  w promieniu 15 bloków. `PlantBending.js` uwzględnia odcinek przebytej
+  drogi, rozmiar i tempo ruchu. Podczas skoku lub lotu znaczenie ma
+  wysokość. Po ustąpieniu nacisku pędy wracają jak tłumiona sprężyna.
+- Pole obejmuje 32 × 32 bloki. Jedna próbka tekstury przechowuje ugięcie
+  w dwóch osiach, wysokość i maskę kontaktu. Przy nakładających się
+  śladach na jednej wysokości wygrywa silniejszy nacisk. Symulacja
+  aktualizuje tylko aktywne próbki, do 30 razy na sekundę. Nie przebudowuje
+  chunków, nie dopisuje danych do zapisu i nie przesuwa pól zbioru.
+- Widok i cień używają tej samej funkcji wierzchołków. Podczas budowania
+  mapy cieni przez kilka klatek słońce zachowuje jedną próbkę czasu,
+  kierunku i kontaktów. Ognisko pobiera bieżącą próbkę dla sześciu ścian.
+
+Testy Node obejmują kotwice, źródła kontaktu, odpowiedź na zmianę
+kierunku i cienie. Próba WebGL w `tools/plant_shadow_render_checks.js`
+porównuje obrys i cień w ciszy, na wietrze, przy przejściu postaci
+i jeża oraz przy ruchu ponad rośliną.

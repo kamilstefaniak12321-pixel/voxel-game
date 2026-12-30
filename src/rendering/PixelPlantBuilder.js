@@ -68,7 +68,9 @@ export function createPixelPlant(palette, floating, movement, motionHeight, role
         // Initial winding: XY +Z, ZY -X, XZ -Y. Reverse for the other side.
         if (sign !== (axis === 2 ? 1 : -1)) vertices = [vertices[0], vertices[2], vertices[1], vertices[3]];
         const normal = [0, 0, 0]; normal[axis] = sign;
-        const weights = vertices.map(p => floating ? 255 : Math.round(Math.min(1, p[1] / motionHeight) * 255));
+        // Zwisające fragmenty mogą zejść poniżej nasady. Ujemna waga
+        // po wpisaniu do Uint8Array zamieniłaby się w silny podmuch.
+        const weights = vertices.map(p => floating ? 255 : Math.round(Math.max(0, Math.min(1, p[1] / motionHeight)) * 255));
         const surfaceProfile = pixelSurfaceProfile(color, sheet, roles);
         let rgb = palette[color];
         if (leafVariant !== null && surfaceProfile[0] === SURFACE_KIND.LEAF) {

@@ -1191,6 +1191,12 @@ function bracket(tuft, variant, mask, model) {
 
 }
 
+// Dolna warstwa kobierca i zwisy przylegają do skały. Delikatny ruch
+// górnych listków i kwiatów zależy tylko od wysokości ponad tą warstwą,
+// więc sąsiednie kępki poruszają się razem także na różnych etapach.
+const carpetWeight = y => Math.round(Math.max(0, Math.min(1, y - .5 / 16)) * 160);
+const fixedWeight = () => 0;
+
 export function makeTuftTemplate(tuft, variant, mask = 0) {
 
     const random = randomFor(40503 + variant * 7919 + tuft.seed);
@@ -1209,15 +1215,15 @@ export function makeTuftTemplate(tuft, variant, mask = 0) {
     const stemLeaves = [];
 
     if (tuft.leaves.layout === 'dywan') {
-        return soften(carpet(tuft, variant, mask, model));
+        return soften(carpet(tuft, variant, mask, model), carpetWeight);
     }
 
     if (tuft.leaves.layout === 'nalot') {
-        return soften(coating(tuft, variant, mask || 16, model));
+        return soften(coating(tuft, variant, mask || 16, model), fixedWeight);
     }
 
     if (tuft.leaves.layout === 'huba') {
-        return soften(bracket(tuft, variant, mask & 15 || 8, model));
+        return soften(bracket(tuft, variant, mask & 15 || 8, model), fixedWeight);
     }
 
     if (tuft.leaves.layout === 'krzew') {
@@ -1616,9 +1622,12 @@ export function makeTuftTemplate(tuft, variant, mask = 0) {
 // nie ciemnieje, gdy słońce jest za nią - kształt dalej widać dzięki
 // jaśniejszym i ciemniejszym pikselom.
 
-function soften(faces) {
+function soften(faces, weightAtHeight = null) {
 
     return faces.map((face) => {
+        if (weightAtHeight) {
+            for (let i = 0; i < face.vertices.length; i++) face.weights[i] = weightAtHeight(face.vertices[i][1]);
+        }
         const [x, y, z] = face.normal;
         const length = Math.hypot(x * 0.45, y + 1.4, z * 0.45);
         return { ...face, normal: [x * 0.45 / length, (y + 1.4) / length, z * 0.45 / length] };

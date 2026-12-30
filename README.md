@@ -1,7 +1,8 @@
 # Various Roots
 
-Gra voxelowa w przeglądarce, jako aplikacja na komputer (Windows) i na
-telefon (Android), napisana w JavaScripcie z użyciem three.js.
+Gra voxelowa na Windows, Androida i do przeglądarki. Wersja 1.75.0 na
+Windows uruchamia dotychczasowy kod gry bezpośrednio w oknie GLFW
+z natywnym OpenGL i własnym środowiskiem Node.js.
 
 > Do wersji 0.100.0 gra nosiła roboczą nazwę **Voxel Game**. Została
 > po niej nazwa repozytoriów (`voxel-game`, `voxel-game-wydania`),
@@ -18,7 +19,13 @@ tych, którzy ją rozwijają; pełny opis gry od środka:
 
 ## Jak uruchomić
 
-**Aplikacja na komputer (Windows):** instalator z wydań -
+**Windows x64 bez przeglądarki i Electron** — z przenośnego pakietu uruchom
+`Various Roots.exe`. Ze źródeł wystarczy `npm ci --prefix native` i
+`npm start` (Node 24 x64). [Budowanie i sterowanie](docs/windows-native.md)
+oraz [przeniesienie zapisów](docs/zapisy-windows.md). Wersja robocza
+nie zastępuje automatycznie starszego instalatora.
+
+**Starsza aplikacja Windows z Electron** — instalator z wydań
 <https://github.com/kamilstefaniak12321-pixel/voxel-game-wydania/releases/latest>
 (plik `Various-Roots-...-instalator.exe`). Gra sama sprawdza aktualizacje
 przy starcie, pobiera je w tle i instaluje po zamknięciu (albo od razu

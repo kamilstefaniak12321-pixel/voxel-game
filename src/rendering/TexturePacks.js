@@ -125,9 +125,22 @@ async function dbRequest(store, mode, run) {
 
 }
 
-const dbGet = (store, key) => dbRequest(store, 'readonly', (s) => s.get(key));
-const dbPut = (store, key, value) => dbRequest(store, 'readwrite', (s) => s.put(value, key));
-const dbClear = (store) => dbRequest(store, 'readwrite', (s) => s.clear());
+// Wersja komputerowa rejestruje magazyn przed wczytaniem atlasu.
+let platformStorage = null;
+export function setTexturePackStorage(storage) {
+    platformStorage = storage;
+    deviceMax = null;
+}
+
+const dbGet = (store, key, infoOnly = false) => platformStorage
+    ? platformStorage.get(store, key, infoOnly)
+    : dbRequest(store, 'readonly', (s) => s.get(key));
+const dbPut = (store, key, value) => platformStorage
+    ? platformStorage.put(store, key, value)
+    : dbRequest(store, 'readwrite', (s) => s.put(value, key));
+const dbClear = (store) => platformStorage
+    ? platformStorage.clear(store)
+    : dbRequest(store, 'readwrite', (s) => s.clear());
 
 
 // ------------------------------------------------------------
@@ -227,6 +240,7 @@ export async function readZip(blob) {
                 const data = blob.slice(start, start + compressedSize);
 
                 if (method === 0) {
+                    if (data.size !== size) throw new Error(`${name}: błędna długość pliku w ZIP`);
                     return data;
                 }
 
@@ -241,7 +255,23 @@ export async function readZip(blob) {
                         throw new Error('ta przeglądarka nie umie rozpakować pliku .zip - zaktualizuj ją (na telefonie: Android System WebView albo Chrome)');
                     }
 
-                    return new Response(data.stream().pipeThrough(stream)).blob();
+                    // ZIP może zaniżać rozmiar. Przerwij dekompresję zanim
+                    // błędny wpis wypełni pamięć procesu gry.
+                    const reader = data.stream().pipeThrough(stream).getReader();
+                    const parts = [];
+                    let bytes = 0;
+                    for (;;) {
+                        const part = await reader.read();
+                        if (part.done) break;
+                        bytes += part.value.byteLength;
+                        if (bytes > size) {
+                            await reader.cancel();
+                            throw new Error(`${name}: zaniżony rozmiar pliku w ZIP`);
+                        }
+                        parts.push(part.value);
+                    }
+                    if (bytes !== size) throw new Error(`${name}: niepełny plik w ZIP`);
+                    return new Blob(parts);
 
                 }
 
@@ -270,6 +300,7 @@ let deviceMax = null;
 
 export function maxResolution(rows = 16) {
 
+    if (platformStorage?.maxTextureSize) deviceMax = platformStorage.maxTextureSize;
     if (deviceMax === null) {
 
         let maxTexture = 4096;
@@ -351,6 +382,9 @@ export function gameResolution(source, setting = savedResolution(), rows = 16) {
 export async function importTexturePack(file, tileNames, onProgress) {
 
     const entries = await readZip(file);
+    if (platformStorage?.maxBytes && entries.reduce((sum, entry) => sum + entry.size, 0) > platformStorage.maxBytes) {
+        throw new Error('Zbyt duża paczka tekstur po rozpakowaniu.');
+    }
 
     // Paczka spakowana razem z folderem (moja-paczka/bloki/...) - folder
     // pomijamy.
@@ -549,7 +583,7 @@ export async function getPackInfo() {
 
     try {
 
-        const pack = await dbGet(PACK_STORE, ACTIVE);
+        const pack = await dbGet(PACK_STORE, ACTIVE, true);
 
         if (!pack) {
             return null;

@@ -178,6 +178,9 @@ export class WorldStorage {
 
     static async open() {
 
+        // Wersja komputerowa rejestruje magazyn SQLite przed startem gry.
+        if (WorldStorage.platformStorage) return WorldStorage.platformStorage;
+
         if (!window.indexedDB) {
             throw new Error('Ta przeglądarka nie obsługuje IndexedDB.');
         }

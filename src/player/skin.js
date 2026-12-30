@@ -205,6 +205,11 @@ export async function setSkinFromFile(file) {
     });
 
 
+    return setSkinFromURL(url, file.name);
+}
+
+// Wspólne sprawdzenie wymiarów i zapis dla obu okien wyboru pliku.
+export async function setSkinFromURL(url, name) {
     const image = await loadImage(url);
 
     if (!drawSkin(image)) {
@@ -216,10 +221,10 @@ export async function setSkinFromFile(file) {
         localStorage.setItem(STORAGE_KEY, url);
     }
     catch {
-        return 'Skórka wczytana, ale przeglądarka nie pozwala jej zapamiętać (po odświeżeniu wróci domyślna).';
+        return 'Skórka wczytana, ale nie udało się jej zapamiętać. Po ponownym uruchomieniu wróci domyślna.';
     }
 
-    return `Wczytano skórkę: ${file.name}.`;
+    return `Wczytano skórkę: ${name}.`;
 
 }
 

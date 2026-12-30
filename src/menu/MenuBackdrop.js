@@ -7,9 +7,9 @@ import { MENU_SCENE, menuSettings } from './menuScene.js';
 // Jeden świat wyłącznie na czas głównego menu. Nigdy nie współistnieje
 // z Game: materiały i uniformy światła są wspólne dla całej aplikacji.
 export class MenuBackdrop {
-    constructor(renderer, settings, { mobile = false } = {}) {
+    constructor(renderer, settings, { mobile = false, sceneSettings } = {}) {
         this.renderer = renderer;
-        this.settings = menuSettings(settings, mobile);
+        this.settings = sceneSettings ?? menuSettings(settings, mobile);
         this.world = null;
         this.camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 256);
         this.rig = null;

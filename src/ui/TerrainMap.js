@@ -214,7 +214,31 @@ function fieldColor(value) {
 
 export class TerrainMap {
 
-    constructor() {
+    constructor(canvas = null) {
+
+        if (canvas) {
+            this.canvas = canvas;
+            canvas.width = canvas.height = MAP_SIZE;
+            this.root = { hidden: true };
+            this.marker = { style: {} };
+            this.title = {};
+            this.hover = {};
+            this.entries = [];
+        }
+        else this.buildPanel();
+
+        this.context = this.canvas.getContext('2d');
+        this.image = this.context.createImageData(MAP_SIZE, MAP_SIZE);
+        this.layer = 'teren';
+        this.scale = 8;
+        this.generator = null;
+        this.center = null;
+        this.job = null;
+        this.weather = null;
+        this.thunder = null;
+    }
+
+    buildPanel() {
 
         this.root = document.createElement('div');
         this.root.id = 'terrain-map';
@@ -243,26 +267,6 @@ export class TerrainMap {
         this.root.append(this.title, view, this.hover, this.legend);
 
         document.body.appendChild(this.root);
-
-
-        this.context = this.canvas.getContext('2d');
-
-        this.image = this.context.createImageData(MAP_SIZE, MAP_SIZE);
-
-
-        this.layer = 'teren';
-        this.scale = 8;
-
-        this.generator = null;
-        this.center = null;
-        this.job = null;
-
-        // Pogoda (weather/Weather.js) do warstwy 'pogoda' - ustawia main.js.
-        this.weather = null;
-
-        // Burza (weather/Thunderstorm.js) - świeże wyładowania na warstwie
-        // 'pogoda'; ustawia main.js.
-        this.thunder = null;
 
 
         this.canvas.addEventListener('mousemove', (event) => this.onHover(event));
@@ -321,7 +325,8 @@ export class TerrainMap {
 
         this.context.putImageData(this.image, 0, 0);
 
-        this.legend.replaceChildren();
+        this.entries = [];
+        this.legend?.replaceChildren();
 
     }
 
@@ -956,7 +961,7 @@ export class TerrainMap {
 
     showLegend() {
 
-        this.legend.replaceChildren();
+        this.legend?.replaceChildren();
 
         const entries = [];
 
@@ -1020,6 +1025,8 @@ export class TerrainMap {
         }
 
 
+        this.entries = entries;
+        if (!this.legend) return;
         for (const [color, name] of entries) {
 
             const item = document.createElement('span');
@@ -1042,13 +1049,11 @@ export class TerrainMap {
 
     // Wskazany myszą punkt: współrzędne i opis.
 
-    onHover(event) {
+    onHover(event, rect = this.canvas.getBoundingClientRect()) {
 
         if (!this.job) {
             return;
         }
-
-        const rect = this.canvas.getBoundingClientRect();
 
         const i = Math.floor((event.clientX - rect.left) / rect.width * MAP_SIZE);
         const j = Math.floor((event.clientY - rect.top) / rect.height * MAP_SIZE);

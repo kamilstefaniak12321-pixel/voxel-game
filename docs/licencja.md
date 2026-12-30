@@ -42,6 +42,11 @@ Te pliki nie są objęte PolyForm - zostają na licencjach swoich autorów
 | pliki | co to | licencja |
 |---|---|---|
 | `lib/three/` | three.js - silnik grafiki 3D | MIT (`lib/three/LICENSE`) |
+| `runtime/node.exe` w paczce Windows | Node.js 24 i dostarczane z nim biblioteki | MIT i pozostałe licencje w `runtime/LICENSE.txt` |
+| `native/node_modules/@node-3d/` | GLFW, OpenGL i moduły Node3D do obsługi okna i GPU | MIT, GLFW zlib, GLEW i pozostałe licencje w `deps-opengl` |
+| `native/node_modules/@napi-rs/` | Canvas ze Skia do obrazów, tekstur i interfejsu | MIT, licencje bibliotek w metadanych pakietu |
+| `native/node_modules/node-web-audio-api` | natywna obsługa dźwięku IRCAM | BSD-3-Clause |
+| `native/node_modules/node-datachannel` | połączenia między graczami z libdatachannel | MPL-2.0, źródła i licencje w `native/webrtc-notices.txt` |
 | `lib/peerjs/` | PeerJS 1.5.5 - połączenie z innymi graczami (gra ze znajomymi, WebRTC) | MIT (`lib/peerjs/LICENSE`) |
 | `assets/fonts/pixelify-sans/` | czcionka Pixelify Sans | SIL Open Font License 1.1 (`OFL.txt`) |
 | `assets/models/torch/` | tekstury i źródłowe modele pochodni z Reactive Torch, Copyright (c) 2026 ktulman8; przekazane przez Kamila | MIT (`assets/models/torch/LICENSE`) |

@@ -431,7 +431,7 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
     // piksel i tylko wtedy, gdy coś na nim jest (większość pikseli
     // przebiegu bliskiego nie trafia w żadną chmurę).
     bool cloudSkyReady;
-    vec3 cloudSkyValue;
+    vec3 cloudSkyValue = vec3(0.0);
 
     vec3 cloudSky(vec3 rd) {
 
@@ -947,7 +947,7 @@ export const CLOUD_LAYERS_GLSL = /* glsl */ `
 
     // Odległość trafienia chmury niskiej na promieniu ostatniego
     // cloudLayers (-1: brak) - z niej głębia piksela (Clouds.js).
-    float cloudHitT;
+    float cloudHitT = -1.0;
 
     // Warstwy na promieniu z kamery w kierunku rd. Od 1.46.0 chmury rysują
     // się po terenie, z głębią - chmura niska zasłania teren, który jest

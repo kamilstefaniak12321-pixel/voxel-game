@@ -167,10 +167,19 @@ export class InventoryScreen {
     // icons    - Map: nazwa bloku -> obrazek (BlockIcons.js)
     // handlers - { close(relock) } (main.js)
 
-    constructor(icons, handlers) {
+    constructor(icons, handlers, { native = false } = {}) {
 
         this.icons = icons;
         this.handlers = handlers;
+
+        // Drugie okno (Windows) korzysta z tych samych operacji na stosach,
+        // przepisach i skrzyniach, a swój widok rysuje bez elementów HTML.
+        if (native) {
+            this.tab = 'blocks';
+            this.book = { category: null, search: '', craftable: false };
+            this.native = true;
+            return;
+        }
 
         this.root = el('div');
         this.root.id = 'inventory';
@@ -271,7 +280,7 @@ export class InventoryScreen {
 
     get isOpen() {
 
-        return !this.root.hidden;
+        return this.native ? this.opened : !this.root.hidden;
 
     }
 
@@ -301,7 +310,7 @@ export class InventoryScreen {
 
         this.unwatchSettings?.();
         this.game = game;
-        this.unwatchSettings = game.settings?.onChange?.(key => {
+        this.unwatchSettings = this.native ? null : game.settings?.onChange?.(key => {
             if (['inventoryScale', 'inventoryStyle', 'theme'].includes(key)) this.queueLayout();
         });
 
@@ -320,9 +329,11 @@ export class InventoryScreen {
             game.chests?.setOpen?.(chest);
         }
 
-        this.root.hidden = false;
-
-        this.build();
+        if (this.native) this.opened = true;
+        else {
+            this.root.hidden = false;
+            this.build();
+        }
 
         playUi('ui_open');
 
@@ -354,9 +365,12 @@ export class InventoryScreen {
             this.tab = this.tabBeforeChest;
         }
 
-        this.root.hidden = true;
-        this.cursorElement.hidden = true;
-        this.tooltip.hidden = true;
+        if (this.native) this.opened = false;
+        else {
+            this.root.hidden = true;
+            this.cursorElement.hidden = true;
+            this.tooltip.hidden = true;
+        }
         clearTimeout(this.pressTimer);
         this.pressShown = false;
         this.pressed = false;
@@ -1105,6 +1119,7 @@ export class InventoryScreen {
     // i bloku pod kursorem.
 
     refresh() {
+        if (this.native) return; // Windows rysuje aktualny stan w następnej klatce.
 
         const inventory = this.game.inventory;
 
@@ -1647,7 +1662,7 @@ export class InventoryScreen {
 
         }
 
-        this.updateTooltip({
+        if (!this.native) this.updateTooltip({
             target: document.elementFromPoint(this.mouse.x, this.mouse.y) ?? this.root,
             clientX: this.mouse.x,
             clientY: this.mouse.y
@@ -2300,7 +2315,7 @@ export class InventoryScreen {
 
         // Przewinięcie lub zmiana szerokości przesuwa sloty bez ruchu
         // myszy. Skrót działa na miejscu aktualnie pod wskaźnikiem.
-        this.updateTooltip({
+        if (!this.native) this.updateTooltip({
             target: document.elementFromPoint(this.mouse.x, this.mouse.y) ?? this.root,
             clientX: this.mouse.x,
             clientY: this.mouse.y

@@ -153,7 +153,13 @@ finally {
 {
     const pkg = JSON.parse(read('package.json'));
     check(pkg.build.files.includes('pakiet/**/*') && pkg.build.files.includes('src/**/*'), 'Aplikacja na komputer: paczka i src/ (zapas)');
-    check(/node tools\/pakiet\.mjs && electron-builder/.test(pkg.scripts.dist), 'npm run dist buduje paczkę przed instalatorem');
+    check(/node tools\/pakiet\.mjs && electron-builder/.test(pkg.scripts['dist:electron']), 'Starszy instalator Electron nadal buduje paczkę');
+    check(pkg.scripts.start === 'node native/entry.mjs' && pkg.scripts.dist === 'node native/package-windows.mjs',
+        'Domyślny start i wydanie Windows korzystają z natywnego okna');
+    const nativeBuild = read('native/package-windows.mjs');
+    check(nativeBuild.includes('buildLauncher(output,version)') && nativeBuild.includes("'native/entry.mjs','--smoke'"),
+        'Kompilacja EXE i test gry na kopii dystrybucyjnej');
+    check(JSON.parse(read('native/package.json')).version === pkg.version, 'Zgodny numer wersji Windows');
     check(pkg.devDependencies.esbuild && /^\d+\.\d+\.\d+$/.test(pkg.devDependencies.esbuild) && !pkg.dependencies?.esbuild, 'esbuild: dokładna wersja, tylko do budowania');
     const desktop = read('desktop/main.js'), preload = read('desktop/preload.js');
     check(/bundle: \(app\.isPackaged \|\| process\.env\.VOXEL_QA_BUNDLE === '1'\) &&\s*fs\.existsSync\(path\.join\(GAME_ROOT, 'pakiet', 'js', 'start\.js'\)\)/.test(desktop), 'Komputer: paczka tylko w zbudowanej aplikacji i tylko gdy plik jest');

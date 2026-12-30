@@ -204,7 +204,7 @@ const fragmentShader = /* glsl */ `
         }
 
 
-        vec3 color;
+        vec3 color = vec3(0.0);
         float alpha = 0.0;
 
         if (onBody && !(ring.a > 0.5 && p.y < 0.0)) {

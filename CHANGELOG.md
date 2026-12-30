@@ -11,6 +11,20 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.75.0 - Samodzielna gra na Windows
+
+Wersja robocza względem 1.74.0. Obejmuje także wcześniejsze zmiany od
+publicznego wydania 1.54.2 opisane poniżej.
+
+- Nowe okno Windows z OpenGL, własnym dźwiękiem i obsługą myszy oraz
+  klawiatury. Wersja przenośna działa bez przeglądarki i bez Electron.
+- Wspólny świat, modele i zasady gry. Menu, ekwipunek, wytwarzanie,
+  mapa, czat i HUD są rysowane bezpośrednio w oknie gry.
+- Zapis do SQLite w osobnym profilu. Osobne narzędzie `import.cmd`
+  pozwala przenieść dotychczasowe światy.
+- **F2** zapisuje zrzut ekranu, a **F11** przełącza pełny ekran.
+  Paczkę tekstur ZIP lub skórkę PNG można upuścić na menu główne.
+
 ## 1.74.0 - Wiatr na łące
 
 Wersja robocza. Zmiany względem 1.73.0.

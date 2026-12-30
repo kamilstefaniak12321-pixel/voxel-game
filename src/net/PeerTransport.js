@@ -90,7 +90,8 @@ export class Connection {
         conn.on('close', closed);
         conn.on('error', closed);
         conn.peerConnection?.addEventListener?.('connectionstatechange', () => {
-            if (['failed', 'closed'].includes(conn.peerConnection.connectionState)) closed();
+            // PeerJS odłącza RTCPeerConnection przed ostatnim zdarzeniem zamknięcia.
+            if (['failed', 'closed'].includes(conn.peerConnection?.connectionState)) closed();
         });
     }
 

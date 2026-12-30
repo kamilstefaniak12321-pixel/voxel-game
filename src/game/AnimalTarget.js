@@ -7,6 +7,7 @@ import { buildRiverMammal, poseRiverMammal } from '../rendering/RiverMammalModel
 import { buildFish } from '../rendering/FishModels.js';
 import { buildOceanAnimal } from '../rendering/OceanModels.js';
 import { buildPondAnimal } from '../rendering/PondModels.js';
+import { animalSnowLift } from './AnimalSnow.js';
 
 // Raz na gatunek łączymy małe kostki modelu w bryły poszczególnych
 // części. Zostawiamy odrobinę luzu na falowanie płetw i drobne ruchy.
@@ -89,8 +90,9 @@ export class AnimalTarget {
         for (const a of group.kin?.length ? group.list.concat(group.kin) : group.list) {
             if (!this.candidate(a, 1) || (views && !views.get(a.id)?.root.visible)) continue;
             const scale=a.scale ?? 1, r=half*scale;
-            this.box.min.set(a.x-r,a.y,a.z-r);
-            this.box.max.set(a.x+r,a.y+(h+.06)*scale,a.z+r);
+            const y=a.y+animalSnowLift(this.game.world?.snow,a);
+            this.box.min.set(a.x-r,y,a.z-r);
+            this.box.max.set(a.x+r,y+(h+.06)*scale,a.z+r);
             this.test(a, this.ray, this.box, 1);
         }
     }
@@ -99,7 +101,8 @@ export class AnimalTarget {
         if (!population?.list?.length) return;
         for (const a of population.kin?.length ? population.list.concat(population.kin) : population.list) {
             const scale = a.scale ?? 1;
-            if (!this.candidate(a, (build ? 2 : 1.4)*scale)) continue;
+            const lift=(build || a.kind==='frog') ? animalSnowLift(this.game.world?.snow,a) : 0;
+            if (!this.candidate(a, (build ? 2 : 1.4)*scale + lift)) continue;
             let model, joints;
             if (build && renderer) {
                 // Zgięta szyja czapli i łabędzia może przenieść dziób aż pod wodę.
@@ -111,9 +114,11 @@ export class AnimalTarget {
                 if (renderer) {
                     const mesh = renderer.batches.get(a.kind);
                     this.sphere.set(a, a.length);
+                    this.sphere.center.y+=lift;
                     if (!mesh?.visible || !mesh.count || !renderer.frustum.intersectsSphere(this.sphere)) continue;
                 }
                 model = this.transform(a, population);
+                model.position.y += lift;
                 if (build) {
                     // Symulacja bez renderera (np. testy świata w Node).
                     joints = this.joints ??= Array.from({length:JOINT_COUNT}, () => new THREE.Matrix4());

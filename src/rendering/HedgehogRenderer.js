@@ -6,6 +6,7 @@ import { atmosphericLightToBrightness } from './LightPolicy.js';
 import { createModelMaterial } from './ModelMaterial.js';
 import { SURFACE_PROFILES } from './SurfaceProfiles.js';
 import { HEDGEHOG_PARTS } from './HedgehogModelData.js';
+import { animalSnowLift } from '../game/AnimalSnow.js';
 
 // ------------------------------------------------------------
 // WYGLĄD JEŻYKA (1.18.0)
@@ -181,7 +182,8 @@ export class HedgehogRenderer {
             const view = this.views.get(hedgehog.id) ?? this.createView(hedgehog);
             const pose = hedgehogPose(hedgehog, this.pose);
             const P = HEDGEHOG_PARTS;
-            view.root.position.set(hedgehog.x, hedgehog.y, hedgehog.z);
+            const y = hedgehog.y + animalSnowLift(this.game.world.snow, hedgehog);
+            view.root.position.set(hedgehog.x, y, hedgehog.z);
             view.root.scale.setScalar(hedgehog.scale ?? 1);
             view.root.rotation.y = hedgehog.yaw;
             view.body.position.y = P.body.pivot[1] + pose.body.y;

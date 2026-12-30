@@ -5,6 +5,7 @@ import { shrubInfo } from '../blocks/shrubs.js';
 import { seasonAt } from '../sky/Seasons.js';
 import { Hedgehog, HEDGEHOG, HEDGEHOG_FOODS, hedgehogVariant } from '../world/animals/Hedgehog.js';
 import { HedgehogRenderer } from '../rendering/HedgehogRenderer.js';
+import { animalSnowLift } from './AnimalSnow.js';
 
 // ------------------------------------------------------------
 // JEŻYKI W ŚWIECIE (1.18.0)
@@ -208,8 +209,9 @@ export class Hedgehogs {
         for (const hedgehog of this.kin.length ? this.list.concat(this.kin) : this.list) {
             const scale = hedgehog.scale ?? 1;
             const half = (Math.max(w, l) / 2 + 0.06) * scale;
-            this.box.min.set(hedgehog.x - half, hedgehog.y, hedgehog.z - half);
-            this.box.max.set(hedgehog.x + half, hedgehog.y + (h + 0.06) * scale, hedgehog.z + half);
+            const y = hedgehog.y + animalSnowLift(this.game.world.snow, hedgehog);
+            this.box.min.set(hedgehog.x - half, y, hedgehog.z - half);
+            this.box.max.set(hedgehog.x + half, y + (h + 0.06) * scale, hedgehog.z + half);
             const point = this.ray.intersectBox(this.box, this.point);
             if (!point) continue;
             const distance = point.distanceTo(camera.position);

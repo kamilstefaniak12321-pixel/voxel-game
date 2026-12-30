@@ -6,6 +6,7 @@ import { SWIM_TICK as STEP, remember } from './MarinePopulation.js';
 import { sensePlayer, WATCH, FLEE } from './AnimalAwareness.js';
 import { startFlight, flyStep } from './BirdFlight.js';
 import { floats, forageStep, ledge, openWater } from './BirdForaging.js';
+import { snowyIce, firmFooting, standOnIce, iceWalk } from './BirdIce.js';
 import { shoreParentStep } from './ShoreFamily.js';
 
 const TAU = Math.PI*2;
@@ -100,7 +101,8 @@ export class Waterbirds {
             if (!isSolidId(w.getBlockId(bx,top,bz))) continue;
             const wx=bx+dx, wz=bz+dz;
             const water=w.biomeAt(wx,wz);
-            if ((water!=='lake' && water!=='river') || !openWater(w,wx,top,wz,true)) continue;
+            if ((water!=='lake' && water!=='river') ||
+                (!openWater(w,wx,top,wz,true) && !snowyIce(w,wx,top,wz))) continue;
             const h={x:wx+.5,y:top+WATER_SURFACE,z:wz+.5,top,dx,dz,seed:random(this.seed,bx,bz,1723)};
             const distance=distance2(h,observer);
             if (distance<10**2 || distance>range**2 || awayInWinter(h,observer.season,this.seed) ||
@@ -159,13 +161,16 @@ export class Waterbirds {
             if (replace<0) return null;
         }
         const biome=w.biomeAt(wx,wz);
+        const frozen=snowyIce(w,wx,top,wz);
         if ((biome!=='river' && biome!=='lake') || !isSolidId(w.getBlockId(wx-dx,top,wz-dz)) ||
-            !openWater(w,wx,top,wz,true)) return null;
+            !(openWater(w,wx,top,wz,true) || frozen)) return null;
         for(let y=top+3;y<=top+7;y++) if (isSolidId(w.getBlockId(wx,y,wz))) return null;
         let a;
         if (kind==='heron') {
             if (!ledge(w,wx-dx,wz-dz,h)) return null;
             a=spawn(kind,h,x-dx*.69,z-dz*.69,rank,seed);
+        } else if (frozen && kind==='duck' && rank===0 && !record.returningFamily) {
+            a=standOnIce(spawn(kind,h,x,z,rank,seed));
         } else a=swimmer(w,h,kind,rank,seed);
         if (!a || this.list.some(b=>distance2(a,b)<1.5)) return null;
         if (replace>=0) this.list[replace]=a;
@@ -190,6 +195,14 @@ export class Waterbirds {
             const a=spawn('heron',h,x-dx*.69,z-dz*.69,0,h.seed);
             if (distance2(a,observer)<10**2) return false;
             this.list.push(a);
+            return true;
+        }
+        if (snowyIce(w,Math.floor(x),top,Math.floor(z))) {
+            // Tylko zimujące osobniki. Korzystają z tego samego limitu,
+            // siedlisk i reguły jesiennych odlotów co pływające kaczki.
+            if (ducks<=0 || this.list.some(a=>distance2(a,h)<1.5)) return false;
+            const seed=random(this.seed,Math.floor(x),Math.floor(z),8254);
+            this.list.push(standOnIce(spawn('duck',h,x,z,0,seed)));
             return true;
         }
         const swan=swans>0 && (ducks<=0 || h.seed>.67);
@@ -258,6 +271,11 @@ export class Waterbirds {
             a.seeking=false;
         }
         if (shoreParentStep(a,STEP,this,observer)) return;
+        if (a.onIce && level!==FLEE) {
+            if (!level && this.migrate(a,observer)) return;
+            iceWalk(a,STEP,this.world,level===WATCH ? observer : null);
+            return;
+        }
         // W ślepym zaułku pomiędzy tamą i brzegiem dwa zwierzęta
         // mogą wzajemnie zablokować sobie drogę. Daj im czas na ominięcie.
         let obstacle=null;
@@ -328,9 +346,13 @@ export class Waterbirds {
                     if (!flyStep(a,STEP,this.world,observer,this.onSplash)) continue;
                 } else {
                     if (distance2(a.home,observer)>(range+10)**2) continue;
-                    if (a.kind==='heron' ? !ledge(this.world,Math.floor(a.x),Math.floor(a.z),a.home)
+                    if (a.onIce) {
+                        // Przy odwilży kaczka odlatuje zanim postawi
+                        // kolejny krok na zbyt cienkiej tafli.
+                        if (!firmFooting(this.world,a.x,a.home.top,a.z)) startFlight(a,observer,this.world);
+                    } else if (a.kind==='heron' ? !ledge(this.world,Math.floor(a.x),Math.floor(a.z),a.home)
                         : !floats(this.world,a.x,a.z,a.home,a.kind==='swan')) continue;
-                    this.shoreStep(a,observer);
+                    if (!inFlight(a)) this.shoreStep(a,observer);
                 }
                 this.list[n++]=a;
             }

@@ -102,6 +102,7 @@ export class NetClient extends NetSession {
             naturalTrees: world.naturalTrees === true,
             beaverSites: world.beaverSites,
             snowPack: world.snowPack,
+            snowPrints: world.snowPrints,
             gameMode: world.gameMode,
             time: world.time,
             experiments: world.experiments,

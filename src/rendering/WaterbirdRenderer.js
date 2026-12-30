@@ -7,6 +7,7 @@ import { createModelMaterial } from './ModelMaterial.js';
 import { warmupObject, COLORED_MODEL_ATTRIBUTES } from './ShaderWarmup.js';
 import { buildWaterbird, poseWaterbird, JOINT_COUNT } from './WaterbirdModels.js';
 import { buildRiverMammal, poseRiverMammal } from './RiverMammalModels.js';
+import { animalSnowLift } from '../game/AnimalSnow.js';
 
 // Barwy puchu przechodzą w upierzenie dorosłego bez wymiany siatki.
 // Zachowaj źrenice, błyski w oczach i oddzielny rysunek dzioba.
@@ -166,10 +167,12 @@ class ShoreAnimalRenderer {
             mesh.visible=true;
             mesh.geometry=geometry;
             mesh.name=this.prefix+kind;
-            mesh.position.set(mix(a.lastX,a.x,t),mix(a.lastY,a.y,t),mix(a.lastZ,a.z,t));
+            const lift=animalSnowLift(this.game.world.snow,a);
+            mesh.position.set(mix(a.lastX,a.x,t),mix(a.lastY,a.y,t)+lift,mix(a.lastZ,a.z,t));
             mesh.rotation.set(-mix(a.lastPitch,a.pitch,t),mix(a.lastYaw,a.yaw,t),mix(a.lastRoll,a.roll,t),'YXZ');
             mesh.scale.setScalar(a.scale);
             pose.phase=mix(a.lastPhase,a.phase,t);
+            pose.onIce=a.onIce;
             for(const [key,last] of this.fields) pose[key]=i<count ? mix(a[last],a[key],t) : a[key];
             pose.time=population.time+population.accumulator;
             pose.seed=a.seed;

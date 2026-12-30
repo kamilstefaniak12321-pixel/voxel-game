@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MARINE_LIMIT, SWIM_TICK } from '../world/animals/MarinePopulation.js';
 import { viewUniforms } from './viewUniforms.js';
+import { animalSnowLift } from '../game/AnimalSnow.js';
 import { buildFish, FISH_SWIM_GLSL } from './FishModels.js';
 import { buildOceanAnimal, OCEAN_SWIM_GLSL } from './OceanModels.js';
 import { buildPondAnimal, spawnCluster, tadpoleTail, POND_SWIM_GLSL } from './PondModels.js';
@@ -174,10 +175,10 @@ export class MarineRenderer {
         return mesh;
     }
 
-    draw(a, t) {
+    draw(a, t, lift = 0) {
         const mesh = this.batch(a.kind);
         const i = mesh.count++, model = this.transform;
-        model.position.set(mix(a.lastX,a.x,t),mix(a.lastY,a.y,t),mix(a.lastZ,a.z,t));
+        model.position.set(mix(a.lastX,a.x,t),mix(a.lastY,a.y,t)+lift,mix(a.lastZ,a.z,t));
         const breath = a.rest ? THREE.MathUtils.smoothstep(a.rest,0,0.72) *
             (1 - THREE.MathUtils.smoothstep(a.rest,2.1,2.8)) : 0;
         model.rotation.set(-mix(a.lastPitch,a.pitch,t) - 0.19 * breath,mix(a.lastYaw,a.yaw,t),mix(a.lastRoll,a.roll,t),'YXZ');
@@ -238,12 +239,13 @@ export class MarineRenderer {
                 eggs.geometry.attributes.motion.setXYZW(j,0,0,0,f.seed);
                 eggs.geometry.attributes.swimState.setXYZW(j,f.elapsed,0,a.group?.surface ?? a.surface,1);
             }
-            this.bounds.center.set(a.x,a.y,a.z);
+            const lift = a.kind==='frog' ? animalSnowLift(population.world?.snow, a) : 0;
+            this.bounds.center.set(a.x,a.y+lift,a.z);
             this.bounds.radius = a.length;
             a.distance2 = this.bounds.center.distanceToSquared(camera.position);
             if (a.distance2 > range * range || !this.frustum.intersectsSphere(this.bounds)) continue;
             if (a.kind === 'jelly') this.jellies.push(a);
-            else this.draw(a,t);
+            else this.draw(a,t,lift);
         }
     }
 

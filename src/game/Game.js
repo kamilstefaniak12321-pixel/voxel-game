@@ -89,6 +89,9 @@ import { WindStreaks } from '../rendering/WindStreaks.js';
 import { Weather } from '../weather/Weather.js';
 import { SurfaceIce } from '../world/SurfaceIce.js';
 import { IceMap } from '../rendering/IceMap.js';
+import { GroundSnow } from '../world/GroundSnow.js';
+import { SnowLayer } from '../rendering/SnowLayer.js';
+import { AnimalSnow } from './AnimalSnow.js';
 import { plantWindUniforms } from '../rendering/PlantWind.js';
 import { treeWindStrength } from '../blocks/treeSway.js';
 import { WaterfallWetRocks } from '../rendering/WaterfallWetRocks.js';
@@ -400,6 +403,7 @@ export class Game extends GameInteraction {
     // wzory rzeczy, które powstają dopiero w grze. Wzory żyją do końca gry
     // (shaderWarmup) - trzymają programy, gdy np. zgaśnie ostatnia pochodnia.
     async prewarmShaders(renderTarget) {
+        this.snowLayer?.syncMaterial();
 
         if (!this.shaderWarmup) {
 
@@ -583,6 +587,9 @@ export class Game extends GameInteraction {
         this.weather.restoreSnow(worldInfo.snowPack);
         this.world.ice = new SurfaceIce(this.world);
         this.iceMap = new IceMap(this.world.ice);
+        this.world.snow = new GroundSnow(this.world, this.weather, worldInfo.snowPrints);
+        this.snowLayer = new SnowLayer(this.scene, this.world.snow);
+        this.animalSnow = new AnimalSnow(this);
         this.sky.clouds.weather = this.weather;
 
         // Deszcz ustawiony komendą /pogoda deszcz (0-1) albo null - pada
@@ -1315,6 +1322,7 @@ export class Game extends GameInteraction {
         this.mammals.update(dt, diver, low, !this.net?.isClient, this.waterbirds.list);
         this.families.update(this.mammals, dt, diver, low);
         this.mammalRenderer.update(this.mammals, this.camera, low);
+        this.animalSnow?.update(dt);
 
         this.updateFovBoost(dt);
 
@@ -1339,6 +1347,10 @@ export class Game extends GameInteraction {
             this.world.ice.update(this.time.days, dt, this.weather, this.player.pos.x, this.player.pos.z,
                 this.getLoadRadius() * CHUNK_SIZE);
             this.iceMap.update();
+        }
+        if (this.snowLayer) {
+            this.world.snow.update(this.time.days);
+            this.snowLayer.update(dt, this.player.pos);
         }
 
         this.sky.cloudCover = Math.max(this.settings.get('cloudCover') / 100, active ? this.weather.overcast : 0);
@@ -1690,7 +1702,8 @@ export class Game extends GameInteraction {
         if (pose) this.model.setPose(pose);
 
         // Śpiący leży (stopy w miejscu gracza, głowa w stronę wezgłowia).
-        this.model.place(player.pos, this.sleep.lying ? player.yaw : this.animator.bodyYaw, this.animator.previewLift, this.sleep.lying);
+        const snowLift = this.sleep.lying || this.rafts?.mounted ? 0 : .27 * (player.snowDepth ?? 0);
+        this.model.place(player.pos, this.sleep.lying ? player.yaw : this.animator.bodyYaw, this.animator.previewLift + snowLift, this.sleep.lying);
 
         // Śpiący i zamarznięty nie trzymają niczego w ręce.
         const emptyHanded = this.sleep.lying || this.freeze.active;
@@ -3159,7 +3172,8 @@ export class Game extends GameInteraction {
         }
 
 
-        const stride = player.crouching ? 0.9 : player.sprinting ? 2.1 : 1.6;
+        const stride = player.snowDepth > 0 ? player.snowStride :
+            player.crouching ? 0.9 : player.sprinting ? 2.1 : 1.6;
 
         this.stepDistance += moved;
 
@@ -3192,9 +3206,7 @@ export class Game extends GameInteraction {
 
         // Po śniegu (pod gołym niebem, gdy leży) - skrzypienie śniegu.
 
-        const feet = this.player.pos;
-        const snowy = water < 0.03 && (this.weather?.snowCover ?? 0) > 0.45 &&
-            this.rainStreaks.shelter.roof(feet.x, feet.z) <= feet.y + 0.6;
+        const snowy = water < 0.03 && this.player.snowDepth > 0;
 
         if (snowy) {
             this.sounds.play('step_snow', { volume });
@@ -3380,6 +3392,7 @@ export class Game extends GameInteraction {
         this.clearStormLight();
 
         this.iceMap?.dispose();
+        this.snowLayer?.dispose();
         this.weather.dispose();
         plantWindUniforms.uPlantSway.value = this.settings.get('plantWind') ? 1 : 0;
 

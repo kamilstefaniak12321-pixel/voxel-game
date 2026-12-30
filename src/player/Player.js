@@ -38,6 +38,7 @@ import { isLiquidId, isFallingWaterId, isPassableId } from '../blocks/BlockRegis
 import { worldSeaLevel } from '../world/seaLevel.js';
 import { waterSurfaceHeight } from '../world/WaterSurface.js';
 import { hasSolidIce, ICE_HEIGHT } from '../world/SurfaceIce.js';
+import { BootTrail, snowEffort, snowStride } from './BootTrail.js';
 import { blockCollisionExtent, FULL_BLOCK } from '../world/BlockCollision.js';
 
 // Maksymalna odległość pokonywana w jednym kroku kolizji.
@@ -153,6 +154,11 @@ export class Player {
 
         this.onGround = false;
         this.ignoreIce = false;
+
+        // Głębokość przy stopach w metrach, droga do kolejnego śladu
+        // i strona buta (+1 to prawy).
+        this.snowDepth = 0;
+        this.bootTrail = new BootTrail();
 
 
         // Czułość myszy i odwrócona oś Y (ustawienia gracza).
@@ -331,6 +337,15 @@ get onIce() {
         this.iceSurface(this.pos.y - 2 * COLLISION_EPSILON, this.pos.y) !== null;
 }
 
+snowAtFeet() {
+    if (!this.world.snow || !this.onGround || this.submerged > 0 || this.flying || this.lying) return 0;
+    return this.world.snow.depthAt(this.pos.x, this.pos.y, this.pos.z);
+}
+
+get snowStride() {
+    return snowStride(this, this.snowDepth);
+}
+
 // Gdy woda zamarznie wokół gracza lub wyporność dociśnie go od spodu,
 // wyjdź na taflę. Pod niską kładką zostaw drogę ucieczki w wodzie.
 resolveIce() {
@@ -396,12 +411,15 @@ updateMovement(dt, input) {
     }
 
 
-    if (move.lengthSq() > 0) {
+    this.walking = move.lengthSq() > 0;
+    if (this.walking) {
         move.normalize();
     }
 
 
     this.updateStance(input);
+    this.snowDepth = this.snowAtFeet();
+    const effort = snowEffort(this.snowDepth);
 
 
     // Woda (w locie nie przeszkadza): 0 - sucho, 1 - cały w wodzie.
@@ -425,6 +443,7 @@ updateMovement(dt, input) {
         (this.sprinting ? 1 + (SPRINT_SPEED_FACTOR - 1) * this.stamina.sprint : 1) *
         (this.flying ? 1 : this.stamina.walk) *
         (1 + (WATER_SPEED_FACTOR - 1) * wade) *
+        (1 - 0.48 * effort) *
         (this.flying ? 1 : 1 + (BUSH_SPEED_FACTOR - 1) * this.updateBush());
 
     this.moveSpeed = speed;
@@ -432,7 +451,7 @@ updateMovement(dt, input) {
     // Na lodzie rozpęd i hamowanie trwają chwilę. Kucając łatwiej
     // wyhamować przed krawędzią. Tłumienie jest niezależne od FPS.
     if (!water && this.onIce) {
-        const grip = -Math.expm1(-(this.crouching ? 12 : 4) * dt);
+        const grip = -Math.expm1(-((this.crouching ? 12 : 4) + 8 * effort) * dt);
         this.vel.x += (move.x * speed - this.vel.x) * grip;
         this.vel.z += (move.z * speed - this.vel.z) * grip;
         if (move.lengthSq() === 0 && Math.hypot(this.vel.x, this.vel.z) < 0.01) {
@@ -1142,6 +1161,7 @@ update(dt, input) {
     const fallSpeed = -this.vel.y;
 
     const horizontal = Math.hypot(this.vel.x, this.vel.z);
+    const oldX = this.pos.x, oldY = this.pos.y, oldZ = this.pos.z;
 
     this.resolveMovement(dt);
 
@@ -1151,6 +1171,12 @@ update(dt, input) {
     // Wejście do wody (plusk - tym głośniejszy, im szybciej) i wyjście.
 
     this.updateWater();
+    if (this.world.snow) {
+        const wasSnow = wasOnGround && this.snowDepth > 0;
+        this.snowDepth = this.snowAtFeet();
+        this.bootTrail.update(this.world.snow, this.pos, this, this.snowDepth, oldX, oldY, oldZ,
+            wasSnow, this.walking, this.landed);
+    }
 
     if (!this.flying && wasSubmerged < 0.05 && this.submerged >= 0.05) {
         this.splash = Math.max(0.5, fallSpeed, horizontal * 0.4);
@@ -1214,7 +1240,11 @@ update(dt, input) {
 
     // Kładąc się spać (game/Sleep.js), wolniej - aż nad samo posłanie.
 
-    const eyeTarget = this.lying ? LYING_EYE_HEIGHT : this.crouching ? CROUCH_EYE_HEIGHT : STAND_EYE_HEIGHT;
+    // Buty ugniatają śnieg. Pozostałe kilkanaście centymetrów podnosi
+    // wzrok płynnie, w granicach obrysu postaci. Kolizje stóp nadal
+    // opierają się o twardy grunt, także na schodach i przy kucaniu.
+    const lift = Math.min(0.14, 0.27 * this.snowDepth);
+    const eyeTarget = this.lying ? LYING_EYE_HEIGHT : (this.crouching ? CROUCH_EYE_HEIGHT : STAND_EYE_HEIGHT) + lift;
 
     this.eyeHeight += (eyeTarget - this.eyeHeight) * Math.min(1, dt * (this.lying ? 3 : 14));
 

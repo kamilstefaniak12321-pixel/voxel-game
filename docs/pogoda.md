@@ -29,8 +29,8 @@ Każda jest grywalna sama w sobie.
 | 6 | **Wpływ na rozgrywkę** - deszcz gasi ognisko, rośliny rosną po deszczu, zimno | plan |
 
 Od 1.70.0 pogoda decyduje też o tym, kiedy można przejść po lodzie
-na drugi brzeg rzeki lub jeziora. Śnieg na ziemi pozostaje wizualną
-pokrywą. Piorun daje tylko światło i dźwięk.
+na drugi brzeg rzeki lub jeziora. Od 1.71.0 głęboki śnieg utrudnia
+marsz i zachowuje odciski stóp. Piorun daje tylko światło i dźwięk.
 
 ## Jak powstaje pogoda (`WeatherField.js`)
 
@@ -337,6 +337,27 @@ bloków, spod śniegu wystają źdźbła traw. Przy chodzeniu śnieg skrzypi.
 - **Podczas odwilży** płaty kurczą się stopniowo. Im cieplej, tym
   szybciej topnieją. Ciepły deszcz dodatkowo przyspiesza roztopy.
 
+### Głębokość śniegu i tropy (1.71.0)
+
+Na początku opadu ziemia tylko bieleje. Potem na odsłoniętym terenie
+rosną zaspy sięgające mniej więcej połowy bloku. Pod osłoną gałęzi
+śnieg jest płytszy. Na zamarzniętej wodzie między nawianymi płatami
+prześwituje lód.
+
+- Pierwsze cztery centymetry puchu nie zmieniają tempa marszu. Im głębiej
+  zapadają się nogi, tym krótszy krok i wolniejszy chód oraz bieg.
+  W najgłębszym śniegu prędkość spada o 48%. Łatwiej wrócić po swoich
+  śladach, szczególnie po kilkukrotnym przejściu tą samą trasą.
+- Odciski butów pokazują kierunek marszu. Po lądowaniu widać oba buty.
+  Przy rzece można znaleźć trójpalczaste tropy czapli i odciski płetw
+  zimujących kaczek. Jeże i żaby zostawiają drobniejsze ślady, jeśli
+  trafią na śnieg w okresie swojej aktywności. Młode mają mniejsze stopy.
+- Świeży opad wypełnia zagłębienia. Ciepło i silny wiatr przyspieszają
+  zacieranie tropów. Gdy stopnieje pokrywa albo puści lód, ślady znikają.
+  Zapis przechowuje do 256 odcisków, w tym miejsce na 96 śladów butów.
+  Do obejrzenia tropów z bliska wystarczy ustawić `/pogoda pokrywa 100`
+  i przejść po otwartym terenie. `/pogoda auto` przywraca pogodę świata.
+
 ### Zamarzanie rzek i jezior (1.70.0)
 
 Woda stygnie i ogrzewa się wolniej niż powietrze. Gra uśrednia
@@ -557,6 +578,7 @@ i błyska, ale nie sypie gradem bez przerwy (do gradu jest `/pogoda grad`).
 - **Mokra ziemia i kałuże** (`/ustaw mokra-ziemia`, od 1.12.0): wł. / wył.
   W trybie ziemniaka wyłączone; kropel jest wtedy 1600 zamiast 6000.
 - **Pokrywa śnieżna i szron** (`/ustaw snieg`, od 1.14.0): wł. / wył.
+  Wyłączenie pokrywy wyłącza też lokalnie opór śniegu i nowe ślady.
   Działa także w trybie ziemniaka (płatków jest wtedy 1400 zamiast 5200,
   smug zamieci 400 zamiast 1500).
 - **Fale i piana sztormu** (`/ustaw fale-sztormu`, od 1.15.0): wł. / wył.
@@ -604,6 +626,10 @@ i błyska, ale nie sypie gradem bez przerwy (do gradu jest `/pogoda grad`).
   `SurfaceIce.js` wyznacza warunki zamarzania dla wczytanych odcinków
   rzek i jezior. Widok tafli i ruch gracza korzystają z tej samej mapy
   lodu.
+
+W 1.71.0 doszły testy grubości i geometrii śniegu, zapisu odcisków,
+tempa marszu i tropów zwierząt (`sprawdz_zaspy`, `sprawdz_odciski`,
+`sprawdz_marsz_w_sniegu` i `sprawdz_tropy_zwierzat` w katalogu `tools`).
 
 W 1.70.0 doszły testy przyrostu i topnienia śniegu oraz zapisu pogody
 (`tools/sprawdz_pokrywe_sniegu.mjs`), zamarzania rzek i jezior
@@ -733,9 +759,9 @@ służy `/pogoda ustaw pogodnie`.
 
 Z wcześniejszych części:
 
-- **Śnieg jest wizualną pokrywą.** Nie podnosi poziomu podłoża, nie
-  zostają w nim ślady i nie można go zebrać. Gra ocenia osłonę przed
-  śniegiem po ilości światła z nieba, więc pod wąskim okapem mogą
+- **Puch nie jest blokiem budowlanym.** Nie można go zebrać. Stopy
+  opierają się o grunt lub mocny lód. Z bliska gra pokazuje wgłębienia
+  w śniegu, w oddali tylko białą pokrywę. Pod wąskim okapem mogą
   pojawić się pojedyncze płaty.
 - **Zamieć nie usypuje zasp** i nie zna przeszkód - smugi suną po ziemi
   także za ścianą, jeśli nie ma nad nimi dachu.

@@ -11,6 +11,17 @@ w wiki: [`docs/wiki/`](docs/wiki/README.md).
 
 ---
 
+## 1.71.0 - Tropy na śniegu
+
+Wersja robocza. Zmiany względem 1.70.0.
+
+- Śnieg tworzy warstwę o zmiennej grubości. Na otwartym terenie
+  miejscami sięga do kolan, na lodzie jest cieńszy.
+- W puchu zostają odciski butów, łap i ptasich stóp. Świeży opad
+  zasypuje ślady, a podczas odwilży znikają razem z pokrywą.
+- Im głębszy śnieg, tym bardziej zapadają się w nim nogi i tym wolniej
+  można iść lub biec. Wydeptanym szlakiem idzie się łatwiej.
+
 ## 1.70.0 - Zamarznięte rozlewiska
 
 Wersja robocza. Zmiany względem 1.69.0.

@@ -1,5 +1,6 @@
 import { AIR_ID, WATER_SOURCE_ID, isOpaqueId } from '../../blocks/BlockRegistry.js';
 import { hasSolidIce } from '../SurfaceIce.js';
+import { snowyIce } from './BirdIce.js';
 
 const TAU = Math.PI*2;
 const clamp = (x,lo,hi) => Math.min(hi,Math.max(lo,x));
@@ -27,7 +28,7 @@ export function ledge(world,x,z,home) {
     const {top,dx,dz} = home;
     return isOpaqueId(world.getBlockId(x,top,z)) &&
         world.getBlockId(x,top+1,z) === AIR_ID && world.getBlockId(x,top+2,z) === AIR_ID &&
-        openWater(world,x+dx,top,z+dz,true);
+        (openWater(world,x+dx,top,z+dz,true) || snowyIce(world,x+dx,top,z+dz));
 }
 
 function feedPose(a,dt,splash) {
@@ -60,13 +61,17 @@ function startMeal(a) {
 function heronStep(a,dt,world,observer,comfort,season) {
     const h = a.home;
     // Tylko po ciągłym pasie wilgotnej ziemi, z wodą na wyciągnięcie dzioba.
+    // Na zamarzniętym brzegu czapla szuka przerwy w lodzie. Nie próbuje
+    // zanurzać dzioba ani wywoływać plusku przez grubą taflę.
+    const frozen = hasSolidIce(world,Math.floor(a.x)+h.dx,h.top,Math.floor(a.z)+h.dz);
+    if (frozen && a.state==='feed') a.state='wade';
     const busy = a.state==='feed';
     const side = Math.sin(a.age*.45+a.seed*TAU);
     // Rzut na kierunek brzegu. Czapla nie przecina zatoki ani nie
     // schodzi z półki nawet wtedy, gdy gracz stanie w głębokiej wodzie.
     // W upał czapla patroluje dłuższy pas brzegu. Zimą długo wypatruje
     // pokarmu z jednego miejsca, ale nadal może podejść po żurawinę.
-    const reach=season ? 2.4 + 1.3*season.summer - 1.45*season.winter : 2.4;
+    const reach=frozen ? 2.9 : season ? 2.4 + 1.3*season.summer - 1.45*season.winter : 2.4;
     let target = busy ? a.offset : reach * side;
     if (observer) {
         const dx=observer.x-a.x, dz=observer.z-a.z;
@@ -74,7 +79,7 @@ function heronStep(a,dt,world,observer,comfort,season) {
             clamp(a.offset+dx*h.dz-dz*h.dx,-7,7);
     }
     const remaining = target-a.offset;
-    const stride = dt*(observer ? .82 : .41 - .24*(season?.winter ?? 0));
+    const stride = dt*(observer ? .82 : frozen ? .37 : .41 - .24*(season?.winter ?? 0));
     const offset = a.offset + clamp(remaining,-stride,stride);
     const x = h.x - h.dx*.69 + h.dz*offset;
     const z = h.z - h.dz*.69 - h.dx*offset;
@@ -90,7 +95,8 @@ function heronStep(a,dt,world,observer,comfort,season) {
         Math.atan2(h.dx,h.dz)+(canMove ? Math.sign(remaining)*.84 : 0);
     a.yaw += clamp(turn(a.yaw,heading),-dt*2,dt*2);
     a.look += (Math.sin(a.age*1.27+a.seed*TAU)*.24*(1-a.feed)-a.look)*dt*8;
-    if (!observer && !busy && a.nextFeed<=0) startMeal(a);
+    if (!observer && !busy && a.nextFeed<=0 &&
+        openWater(world,Math.floor(a.x)+h.dx,h.top,Math.floor(a.z)+h.dz,true)) startMeal(a);
 }
 
 // Wybór kursu jest rzadszy niż animacja. Badamy najpierw zamierzony

@@ -292,9 +292,12 @@ export function poseWaterbird(kind, pose, m) {
         const leg = 14+side*3, her = r===heron;
         const stride = s*Math.sin(phase)*walk;
         const lift = Math.max(0,s*Math.cos(phase))*walk;
-        const upper = her ? 0.28*lift-0.32*stride : 0.23+stride*0.75;
-        const lower = her ? -0.56*lift-0.32*stride : -0.36+stride*0.71;
-        const ankle = her ? lift*0.2 : 0.25+1.24*lift;
+        // Na lodzie kaczka stawia całą błonę płasko i unosi ją
+        // przy kolejnym kroku. Podczas pływania zagarnia nią wodę.
+        const ice = pose.onIce && !flight;
+        const upper = ice ? .53*lift-.58*stride : her ? 0.28*lift-0.32*stride : 0.23+stride*0.75;
+        const lower = ice ? -.78*lift-.58*stride : her ? -0.56*lift-0.32*stride : -0.36+stride*0.71;
+        const ankle = ice ? -.27*lift : her ? lift*0.2 : 0.25+1.24*lift;
         const lx = s*r.legX*u;
         const trail = flight*(1-walk);
         place(m[leg],null,lx,hip,0,mix(upper,1.51,trail));

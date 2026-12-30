@@ -35,7 +35,7 @@ export function courtshipShare(kind, season) {
 }
 
 const distance2 = (a,b) => (a.x-b.x)**2 + (a.y-b.y)**2 + (a.z-b.z)**2;
-const calm = a => a && a.reaction!==FLEE && !a.dead && a.visible!==false &&
+const calm = a => a && !a.onIce && a.reaction!==FLEE && !a.dead && a.visible!==false &&
     !['flee','fly','takeoff','alert','leap','curl','sleep'].includes(a.state) &&
     (a.kind || (a.awake && !a.hibernating));
 const setFamily = (a,f) => Object.defineProperty(a,'family',{value:f,writable:true,configurable:true});
@@ -200,9 +200,9 @@ export class AnimalFamilies {
             if (h.active.length>=cap) break;
             if (f.parent || f.stage==='rest' || !h.kinds.includes(f.kind)) continue;
             const a=this.find(h,f.first,f.firstKey,observer,low);
-            if (!a || a.family) continue;
+            if (!a || a.family || a.onIce) continue;
             const b=f.second ? this.find(h,f.second,f.secondKey,observer,low) : null;
-            if (f.second && (!b || b.family || !suitable(a,b))) continue;
+            if (f.second && (!b || b.family || b.onIce || !suitable(a,b))) continue;
             this.bind(h,f,a,b);
         }
     }

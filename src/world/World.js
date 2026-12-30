@@ -923,6 +923,7 @@ export class World {
 
         this.version++;
         this.ice?.blockChanged(x, y, z, id, previousId);
+        this.snow?.changed(x, z, y);
 
         this.onBlockSet?.(x, y, z, id, previousId, fluidUpdate);
 

@@ -728,7 +728,7 @@ const SUMMER = middle(1);
     check(gameSource.includes('this.snowFall.update(dt, snow, smoothstep(-7, 0.5, cold), this.weather.wind, weather.snowCover, this.sky.state)'), 'Płatki dostają natężenie, rodzaj śniegu, wiatr i pokrywę');
     check(gameSource.includes('this.weather.precipitationOverride = this.rainOverride'), 'Opad z komendy zasypuje ziemię niezależnie od wysokości kamery');
     check(gameSource.includes('leafSeasonUniforms.uLeafSnow.value = this.weather.snowSurfaces ? this.weather.treeSnowCover : 0'), 'Śnieg na liściach ma osobną pamięć');
-    check(gameSource.includes("this.sounds.play('step_snow', { volume })") && gameSource.includes('this.rainStreaks.shelter.roof(feet.x, feet.z) <= feet.y + 0.6'), 'Kroki po śniegu skrzypią (pod gołym niebem)');
+    check(gameSource.includes("this.sounds.play('step_snow', { volume })") && gameSource.includes('water < 0.03 && this.player.snowDepth > 0'), 'Kroki skrzypią tylko na warstwie śniegu pod stopami');
     check(gameSource.includes("this.weather.snowSurfaces = settings.get('snowCover')"), 'Ustawienie trafia do pogody');
     check(gameSource.includes('2.2 * (this.snowNow ?? 0) + 0.7 * (this.snowFall?.driftLevel ?? 0)'), 'Śnieg i zamieć ograniczają widoczność');
     check(gameSource.includes('Temperatura: ${Math.round(this.weather.temperature)}°C'), 'Ekran F3 pokazuje temperaturę');

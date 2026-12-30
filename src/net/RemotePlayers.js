@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { PlayerModel } from '../player/PlayerModel.js';
 import { PlayerAnimator } from '../player/PlayerAnimator.js';
+import { BootTrail } from '../player/BootTrail.js';
 import { COLOR_LEVEL, lightToBrightness } from '../world/Light.js';
 import { atmosphericLightToBrightness } from '../rendering/LightPolicy.js';
 import { SHADOW_INDOOR_DARKNESS } from '../config.js';
@@ -111,6 +112,7 @@ export class RemotePlayers {
         label.position.set(0, 2.15, 0);
         this.game.scene.add(model.object);
         const entry = { id, name, model, texture, lighting, label, animator: new PlayerAnimator(),
+            bootTrail: new BootTrail(), snowDepth: 0,
             state: null, pos: new THREE.Vector3(), yaw: 0, pitch: 0, swings: 0, lastSeen: 0, landed: 0, wasGround: true };
         this.players.set(id, entry);
         return entry;
@@ -132,6 +134,7 @@ export class RemotePlayers {
         if (!entry || !state) return;
         if (!entry.state || entry.pos.distanceTo(new THREE.Vector3(state.x, state.y, state.z)) > TELEPORT) {
             entry.pos.set(state.x, state.y, state.z);
+            entry.snowDepth = 0;
             entry.yaw = state.yaw;
         }
         if (entry.state && state.swings !== entry.swings) entry.animator.swing();
@@ -157,6 +160,7 @@ export class RemotePlayers {
             const state = entry.state;
             if (!state) continue;
             // Przewidujemy ruch do następnej wiadomości, potem doganiamy.
+            const { x, y, z } = entry.pos;
             entry.pos.x += (state.x + state.vx * 0.05 - entry.pos.x) * rate;
             entry.pos.y += (state.y - entry.pos.y) * rate;
             entry.pos.z += (state.z + state.vz * 0.05 - entry.pos.z) * rate;
@@ -180,8 +184,16 @@ export class RemotePlayers {
                 });
                 entry.model.setPose(pose);
             }
+            const snow = this.game.world.snow;
+            if (snow) {
+                const depth = state.onGround && !lying && !frozen && !state.flying && !state.swimming ?
+                    snow.depthAt(entry.pos.x, entry.pos.y, entry.pos.z) : 0;
+                entry.bootTrail.update(snow, entry.pos, state, depth, x, y, z, entry.snowDepth > 0,
+                    Math.abs(state.vx) + Math.abs(state.vz) > .05, entry.landed);
+                entry.snowDepth = depth;
+            }
             entry.landed = 0;
-            entry.model.place(entry.pos, lying ? entry.yaw : entry.animator.bodyYaw, 0, lying);
+            entry.model.place(entry.pos, lying ? entry.yaw : entry.animator.bodyYaw, .27 * entry.snowDepth, lying);
             // Leżący model jest obrócony: jego -z to góra świata.
             entry.label.position.set(0, lying ? 0.9 : state.crouching ? 1.95 : 2.15, lying ? -0.7 : 0);
             if (relight) this.updateLight(entry);

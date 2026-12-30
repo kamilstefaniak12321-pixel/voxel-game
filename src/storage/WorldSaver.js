@@ -267,6 +267,7 @@ export class WorldSaver {
             const familyVersion = this.families?.version ?? 0;
             if (this.families) this.worldInfo.animalFamilies = this.families.getState();
             if (this.weather) this.worldInfo.snowPack = this.weather.saveSnow();
+            if (this.world.snow) this.worldInfo.snowPrints = this.world.snow.save();
             const guests = this.worldInfo.guests;
             if (this.tables) this.worldInfo.carpenterTables = this.tables.getState();
             this.worldInfo.player = this.player.getState();
